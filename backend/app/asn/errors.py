@@ -17,9 +17,19 @@ from typing import Any, Final
 
 from fastapi import HTTPException
 
+from app.services.errors import HUB_STOPPING_CODE, HUB_STOPPING_MESSAGE, HUB_STOPPING_RETRY_AFTER_S
+
 #: Seconds a client waits before it asks again: the ``Retry-After`` of every HTTP 202 ``reading``
 #: answer and of 409 ``asn_busy``, so that a page does not hard-code a polling interval.
 RETRY_AFTER_S: Final = 5
+
+#: The codes whose answer carries a ``Retry-After`` and how many seconds it names: a busy hub and a
+#: read that still runs (a moment), the stop (a restart, ``HUB_STOPPING_RETRY_AFTER_S``).
+RETRY_AFTER_BY_CODE: Final[dict[str, int]] = {
+    "asn_busy": RETRY_AFTER_S,
+    "asn_reading": RETRY_AFTER_S,
+    HUB_STOPPING_CODE: HUB_STOPPING_RETRY_AFTER_S,
+}
 
 #: ``code -> (HTTP status, fixed message)``. The one table: the routes, the OpenAPI text and the
 #: tests read it, so a code cannot exist without a text.
@@ -98,8 +108,8 @@ ERRORS: Final[dict[str, tuple[int, str]]] = {
     "asn_series_exhausted": (
         422,
         "This series has no free number left that this way of numbering can use: widen the "
-        "range of the series or use another series; when continuing after the highest number, "
-        "fill the gaps below it instead.",
+        "range of the series or use another series; when continuing after the highest number and "
+        "gaps are left below it, fill the gaps instead.",
     ),
     "asn_series_in_use": (
         422,
@@ -137,6 +147,9 @@ ERRORS: Final[dict[str, tuple[int, str]]] = {
         "Paperless holds more numbered documents in this range than the hub reads.",
     ),
     "asn_write_conflict": (409, "Another change got there first; try again."),
+    # The stop of the hub: the queue refuses every print from the signal on (``HubStoppingError``).
+    # It is the sheet and ASN routes' own answer in their envelope, with ``Retry-After``.
+    HUB_STOPPING_CODE: (503, HUB_STOPPING_MESSAGE),
     "integration_lookup_failed": (502, "Paperless did not answer."),
     "paperless_connection_default_in_settings": (
         422,
@@ -199,7 +212,13 @@ class AsnApiError(Exception):
                 "error_message": self.message,
                 "error_detail": detail,
             },
+            headers=self.headers(),
         )
+
+    def headers(self) -> dict[str, str] | None:
+        """The ``Retry-After`` of the codes that ask the client to come back, else ``None``."""
+        seconds = RETRY_AFTER_BY_CODE.get(self.code)
+        return None if seconds is None else {"Retry-After": str(seconds)}
 
 
 class SeriesInvalidError(AsnApiError):

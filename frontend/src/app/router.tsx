@@ -19,10 +19,10 @@ import { useEffect } from "react";
 import { Button } from "react-aria-components";
 import { apiFetch } from "../api/client";
 import type { components } from "../api/schema.gen";
-import {
-  AsnPage,
-  NotFoundPage,
-} from "../pages/placeholders";
+import { NotFoundPage } from "../pages/placeholders";
+import { AsnJobPage } from "../features/asn/AsnJobPage";
+import { AsnLabelPage } from "../features/asn/AsnLabelMap";
+import { AsnNumbersPage } from "../features/asn/AsnNumbersPage";
 import { CalibrationPage } from "../features/calibration/CalibrationPage";
 import { CALIBRATION_TABS, type CalibrationTab } from "../features/calibration/tabs";
 import { IntegrationPage } from "../features/integrations/IntegrationPage";
@@ -222,6 +222,30 @@ const calibrationRoute = createRoute({
   }),
 });
 
+// The ASN pages share the choice of a series: the connection's id and the series' id, nothing else; a value of another
+// shape is dropped (the keys stay in the result, as everywhere above, so the unchecked value cannot slip through).
+const asnChoice = (search: Record<string, unknown>): { connection?: string | undefined; series?: string | undefined } => {
+  const connection = text(search.connection);
+  const series = text(search.series);
+  return {
+    connection: connection && /^[A-Za-z0-9_-]{1,64}$/.test(connection) ? connection : undefined,
+    series: series && /^[0-9a-fA-F-]{32,36}$/.test(series) ? series : undefined,
+  };
+};
+
+const asnNumbersRoute = createRoute({ getParentRoute: () => rootRoute, path: "/asn", component: AsnNumbersPage, validateSearch: asnChoice });
+const asnPrintRoute = createRoute({ getParentRoute: () => rootRoute, path: "/asn/print", component: AsnJobPage, validateSearch: asnChoice });
+const asnLabelRoute = createRoute({
+  getParentRoute: () => rootRoute,
+  path: "/asn/label",
+  component: AsnLabelPage,
+  validateSearch: (search: Record<string, unknown>): { connection?: string | undefined; series?: string | undefined; type?: string | undefined; sheet?: string | undefined; count?: number | undefined } => {
+    const sheet = text(search.sheet);
+    const count = typeof search.count === "number" && Number.isInteger(search.count) && search.count >= 1 && search.count <= 100_000 ? search.count : undefined;
+    return { ...asnChoice(search), type: sheetTypeKey(search.type), sheet: sheet && /^[0-9a-fA-F-]{32,36}$/.test(sheet) ? sheet : undefined, count };
+  },
+});
+
 // An integration page can open with a search text (`?q=teal`, the "Show all" of the search across integrations).
 const integrationRoute = createRoute({
   getParentRoute: () => rootRoute,
@@ -308,7 +332,9 @@ const routeTree = rootRoute.addChildren([
   page("/sheets/$code", SheetDetail),
   page("/sheet/$code", SheetDetail),
   calibrationRoute,
-  page("/asn", AsnPage),
+  asnNumbersRoute,
+  asnPrintRoute,
+  asnLabelRoute,
   signInRoute,
 ]);
 

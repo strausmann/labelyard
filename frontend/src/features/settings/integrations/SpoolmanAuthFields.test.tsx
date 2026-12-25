@@ -207,7 +207,8 @@ describe("the connection test", () => {
     const { card } = await run({ ok: true, status: 200, detail: "ok", outcome: "connected" });
     const status = await resultLine(card);
     expect(within(status).getByText("Connected")).toBeVisible();
-    const time = within(status).getByText("Just now");
+    // It continues "Last checked": in lower case, not "Last checked Just now".
+    const time = within(status).getByText("just now");
     expect(time.tagName).toBe("TIME");
     expect(time).toHaveAttribute("datetime", NOW.toISOString());
   });
@@ -216,14 +217,14 @@ describe("the connection test", () => {
     const { card } = await run({ ok: false, status: 401, detail: "HTTP 401", outcome: "access_denied" });
     const status = await resultLine(card);
     expect(within(status).getByText("Access denied — check username/password or key")).toBeVisible();
-    expect(within(status).getByText("Just now").tagName).toBe("TIME");
+    expect(within(status).getByText("just now").tagName).toBe("TIME");
   });
 
   it("says Not reachable", async () => {
     const { card } = await run({ ok: false, status: null, detail: "timeout", outcome: "not_reachable" });
     const status = await resultLine(card);
     expect(within(status).getByText("Not reachable")).toBeVisible();
-    expect(within(status).getByText("Just now").tagName).toBe("TIME");
+    expect(within(status).getByText("just now").tagName).toBe("TIME");
   });
 
   it("the header names a denied or unreachable result", async () => {

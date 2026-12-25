@@ -7,9 +7,16 @@ A request holds one pooled connection on its own session as soon as authenticati
 read has run. A second session opened meanwhile (or a wait for Paperless that keeps the first)
 makes parallel requests wait for each other's second connection until the pool times out. ``/info``
 is the sharpest case (every page load, also before the sign-in), the job and the retry the most
-involved. The engine here has a **small pool** (3 connections, no overflow, a short timeout), so
-a path that needs two at once fails by the pool timeout. Barriers and events, no sleeps. Every
-host, token and number is invented.
+involved. The proof is **who holds**, never a clock: a pool hook records which task holds which
+connection, so a request that holds one connection and opens a second is seen at the moment it
+does (the count of its own task reaches 2) and refused at once, whatever the speed of the machine.
+For that the pool must be **larger than the requests that meet** (``POOL_SIZE`` connections for at
+most ``POOL * 3`` requests): a second checkout is then granted immediately and the hook sees it
+within milliseconds. A pool as small as the crowd would make the second checkout wait for a
+connection that none of the waiting tasks can give back, and the test would go red only after the
+pool's own timeout (``HANG_BOUND_S``, 60 s), a deadlock and not the proof. That timeout stays as
+the guard against a hang. Barriers and events, no sleeps. Every host, token and number is
+invented.
 """
 
 from __future__ import annotations
@@ -31,36 +38,73 @@ from app.repositories.write_lock import install_statement_counter
 from app.sheets import print_service
 from sqlalchemy import event
 from sqlalchemy.ext.asyncio import (
-    AsyncEngine,
     AsyncSession,
     async_sessionmaker,
     create_async_engine,
 )
 from sqlmodel import SQLModel
 
+from tests.helpers.bounds import HANG_BOUND_S
 from tests.integration.api.asn_job_support import JobRig, job_rig
 from tests.integration.api.test_asn_retry import _failed_page, _retry
 
 pytestmark = pytest.mark.asyncio
 
 POOL = 3
+POOL_SIZE = POOL * 6
+"""More connections than any test here has requests meeting at once (``POOL * 3`` at most, plus the
+hub's own background tasks): a second checkout of a task is granted at once, so the hook sees it."""
+
+
+class Checkouts:
+    """Which task holds which pooled connection, from the pool's own checkout and checkin events.
+
+    ``mine()`` is how many the **current task** holds right now; ``most`` is the highest number
+    any one task held at once. A request that opens a second session while it holds its first
+    shows as 2 at that moment, on any machine."""
+
+    def __init__(self) -> None:
+        self.owner: dict[int, asyncio.Task[Any] | None] = {}
+        self.most = 0
+
+    def checkout(self, dbapi_connection: Any, *_args: Any) -> None:
+        task = asyncio.current_task()
+        self.owner[id(dbapi_connection)] = task
+        self.most = max(self.most, self.held_by(task))
+        if self.held_by(task) > 1:
+            # Refused at once (the request ends in a 500 and ``most`` says why): the pool has
+            # connections to spare, so this is seen in milliseconds and not at a pool timeout.
+            del self.owner[id(dbapi_connection)]
+            raise AssertionError("a task asked for a second pooled connection while holding one")
+
+    def checkin(self, dbapi_connection: Any, *_args: Any) -> None:
+        self.owner.pop(id(dbapi_connection), None)
+
+    def held_by(self, task: asyncio.Task[Any] | None) -> int:
+        return sum(1 for owner in self.owner.values() if owner is task)
+
+    def mine(self) -> int:
+        return self.held_by(asyncio.current_task())
 
 
 @pytest_asyncio.fixture
-async def small_pool(monkeypatch: pytest.MonkeyPatch, tmp_path: Any) -> AsyncIterator[AsyncEngine]:
-    """The production engine settings with a pool of ``POOL`` connections and nothing beyond."""
+async def small_pool(monkeypatch: pytest.MonkeyPatch, tmp_path: Any) -> AsyncIterator[Checkouts]:
+    """The production engine settings with a pool of ``POOL_SIZE`` connections, no overflow."""
     eng = create_async_engine(
         f"sqlite+aiosqlite:///{tmp_path / 'small_pool.db'}",
         echo=False,
         hide_parameters=True,
         isolation_level="SERIALIZABLE",
         connect_args={"check_same_thread": False},
-        pool_size=POOL,
+        pool_size=POOL_SIZE,
         max_overflow=0,
-        pool_timeout=2,
+        pool_timeout=HANG_BOUND_S,  # only the guard against a hang; it is never the proof
     )
     event.listen(eng.sync_engine, "connect", _apply_pragmas)
     install_statement_counter(eng.sync_engine)
+    checkouts = Checkouts()
+    event.listen(eng.sync_engine, "checkout", checkouts.checkout)
+    event.listen(eng.sync_engine, "checkin", checkouts.checkin)
     async with eng.begin() as conn:
         await conn.run_sync(SQLModel.metadata.create_all)
     sess = async_sessionmaker(bind=eng, class_=AsyncSession, expire_on_commit=False)
@@ -69,7 +113,7 @@ async def small_pool(monkeypatch: pytest.MonkeyPatch, tmp_path: Any) -> AsyncIte
     monkeypatch.setattr(main_module, "engine", eng)
     monkeypatch.setattr(main_module, "async_session", sess)
     monkeypatch.setattr(session_module, "async_session", sess)
-    yield eng
+    yield checkouts
     await eng.dispose()
 
 
@@ -79,22 +123,22 @@ def router() -> Iterator[respx.MockRouter]:
         yield mock
 
 
-def _checked_out() -> int:
-    return int(engine_module.engine.pool.checkedout())  # type: ignore[attr-defined]
-
-
-async def test_parallel_info_requests_above_the_pool_size_all_answer_200(
-    router: Any, small_pool: AsyncEngine, monkeypatch: pytest.MonkeyPatch
+async def test_parallel_info_requests_above_the_pool_size_never_hold_two_connections_each(
+    router: Any, small_pool: Checkouts, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     """With a Paperless connection configured ``features.asn`` reads the page printers. It does so
-    on the request's own session: ``POOL`` requests that hold their one connection and meet at the
-    printer read must all pass. Counter-test: a second session there and all of them wait for a
-    connection that none of them can give back, until the pool timeout (a 500)."""
+    on the request's own session: the ``POOL`` requests that meet at the printer read each hold
+    exactly one connection (seen at the barrier), and no task ever holds a second while it holds
+    the first. Counter-test: a second session there and the hook of the pool refuses the second
+    checkout within milliseconds (the pool has connections to spare), the request ends in a 500
+    and the count of one per task above fails."""
     barrier = asyncio.Barrier(POOL)
     real = printers_repo.list_all
+    at_the_barrier: list[int] = []
 
     async def meet(session: AsyncSession, **kwargs: Any) -> Any:
-        async with asyncio.timeout(15):
+        at_the_barrier.append(small_pool.mine())
+        async with asyncio.timeout(HANG_BOUND_S):
             await barrier.wait()  # every request holds its connection now
         return await real(session, **kwargs)
 
@@ -105,21 +149,23 @@ async def test_parallel_info_requests_above_the_pool_size_all_answer_200(
 
     assert [r.status_code for r in responses] == [200] * (POOL * 3), [r.text for r in responses]
     assert {r.json()["features"]["asn"] for r in responses} == {True}
+    assert at_the_barrier and set(at_the_barrier) == {1}, at_the_barrier
+    assert small_pool.most == 1, "a request held two pooled connections at once"
 
 
 class Held:
-    """What the pool hands out at the moments that matter, against the baseline of the test."""
+    """What the current task holds at the moments that matter."""
 
-    def __init__(self) -> None:
-        self.baseline = _checked_out()
+    def __init__(self, pool: Checkouts) -> None:
+        self.pool = pool
         self.at: dict[str, int] = {}
 
     def note(self, where: str) -> None:
-        self.at[where] = _checked_out() - self.baseline
+        self.at[where] = self.pool.mine()
 
     def assert_none_held(self) -> None:
         assert self.at, "no checkpoint was reached"
-        assert all(n <= 0 for n in self.at.values()), self.at
+        assert all(n == 0 for n in self.at.values()), self.at
 
 
 def _watch_paperless(env: JobRig, held: Held) -> None:
@@ -146,10 +192,10 @@ def _watch(monkeypatch: pytest.MonkeyPatch, held: Held, *names: str) -> None:
 
 
 async def test_the_preview_holds_no_connection_while_it_asks_paperless(
-    router: Any, small_pool: AsyncEngine
+    router: Any, small_pool: Checkouts
 ) -> None:
     async with job_rig(router) as env:
-        held = Held()
+        held = Held(small_pool)
         _watch_paperless(env, held)
 
         response = await env.preview(count=3)
@@ -160,13 +206,13 @@ async def test_the_preview_holds_no_connection_while_it_asks_paperless(
 
 
 async def test_the_job_holds_no_connection_while_it_asks_paperless_or_enters_print_sheets(
-    router: Any, small_pool: AsyncEngine, monkeypatch: pytest.MonkeyPatch
+    router: Any, small_pool: Checkouts, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     """Counter-test: a read of the route's session left open before ``print_sheets`` (or before
     the question to Paperless) shows as one connection more than the baseline."""
     async with job_rig(router) as env:
         previewed = await env.preview_numbers(count=3)
-        held = Held()
+        held = Held(small_pool)
         _watch_paperless(env, held)
         _watch(monkeypatch, held, "print_sheets")
 
@@ -178,12 +224,12 @@ async def test_the_job_holds_no_connection_while_it_asks_paperless_or_enters_pri
 
 
 async def test_a_stale_job_holds_no_connection_while_it_makes_the_fresh_preview(
-    router: Any, small_pool: AsyncEngine
+    router: Any, small_pool: Checkouts
 ) -> None:
     async with job_rig(router) as env:
         previewed = await env.preview_numbers(count=3)
         env.archive.numbers.add(previewed[0])  # taken since the preview
-        held = Held()
+        held = Held(small_pool)
         _watch_paperless(env, held)
 
         response = await env.job(previewed, count=3)
@@ -194,11 +240,11 @@ async def test_a_stale_job_holds_no_connection_while_it_makes_the_fresh_preview(
 
 
 async def test_the_retry_holds_no_connection_while_it_asks_paperless_or_enters_the_service(
-    router: Any, small_pool: AsyncEngine, monkeypatch: pytest.MonkeyPatch
+    router: Any, small_pool: Checkouts, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     async with job_rig(router) as env:
         _previewed, page = await _failed_page(env)
-        held = Held()
+        held = Held(small_pool)
         _watch_paperless(env, held)
         _watch(monkeypatch, held, "check_retry_page", "execute_retry_page")
 
@@ -210,16 +256,19 @@ async def test_the_retry_holds_no_connection_while_it_asks_paperless_or_enters_t
 
 
 async def test_parallel_jobs_above_the_pool_size_meet_at_paperless_without_holding_a_connection(
-    router: Any, small_pool: AsyncEngine
+    router: Any, small_pool: Checkouts
 ) -> None:
-    """More jobs than connections ask Paperless at the same moment (a barrier there): had any of
-    them kept the route's connection while it waited, the others could not even start."""
+    """More jobs than connections ask Paperless at the same moment (a barrier there): each holds
+    none then (seen per task at the barrier), so the others can start; had any kept the route's
+    connection while it waited, the barrier of ``2 * POOL`` could never fill."""
     n = POOL * 2
     async with job_rig(router) as env:
         barrier = asyncio.Barrier(n)
+        at_the_barrier: list[int] = []
 
         async def meet(_request: httpx.Request) -> None:
-            async with asyncio.timeout(15):
+            at_the_barrier.append(small_pool.mine())
+            async with asyncio.timeout(HANG_BOUND_S):
                 await barrier.wait()
 
         env.archive.on_list = meet
@@ -228,3 +277,5 @@ async def test_parallel_jobs_above_the_pool_size_meet_at_paperless_without_holdi
         responses = await asyncio.gather(*(env.job(b, count=3) for b in bodies))
 
         assert [r.status_code for r in responses] == [202] * n, [r.text for r in responses]
+        assert at_the_barrier and set(at_the_barrier) == {0}, at_the_barrier
+        assert small_pool.most == 1, "a job held two pooled connections at once"

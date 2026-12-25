@@ -20,14 +20,19 @@ import { webUrlHost, webUrlProblem } from "../webUrl";
 import { EXAMPLE_HOST, INTEGRATION_NAMES, SECRET_SUFFIX, type IntegrationApp } from "./apps";
 import { SPOOLMAN_AUTH_KEYS, SPOOLMAN_AUTH_KEY_LIST, SpoolmanAuthFields, activeSecretKey, authMode } from "./SpoolmanAuthFields";
 import { ItemDetailsPanel } from "./ItemDetailsPanel";
+import { PaperlessConnections } from "./PaperlessConnections";
 import { ACTION_BAR, ACTION_BAR_LOOSE } from "./styles";
 import { useCheckNow } from "./useIntegrationStatus";
 import { useUnsavedGuard } from "./useUnsavedGuard";
 
 const isRedirect = (status: number | null | undefined): boolean => status != null && status >= 300 && status < 400;
 
-/** The connection of one integration: the address the hub uses, the public web address, the secret, the timeout, and the test. */
+/**
+ * The connection of one integration: the address the hub uses, the public web address, the secret, the timeout, and the test.
+ * Paperless has several connections, each with its series, and its own page for them.
+ */
 export function ConnectionTab({ app }: { app: IntegrationApp }) {
+  if (app === "paperless") return <PaperlessConnections />;
   return <WithSettings>{(views) => <ConnectionForm app={app} views={views} />}</WithSettings>;
 }
 
@@ -283,7 +288,7 @@ function ConnectionForm({ app, views }: { app: IntegrationApp; views: SettingVie
           )}
           {checkedAt ? (
             <span className="text-small text-ink-2">
-              {t`Last checked`} <RelativeTime iso={checkedAt} />
+              {t`Last checked`} <RelativeTime iso={checkedAt} inSentence />
             </span>
           ) : null}
         </div>

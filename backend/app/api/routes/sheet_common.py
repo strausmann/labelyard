@@ -10,10 +10,12 @@ from contextlib import contextmanager
 
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from app.asn.errors import AsnApiError
 from app.auth.dependencies import AuthContext, check_printer_access
 from app.auth.ownership import key_actor, looks_like_key
 from app.models.printer import Printer
 from app.repositories import printers as printers_repo
+from app.services.errors import HUB_STOPPING_CODE, HubStoppingError
 from app.sheets.errors import PrinterNotFoundError, SheetApiError, SheetPrinterDisabledError
 
 SYSTEM_PREFIX = "system:"
@@ -21,11 +23,19 @@ SYSTEM_PREFIX = "system:"
 
 @contextmanager
 def mapped() -> Iterator[None]:
-    """Turn a domain error into the API error shape."""
+    """Turn a domain error into the API error shape.
+
+    The stop of the hub is one of them: from the signal on every way into the print queue refuses
+    (``HubStoppingError``), and a sheet or ASN route answers it in the envelope of its own errors
+    (``{"detail": {error_code: "hub_stopping", ...}}``) with ``Retry-After``, not the RFC 7807
+    problem of the global net (the frontend reads ``error_code`` from the envelope).
+    """
     try:
         yield
     except SheetApiError as exc:
         raise exc.to_http() from None
+    except HubStoppingError:
+        raise AsnApiError(HUB_STOPPING_CODE).to_http() from None
 
 
 def actor(auth: AuthContext) -> str:

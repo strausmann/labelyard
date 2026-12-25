@@ -166,6 +166,39 @@ describe("the connection form", () => {
   });
 });
 
+const INTEGRATION_NAMES_BY_APP = { grocy: "Grocy", snipeit: "Snipe-IT", kept: "Kept" } as const;
+
+describe("the secret typed in a connection form is not kept after a test or a save", () => {
+  /** An invented secret, built when the test runs. */
+  const SECRET = ["key", crypto.randomUUID()].join("-");
+  const cases = [
+    ["grocy", "API key"],
+    ["snipeit", "API key"],
+    ["kept", "Token"],
+  ] as const;
+  for (const [app, label] of cases) {
+    it(`${app}: after Test connection and after Save the mutation cache holds none of it, and the result is still shown`, async () => {
+      const testPath = `/api/v1/settings/integrations/${app}/test`;
+      const { queryClient, calls } = await open(`/settings/integrations/${app}/connection`, {}, { [`POST ${testPath}`]: { ok: true, status: 200, detail: "x", outcome: "connected" } });
+      const card = await screen.findByRole("group", { name: INTEGRATION_NAMES_BY_APP[app] });
+      await userEvent.type(within(card).getByRole("textbox", { name: "Address the hub uses" }), "https://example.invalid");
+      await userEvent.type(within(card).getByLabelText(label), SECRET);
+      await userEvent.click(within(card).getByRole("button", { name: "Test connection" }));
+      await waitFor(() => expect(calls.filter((c) => c.path === testPath)).toHaveLength(1));
+      expect(await within(card).findByText("Connected")).toBeVisible();
+      const text = () => JSON.stringify(queryClient.getMutationCache().getAll().map((m) => [m.state.variables ?? null, m.state.data ?? null]));
+      await new Promise((r) => setTimeout(r, 60));
+      expect(text()).not.toContain(SECRET);
+      await userEvent.click(within(card).getByRole("button", { name: "Save" }));
+      await waitFor(() => expect(calls.filter((c) => c.method === "PUT" && c.path === "/api/v1/settings")).toHaveLength(1));
+      await new Promise((r) => setTimeout(r, 60));
+      expect(text()).not.toContain(SECRET);
+      // No request that carried the secret is left (the page's other requests, such as the status check, are not its business).
+      expect(queryClient.getMutationCache().getAll().filter((m) => m.state.variables !== undefined && m.state.variables !== null)).toHaveLength(0);
+    });
+  }
+});
+
 describe("the connection test in words", () => {
   const cases = [
     ["connected", true, "Connected"],

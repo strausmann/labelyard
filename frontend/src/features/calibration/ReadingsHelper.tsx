@@ -470,7 +470,7 @@ export function ReadingsHelper({ printerId, tray, type, labelOf, measuredOn, adm
             above the on-screen keyboard wherever it only covers the page (--vv-top/--vvh, src/shell/viewport.ts). */}
         <div
           ref={barRef}
-          className="sticky bottom-[max(calc(5.5rem_+_env(safe-area-inset-bottom,0px)),calc(100dvh_-_var(--vv-top)_-_var(--vvh)_+_0.5rem))] z-[5] -mx-4 flex flex-wrap items-center gap-3 border-t border-line bg-bg px-4 py-3 lg:bottom-[max(0px,calc(100dvh_-_var(--vv-top)_-_var(--vvh)))] lg:mx-0 lg:px-0"
+          className="sticky bottom-[max(calc(6rem_+_env(safe-area-inset-bottom,0px)),calc(100dvh_-_var(--vv-top)_-_var(--vvh)_+_0.5rem))] z-[5] -mx-4 flex flex-wrap items-center gap-3 border-t border-line bg-bg px-4 py-3 lg:bottom-[max(0px,calc(100dvh_-_var(--vv-top)_-_var(--vvh)))] lg:mx-0 lg:px-0"
         >
           <Button onPress={add} isDisabled={list.length >= MAX_ROWS} className={`${SECONDARY_BUTTON} gap-2`}>
             <svg viewBox="0 0 24 24" width="18" height="18" aria-hidden="true" className="fill-none stroke-current stroke-2">

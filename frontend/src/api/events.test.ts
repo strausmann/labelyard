@@ -244,13 +244,21 @@ describe("useHubEvents", () => {
     it("invalidates the sheet lists, the sheet and previews", () => {
       const { invalidate } = setup();
       act(() => last().emit("sheet.updated", null, update));
-      expect(keys(invalidate)).toEqual([["sheets", "list"], ["sheet-types"], ["sheets", "detail", "L4736-0001"], ["sheet-preview"]]);
+      expect(keys(invalidate)).toEqual([["sheets", "list"], ["sheet-types"], ["asn", "sheets"], ["sheets", "detail", "L4736-0001"], ["sheet-preview"]]);
+    });
+
+    it("a sheet that was deleted is forgotten, not read again (reading it is 404), and the started ASN sheets are read again", () => {
+      const { client, invalidate } = setup();
+      client.setQueryData(["sheets", "detail", "L4736-0001"], { code: "L4736-0001" });
+      act(() => last().emit("sheet.updated", null, { ...update, state: "deleted" }));
+      expect(keys(invalidate)).toEqual([["sheets", "list"], ["sheet-types"], ["asn", "sheets"]]);
+      expect(client.getQueryData(["sheets", "detail", "L4736-0001"])).toBeUndefined();
     });
 
     it("only previews that name the code are invalidated", () => {
       const { invalidate } = setup();
       act(() => last().emit("sheet.updated", null, update));
-      const predicate = invalidate.mock.calls[3]![0]!.predicate!;
+      const predicate = invalidate.mock.calls[4]![0]!.predicate!;
       const preview = (request: unknown) => ({ queryKey: ["sheet-preview", "p1", request] }) as never;
       expect(predicate(preview({ items: [], placements: [{ sheet: "L4736-0001", cells: "first_free" }] }))).toBe(true);
       expect(predicate(preview({ items: [], placements: [{ sheet: "L4736-0002", cells: "first_free" }] }))).toBe(false);
@@ -264,7 +272,7 @@ describe("useHubEvents", () => {
     it("an update without a code still refreshes the lists", () => {
       const { invalidate } = setup();
       act(() => last().emit("sheet.updated", null, {}));
-      expect(keys(invalidate)).toEqual([["sheets", "list"], ["sheet-types"]]);
+      expect(keys(invalidate)).toEqual([["sheets", "list"], ["sheet-types"], ["asn", "sheets"]]);
     });
 
     it("refreshes the sheet-type list and detail, whose sheet counts move with every sheet", async () => {

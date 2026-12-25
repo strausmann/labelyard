@@ -334,6 +334,42 @@ async def _detach_asn_reservations(session: AsyncSession, sheet_ids: Sequence[UU
     )
 
 
+async def sheet_is_unused(session: AsyncSession, sheet: Sheet) -> bool:
+    """Whether nothing ever was on the sheet: it is active, no code of it was printed, it has no
+    cell of any state, no ASN reservation points at it and no job names it.
+
+    The caller holds the write lock (the answer is decided on, not advised). A job that names the
+    sheet counts in any state, finished ones included: its payload is the record of what was
+    asked of the sheet.
+
+    It does not read ``note``, ``margin_id_rect`` or ``feed_mark_rect``: no route can set them on a
+    sheet that has no cell. A route that does must be added here first, or it opens a hole.
+    """
+    if sheet.state != "active" or sheet.id_printed or sheet.feed_mark_printed:
+        return False
+    if sheet.back_side_state is not None or sheet.last_used_at is not None:
+        return False
+    cells = await session.execute(
+        select(func.count()).select_from(SheetCell).where(col(SheetCell.sheet_id) == sheet.id)
+    )
+    if int(cells.scalar_one()) > 0:
+        return False
+    reservations = await session.execute(
+        select(func.count())
+        .select_from(AsnReservation)
+        .where(col(AsnReservation.sheet_id) == sheet.id)
+    )
+    if int(reservations.scalar_one()) > 0:
+        return False
+    jobs = await session.execute(
+        select(func.count())
+        .select_from(Job)
+        .where(_of_sheets([sheet.id]))
+        .execution_options(**_FRESH)
+    )
+    return int(jobs.scalar_one()) == 0
+
+
 async def delete_sheets(session: AsyncSession, sheet_ids: Sequence[UUID]) -> None:
     """Delete the sheets and their cells; the prefix counters stay as they are.
 

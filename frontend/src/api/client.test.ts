@@ -2,7 +2,7 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { ApiError, apiFetch, apiFetchWithHeaders, fetchAllPages, nextLink, setCsrfToken, setOnUnauthorized } from "./client";
+import { ApiError, apiFetch, apiFetchWithHeaders, fetchAllPages, hubClockOffsetMs, nextLink, setCsrfToken, setOnUnauthorized } from "./client";
 
 function respond(status: number, body?: unknown, contentType = "application/json"): Response {
   return new Response(body === undefined ? null : typeof body === "string" ? body : JSON.stringify(body), {
@@ -32,6 +32,21 @@ describe("apiFetch", () => {
   function lastHeaders(): Headers {
     return new Headers(lastInit().headers);
   }
+
+  it("notes how far the hub's clock is from the browser's, from the Date header of an answer", async () => {
+    const ahead = new Date(Date.now() + 90_000).toUTCString();
+    fetchMock.mockResolvedValue(new Response("{}", { status: 200, headers: { "Content-Type": "application/json", Date: ahead } }));
+    await apiFetch("/api/v1/info");
+    // The header counts whole seconds: the offset is 90 s, give or take that second and the time the test took.
+    expect(Math.abs(hubClockOffsetMs()! - 90_000)).toBeLessThan(2_500);
+  });
+
+  it("keeps the last offset when an answer carries no Date header", async () => {
+    const before = hubClockOffsetMs();
+    fetchMock.mockResolvedValue(respond(200, {}));
+    await apiFetch("/api/v1/info");
+    expect(hubClockOffsetMs()).toBe(before);
+  });
 
   it("sends same-origin credentials and parses JSON", async () => {
     fetchMock.mockResolvedValue(respond(200, { ok: true }));

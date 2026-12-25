@@ -1625,6 +1625,19 @@ async def preview(
 # ---------------------------------------------------------------------------- print
 
 
+def require_accepting(queue: object) -> None:
+    """``HubStoppingError`` once the hub was told to stop (1.9.0 P4, #151); a queue without the
+    gate (a test double) accepts.
+
+    Asked before anything is read, looked up or made: a print refused only at the hand-off to the
+    queue has by then asked Paperless, planned the sheet and reserved cells, numbers and a new
+    sheet, and has to undo all of it. ``PageQueue`` stays as it is for the doubles that have no
+    gate; the real queue has ``require_accepting``."""
+    gate = getattr(queue, "require_accepting", None)
+    if gate is not None:
+        gate()
+
+
 class PageQueue(Protocol):
     """What the print needs of the print queue."""
 
@@ -2003,6 +2016,20 @@ async def _release_all(
             logger.exception("could not release the reservation of job %s", job_id)
 
 
+async def _drop_unused_new_sheets(
+    session_factory: async_sessionmaker[AsyncSession], pages: Sequence[ReservedPage], bus: Any
+) -> None:
+    """Take away the sheets of freed pages that this call made and that nothing was ever on. One
+    session each; one that fails is logged and the sheet stays (an empty ASN sheet is harmless:
+    a person can discard it)."""
+    for page in pages:
+        try:
+            async with session_factory() as session:
+                await ss.delete_unused_sheet(session, page.sheet_id, bus=bus)
+        except Exception:
+            logger.exception("could not remove the empty new sheet %s", log_value(page.sheet_code))
+
+
 async def _job_row_exists(session_factory: async_sessionmaker[AsyncSession], job_id: UUID) -> bool:
     """Whether the jobs table holds the job. The queue's memory is not the answer: a submit that
     fails after its commit forgets the job, and the next start re-enqueues the row."""
@@ -2064,13 +2091,20 @@ async def _undo_partial_print(
     exc: BaseException,
     *,
     stored: bool = False,
+    drop_new_sheets: bool = False,
 ) -> None:
     """After a failure: free the cells of pages that have no job, shrink the batch to the pages
     that do, and tell the client which those are (ruling T7-2).
 
     The failing page counts as queued if its ``jobs`` row exists (ruling T7-1). ``stored``: the
     page's row was stored before the reservation (a Grocy label), so it always exists; the row's
-    state decides instead (``_stored_row_keeps_cells``, R-281-16)."""
+    state decides instead (``_stored_row_keeps_cells``, R-281-16).
+
+    ``drop_new_sheets``: a page that was freed and whose sheet this call created is checked, and
+    the sheet is deleted when nothing ever was on it (``delete_unused_sheet``: no cell, no ASN
+    reservation, no job, never printed). A sheet a person made, one that carries anything and the
+    sheet of a page that has a job are never touched. The prefix counter is not given back: the
+    code is burned and the next sheet gets the next number."""
     queued = list(submitted)
     pending = list(reserved[len(submitted) :])
     if pending:
@@ -2078,6 +2112,8 @@ async def _undo_partial_print(
         if await keeps(session_factory, pending[0].job_id):
             queued.append(pending.pop(0).job_id)
     await _release_all(session_factory, [p.job_id for p in pending], bus)
+    if drop_new_sheets:
+        await _drop_unused_new_sheets(session_factory, [p for p in pending if p.new_sheet], bus)
     if batch_id is None:
         return
     ids = [str(j) for j in queued]
@@ -2144,6 +2180,7 @@ async def _queue_pages(
     retry_of: UUID | None = None,
     calibration_history_id: UUID | None = None,
     asn_page: AsnPageRef | None = None,
+    drop_new_sheets: bool = False,
 ) -> tuple[UUID, list[PrintedPage]]:
     """Payloads, the batch and the page jobs of reserved pages; the part of a print that follows
     the reservation, shared by ``print_sheets`` and ``create_sheet_with_id_label``.
@@ -2152,6 +2189,8 @@ async def _queue_pages(
     the hand-off swaps its payload (``submit_stored_page_job``) instead of inserting a row.
     ``retry_of``: the id of the job a retried Grocy label repeats, kept in each page payload.
     ``calibration_history_id``: the history entry ``snapshot`` stands for (#336, S7).
+    ``drop_new_sheets``: the undo takes away again a sheet the failed call made when nothing was
+    ever on it (the ASN job: its refused attempt must not leave a started sheet for the picker).
 
     Everything that can fail without touching the queue comes first, so that the queue is the
     only failure point left once the first page is submitted. A failure frees the reservations
@@ -2223,6 +2262,7 @@ async def _queue_pages(
                 bus,
                 exc,
                 stored=stored,
+                drop_new_sheets=drop_new_sheets,
             )
         )
         raise
@@ -2275,6 +2315,7 @@ async def print_sheets(
     the page that failed and of every later one; pages already submitted stay, and their
     outcome handler settles them. ``language`` is the hub's ``general.language``.
     """
+    require_accepting(queue)  # first: before a lookup, a plan or a sheet (1.9.0 P4, #151)
     if not is_page_printer(printer):
         raise MediaKindMismatchError()
     request = one_sheet_request(request)  # #277: one sheet per run
@@ -2320,6 +2361,9 @@ async def print_sheets(
             if request.expected_cells is None
             else [ExpectedPage(e.sheet, list(e.cells), e.id_cell) for e in request.expected_cells]
         )
+        # The lookups above can take their time: once more right before the reservation, which
+        # is where cells, numbers and a new sheet start to exist (1.9.0 P4, #151).
+        require_accepting(queue)
         # #298: from the reservation until the pages are handed over, not during the lookups
         # above (whole-branch review 1.8.0, M2).
         async with page_submission():
@@ -2368,6 +2412,7 @@ async def print_sheets(
                 stored=job_id is not None,
                 retry_of=retry_of,
                 asn_page=asn_page,
+                drop_new_sheets=allow_asn,
             )
     return SheetPrintResponse(
         batch_id=batch_id, pages=printed, placed=placed, remaining=total - placed
@@ -2398,8 +2443,10 @@ async def create_sheet_with_id_label(
     A refusal before the reservation commits (no free cell, an archived type, a bad tray) leaves
     no sheet: the counter step rolls back with it. A failure after the commit keeps the sheet,
     frees the ID cell and says so: the error carries ``sheet_code``, and the ID goes onto the
-    next job's first free cell (OC-40).
+    next job's first free cell (OC-40). From the stop signal on nothing is made at all
+    (``HubStoppingError`` before the sheet exists), so the refused call leaves no sheet behind.
     """
+    require_accepting(queue)  # 1.9.0 P4, #151
     if not is_page_printer(printer):
         raise MediaKindMismatchError()
     scan = scan_payload_builder(str(get_settings().public_url))
@@ -2569,8 +2616,10 @@ async def create_sheet_with_back_label(
     created and committed (``create_sheet``; nothing is reserved: the back has no cells), and
     the job is submitted. A failure after the commit keeps the sheet: the error names it in
     ``error_detail.sheet_code``, and "Print back side" on the sheet page tries again. The job
-    never sets ``id_printed``; the person confirms (R-350-6).
+    never sets ``id_printed``; the person confirms (R-350-6). From the stop signal on nothing is
+    made (``HubStoppingError`` before the sheet exists).
     """
+    require_accepting(queue)  # 1.9.0 P4, #151
     if not is_page_printer(printer):
         raise MediaKindMismatchError()
     scan = scan_payload_builder(str(get_settings().public_url))
@@ -3331,6 +3380,19 @@ async def check_retry_page(
     if sheet.state == "discarded":
         raise SheetDiscardedError()
     return RetryCheck(payload, detail)
+
+
+async def check_retry_fits_now(
+    session_factory: async_sessionmaker[AsyncSession], job: Job, checked: RetryCheck
+) -> None:
+    """The fit of the stored labels at the printer's render dpi **now**, as a cheap refusal.
+
+    ``execute_retry_page`` does the same check after the reservation's inputs are read; the ASN
+    retry asks it earlier, with the other refusals that need no request, so that a printer whose
+    resolution changed is refused without a question to Paperless. Reads, writes nothing."""
+    async with session_factory() as session:
+        facts = await load_printer_facts(session, job.printer_id)
+    _check_retry_fits(checked.detail, facts.render_dpi)
 
 
 async def execute_retry_page(

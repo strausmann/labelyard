@@ -51,10 +51,13 @@ export function TextInput({
   hideLabel,
   maxLength,
   validationBehavior,
+  keepFromPasswordManagers,
 }: {
   label: string;
   value: string;
   onChange?: (value: string) => void;
+  /** Asks 1Password, LastPass and Bitwarden to leave the field alone (a name or an address next to a token is not a user name). */
+  keepFromPasswordManagers?: boolean;
   type?: "text" | "url" | "password" | "number";
   readOnly?: boolean;
   placeholder?: string;
@@ -90,6 +93,7 @@ export function TextInput({
         placeholder={placeholder}
         inputMode={inputMode}
         spellCheck={false}
+        {...(keepFromPasswordManagers ? { "data-1p-ignore": true, "data-lpignore": "true", "data-bwignore": "true" } : {})}
         className={`${readOnly ? FIELD_READONLY : FIELD} data-[invalid]:border-bad ${mono ? "font-mono" : ""}`}
       />
       {description ? (

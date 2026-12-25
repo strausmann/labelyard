@@ -1379,7 +1379,20 @@ class PrintQueue:
         ``outcome_unknown`` (the stored row says ``failed_restart``); one that
         surely did not ends ``not_started`` (``failed``). Jobs that were only
         waiting are untouched: they stay ``queued`` and print after the restart.
+
+        **A page job is cut by the phase it is in** (``PageJobRunner.upload_in_flight``): one in
+        ``uploading`` gets the same wait as a tape job (``timeout_s``, the existing deadline, no
+        time added) and is cut as soon as the document is out; ``rendering`` and ``tracking`` are
+        cut at once. A cut in the upload is the one that costs something (the printer drops an
+        upload cut in the middle, one cut after the last byte is printed, and the hub cannot tell
+        which: cells ``unconfirmed``, numbers held), tracking is resumed by the next start, and a
+        page that is only being drawn left nothing at the printer.
         """
+        # No new print from the start of the stop on, whatever started it. The signal sets it
+        # earlier (``ShutdownWatch``); a stop without one (another launcher) must close the gate
+        # too, or a submit between here and the end would be accepted and the worker would go on
+        # to work through everything that is queued.
+        self.begin_drain()
         self._stopping = True
         # Wake up any worker waiting on a paused resume event so it sees the
         # stop signal.
@@ -1391,11 +1404,51 @@ class PrintQueue:
             await q.put(None)
         # D18: a page worker may be tracking a job at the printer, which can take minutes.
         # The printer keeps the job; it is cancelled here at once instead of being waited
-        # for; the next start() resumes the tracking (``_resume_page_jobs``).
-        for printer_id in self._page_printers:
+        # for; the next start() resumes the tracking (``_resume_page_jobs``). The exception is
+        # the upload: its worker is cut when the document is out (``_cut_when_sent``) or at the
+        # deadline below, whichever comes first.
+        cutters: list[asyncio.Task[None]] = []
+        for printer_id, page_printer in self._page_printers.items():
             page_task = self._workers.get(printer_id)
-            if page_task is not None and not page_task.done():
+            if page_task is None or page_task.done():
+                continue
+            document_out = self._page_runner.upload_in_flight(page_printer)
+            if document_out is None:
                 page_task.cancel()
+            else:
+                cutters.append(asyncio.create_task(self._cut_when_sent(page_task, document_out)))
+        try:
+            await self._wait_for_workers(timeout_s)
+        finally:
+            for cutter in cutters:
+                cutter.cancel()
+            if cutters:
+                await asyncio.gather(*cutters, return_exceptions=True)
+        self._workers.clear()
+        self._running = False
+        self._stopping = False
+
+        # Release any wait_for_job() callers that are still waiting on a
+        # PRINTING job whose worker was cancelled before completion.
+        # Transition those jobs to FAILED so their _done_event is set.
+        for job in list(self._jobs.values()):
+            if job.state == JobState.PRINTING and job.kind is not None:
+                # Page job at the printer: the row stays ``printing`` (the printer may
+                # still print it); only the in-memory waiters are released.
+                job._done_event.set()
+                continue
+            if job.state == JobState.PRINTING:
+                await self._end_cut_off(job)
+
+    @staticmethod
+    async def _cut_when_sent(task: asyncio.Task[None], document_out: asyncio.Event) -> None:
+        """Cancel the worker of a page job once its document is out (see ``stop``)."""
+        await document_out.wait()
+        task.cancel()
+
+    async def _wait_for_workers(self, timeout_s: float) -> None:
+        """Wait for the workers until ``timeout_s``, then cancel what is left (the body of the
+        stop that follows the decisions above)."""
         if self._workers:
             # ``asyncio.wait``, not ``wait_for(gather(...))``: on a timeout ``wait_for`` cancels
             # the gather and then waits for it to end, which a worker that swallows the cancel (a
@@ -1421,21 +1474,6 @@ class PrintQueue:
                         type(error).__name__,
                         exc_info=error,
                     )
-        self._workers.clear()
-        self._running = False
-        self._stopping = False
-
-        # Release any wait_for_job() callers that are still waiting on a
-        # PRINTING job whose worker was cancelled before completion.
-        # Transition those jobs to FAILED so their _done_event is set.
-        for job in list(self._jobs.values()):
-            if job.state == JobState.PRINTING and job.kind is not None:
-                # Page job at the printer: the row stays ``printing`` (the printer may
-                # still print it); only the in-memory waiters are released.
-                job._done_event.set()
-                continue
-            if job.state == JobState.PRINTING:
-                await self._end_cut_off(job)
 
     def _send_may_have_begun(self, job: Job) -> bool:
         """Whether what the printer saw of *job* is unknown (it may have printed).
@@ -1464,6 +1502,11 @@ class PrintQueue:
         nobody is invited to print the label a second time. Surely not sent: ``failed`` /
         ``not_started``, so the operator knows to print it again. The in-memory job carries the
         same code the row does; the old ``shutdown`` code is only left in rows written before.
+
+        **No ``job.state_changed`` event is published for it** (this writes the row and the
+        in-memory job, never ``_notify_state_change``): it runs after the event streams were told to
+        end (the stop signal), so no client is left to read it, and a client that reconnects to the
+        next hub finds the stored ``failed_restart`` / ``failed`` through its resync.
         """
         unknown = self._send_may_have_begun(job)
         code = "outcome_unknown" if unknown else "not_started"
@@ -3137,7 +3180,13 @@ class PrintQueue:
                     self._end_held_in_memory(item)
                 continue
             try:
-                await self._page_runner.run(printer, item)
+                # The pre-flight is a request to the printer: the stop may come while it answers,
+                # so the runner asks again before the job leaves ``queued`` (1.9.0 P4, #151).
+                await self._page_runner.run(
+                    printer,
+                    item,
+                    may_start=lambda: not (self._leaving or self._removing(printer_id)),
+                )
             except Deferred as deferred:
                 if _state_of(item.job) != JobState.QUEUED:
                     continue  # cancelled during the pre-flight: nothing to hold, no pause

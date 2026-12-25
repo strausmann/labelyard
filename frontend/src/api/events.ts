@@ -168,8 +168,15 @@ function invalidate(client: QueryClient, type: EventType, { printerId, data }: F
       run(sheetsListKey);
       // Sheet counts of the types (sheets_in_use, per version) move with every sheet; the event names no type.
       run(typesListKey.slice(0, 1));
+      // The started ASN sheets of a type: a sheet that went away is no longer one the job page may offer.
+      run(["asn", "sheets"]);
       const code = typeof data.code === "string" ? data.code : null;
       if (!code) break;
+      if (data.state === "deleted") {
+        // The sheet is gone and reading it is 404: forget what was read instead of asking for it again.
+        client.removeQueries({ queryKey: sheetKey(code) });
+        break;
+      }
       run(sheetKey(code));
       // Only previews that name the code: a worst-case preview takes seconds to render.
       invalidateAndRefetchFirstLoads(

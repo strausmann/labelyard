@@ -10,6 +10,7 @@ network is touched. Every wait is bounded.
 from __future__ import annotations
 
 import asyncio
+import contextlib
 import logging
 from collections.abc import AsyncIterator, Awaitable, Callable
 from dataclasses import dataclass, field
@@ -429,6 +430,46 @@ async def test_a_hanging_end_of_the_deferred_jobs_is_bounded_and_the_queue_still
 
     assert len(stopped) == 1, "the queue was not stopped behind a hanging deferred cancel"
     assert any("deferred" in r.getMessage().lower() for r in caplog.records)
+
+
+async def test_the_substeps_before_the_queue_stop_share_one_bound_whatever_the_printers_take(
+    env: Env, monkeypatch: pytest.MonkeyPatch, caplog: pytest.LogCaptureFixture
+) -> None:
+    """Review of the join, M-4: each printer's end of the deferred jobs has a bound of its own
+    (0.5 s), but a hub with six printers would add them up and reach the queue stop after the
+    deadline, to be cut inside it (workers not cancelled, outcomes not written). The sub-steps
+    share one bound. Their own bound is made huge here and the shared one small, so that only the
+    shared one can end them; the clock decides nothing (a hang ends in ``TEST_TIMEOUT_S``)."""
+    monkeypatch.setattr(shutdown, "DEFERRED_CANCEL_S", 1000.0)
+    monkeypatch.setattr(shutdown, "SUBSTEPS_MAX_S", 0.05)
+    await _start(env)
+    services = []
+    for index in range(6):
+        tape = _tape(slug=f"tape-{index}")
+        await _store_row(env.factory, tape)
+        await env.runtime.attach(tape)
+        service = env.runtime.print_service_for(tape.id)
+        assert service is not None
+        services.append(service)
+
+    async def _hang() -> None:
+        await asyncio.Event().wait()
+
+    stopped: list[float] = []
+
+    async def _stop(timeout_s: float = 30.0) -> None:
+        stopped.append(timeout_s)
+
+    with contextlib.ExitStack() as stack:
+        for service in services:
+            stack.enter_context(patch.object(service, "cancel_deferred", _hang))
+        stack.enter_context(patch.object(env.queue, "stop", _stop))
+        stack.enter_context(caplog.at_level(logging.ERROR))
+        async with asyncio.timeout(TEST_TIMEOUT_S):
+            await env.runtime.stop()
+
+    assert len(stopped) == 1, "the queue stop was not reached behind six hanging deferred ends"
+    assert any("sub-steps" in r.getMessage().lower() for r in caplog.records)
 
 
 async def test_shutdown_wait_keeps_a_timeout_below_the_cap(env: Env) -> None:

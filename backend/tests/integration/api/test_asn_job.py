@@ -616,6 +616,67 @@ async def test_a_sheet_that_got_full_since_the_preview_says_so_and_names_no_prob
         assert await states_of("archive") == {}
 
 
+async def test_a_started_sheet_deleted_while_the_job_runs_is_not_usable_not_a_404(
+    router: Any, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """N5: the sheet is there at the check and gone at the plan under the lock (the undo of
+    another request deleted it): the person is told it cannot take labels, the answer of the
+    job's own table, never the sheet machinery's ``sheet_not_found``. Nothing is reserved."""
+    from app.repositories import sheets as sheets_repo
+    from app.repositories.write_lock import write_transaction
+
+    async with job_rig(router) as env:
+        code = await _asn_sheet(used=8)
+        sheet = await _sheet_id(code)
+        previewed = await env.preview_numbers(mode="use_up", sheet_id=sheet, count=None)
+        real = service.require_prefix_confirmed
+
+        async def check_then_delete(*args: Any, **kwargs: Any) -> Any:
+            confirmed = await real(*args, **kwargs)
+            async with _factory()() as session, write_transaction(session):
+                await sheets_repo.delete_sheets(session, [UUID(str(sheet))])
+                await session.commit()
+            return confirmed
+
+        monkeypatch.setattr(service, "require_prefix_confirmed", check_then_delete)
+
+        response = await env.job(previewed, mode="use_up", sheet_id=sheet, count=None)
+
+        assert response.status_code == 409, response.text
+        assert code_of(response) == "asn_sheet_not_usable"
+        assert await states_of("archive") == {}
+
+
+@pytest.mark.parametrize("complete", [False, True], ids=["with_a_count", "whole_sheet"])
+async def test_a_new_sheet_without_room_is_its_own_answer_and_names_no_probe_number(
+    router: Any, monkeypatch: pytest.MonkeyPatch, complete: bool
+) -> None:
+    """M9: a sheet type that has no cell for a label (all taken by its own code) makes the planner
+    refuse with its probe ("needed 500") in ``new`` mode too: the preview and the job answer
+    ``asn_count_above_room`` with ``room`` 0, never the probe. Counter-test: take the mapping out
+    of ``_target`` and the planner's ``insufficient_cells`` reaches the person."""
+    from app.sheets.errors import InsufficientCellsError
+
+    async with job_rig(router) as env:
+
+        async def no_room(*_a: Any, **_k: Any) -> Any:
+            raise InsufficientCellsError([], 500, 500)
+
+        monkeypatch.setattr(print_service, "sheet_room", no_room)
+        kwargs: dict[str, Any] = {"complete": True, "count": None} if complete else {}
+
+        for response in (
+            await env.preview(**kwargs),
+            await env.job([20001], **kwargs),
+        ):
+            assert response.status_code == 422, response.text
+            assert code_of(response) == "asn_count_above_room"
+            assert _detail(response)["error_detail"]["room"] == 0
+            for probe in ("shortfall", "needed", "free_cells", "insufficient_cells", "500"):
+                assert probe not in response.text
+        assert await states_of("archive") == {}
+
+
 async def test_the_second_of_two_identical_use_up_requests_is_a_full_sheet_not_a_fault(
     router: Any,
 ) -> None:

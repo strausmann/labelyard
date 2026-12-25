@@ -20,6 +20,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.api.identity_hold import ensure_sheet_not_held
 from app.api.pagination import next_link
+from app.api.print_errors import with_hub_stopping
 from app.api.routes.sheet_common import actor, mapped, usable_printer
 from app.auth.dependencies import AuthContext
 from app.auth.scope_deps import require_admin, require_print, require_read
@@ -550,30 +551,33 @@ async def get_cell_preview(
         "after `POST /api/v1/sheets/{code}/back-side/confirm`. If that job cannot be queued, "
         "the sheet stays and the error names it the same way."
     ),
-    responses={
-        403: {
-            "description": (
-                "These credentials may not use the printer, or they are restricted to printers "
-                "and the request names none (`printer_not_allowed`)."
-            )
-        },
-        404: {"description": "Sheet type or printer not found."},
-        409: {
-            "description": (
-                "Sheet type is archived, no cell is free for the ID (`insufficient_cells`), the "
-                "printer is disabled (`printer_disabled`), a tape printer "
-                "(`media_kind_mismatch`), unknown to the queue (`printer-unavailable`) or its "
-                "device changed (`printer-identity-mismatch`)."
-            )
-        },
-        422: {
-            "description": (
-                "A cell number is outside the sheet, `cell` or `back_side` without a printer, "
-                "or the code does not fit a free strip on the back (`back_strip_does_not_fit`)."
-            )
-        },
-        502: {"description": "The ID-only job was queued only partly (`print_interrupted`)."},
-    },
+    responses=with_hub_stopping(
+        {
+            403: {
+                "description": (
+                    "These credentials may not use the printer, or they are restricted to printers "
+                    "and the request names none (`printer_not_allowed`)."
+                )
+            },
+            404: {"description": "Sheet type or printer not found."},
+            409: {
+                "description": (
+                    "Sheet type is archived, no cell is free for the ID "
+                    "(`insufficient_cells`), the printer is disabled (`printer_disabled`), a tape "
+                    "printer (`media_kind_mismatch`), unknown to the queue "
+                    "(`printer-unavailable`) or its device changed "
+                    "(`printer-identity-mismatch`)."
+                )
+            },
+            422: {
+                "description": (
+                    "A cell number is outside the sheet, `cell` or `back_side` without a printer, "
+                    "or the code does not fit a free strip on the back (`back_strip_does_not_fit`)."
+                )
+            },
+            502: {"description": "The ID-only job was queued only partly (`print_interrupted`)."},
+        }
+    ),
 )
 async def create_sheet(
     body: SheetCreate, request: Request, session: SessionDep, auth: PrintDep
@@ -714,25 +718,27 @@ async def _create_with_id_cell(
         "sets `id_printed` or confirms the extra code; "
         "`POST /api/v1/sheets/{code}/back-side/confirm` does."
     ),
-    responses={
-        **_NOT_FOUND,
-        403: {"description": "These credentials may not use the printer."},
-        409: {
-            "description": (
-                "The sheet is discarded (`sheet_discarded`), its code cannot go on the back "
-                "(`id_placement_mismatch`: an unprinted `cell` sheet, or an unprinted margin "
-                "sheet whose margin ID is in flight), the printer is a tape printer "
-                "(`media_kind_mismatch`), disabled (`printer_disabled`), unknown to the queue "
-                "(`printer-unavailable`) or its device changed (`printer-identity-mismatch`)."
-            )
-        },
-        422: {
-            "description": (
-                "Invalid request, an unknown tray (`tray_unknown`), or the code does not fit a "
-                "free strip on the back (`back_strip_does_not_fit`)."
-            )
-        },
-    },
+    responses=with_hub_stopping(
+        {
+            **_NOT_FOUND,
+            403: {"description": "These credentials may not use the printer."},
+            409: {
+                "description": (
+                    "The sheet is discarded (`sheet_discarded`), its code cannot go on the back "
+                    "(`id_placement_mismatch`: an unprinted `cell` sheet, or an unprinted margin "
+                    "sheet whose margin ID is in flight), the printer is a tape printer "
+                    "(`media_kind_mismatch`), disabled (`printer_disabled`), unknown to the queue "
+                    "(`printer-unavailable`) or its device changed (`printer-identity-mismatch`)."
+                )
+            },
+            422: {
+                "description": (
+                    "Invalid request, an unknown tray (`tray_unknown`), or the code does not fit a "
+                    "free strip on the back (`back_strip_does_not_fit`)."
+                )
+            },
+        }
+    ),
 )
 async def print_back_side(
     code: CodePath, body: SheetBackPrint, request: Request, session: SessionDep, auth: PrintDep
@@ -792,25 +798,27 @@ async def confirm_back_side(
         "code is printed: no cell is reserved and no label is printed. The band is chosen again "
         "for this printer and tray. `id_printed` stays as it is."
     ),
-    responses={
-        **_NOT_FOUND,
-        403: {"description": "These credentials may not use the printer."},
-        409: {
-            "description": (
-                "The sheet is discarded (`sheet_discarded`), it is not a printed `margin` sheet "
-                "or its margin code is in flight (`id_placement_mismatch`), the printer is a tape "
-                "printer (`media_kind_mismatch`), disabled (`printer_disabled`), unknown to the "
-                "queue (`printer-unavailable`) or its device changed "
-                "(`printer-identity-mismatch`)."
-            )
-        },
-        422: {
-            "description": (
-                "Invalid request, an unknown tray (`tray_unknown`), or no margin band is deep "
-                "enough on this printer (`margin_id_does_not_fit`)."
-            )
-        },
-    },
+    responses=with_hub_stopping(
+        {
+            **_NOT_FOUND,
+            403: {"description": "These credentials may not use the printer."},
+            409: {
+                "description": (
+                    "The sheet is discarded (`sheet_discarded`), it is not a printed `margin` "
+                    "sheet or its margin code is in flight (`id_placement_mismatch`), the "
+                    "printer is a tape printer (`media_kind_mismatch`), disabled "
+                    "(`printer_disabled`), unknown to the queue (`printer-unavailable`) or its "
+                    "device changed (`printer-identity-mismatch`)."
+                )
+            },
+            422: {
+                "description": (
+                    "Invalid request, an unknown tray (`tray_unknown`), or no margin band is deep "
+                    "enough on this printer (`margin_id_does_not_fit`)."
+                )
+            },
+        }
+    ),
 )
 async def print_margin_id(
     code: CodePath, body: SheetBackPrint, request: Request, session: SessionDep, auth: PrintDep

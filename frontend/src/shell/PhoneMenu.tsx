@@ -32,7 +32,8 @@ function MenuItems({ onNavigate }: { onNavigate: () => void }) {
   const labels = useNavLabels();
   const integrations = useConfiguredIntegrations();
   const admin = session.scope === "admin";
-  const groups = navGroups({ isOn: (feature) => info.data?.features[feature] ?? false, admin, integrations });
+  const canPrint = admin || session.scope === "print";
+  const groups = navGroups({ isOn: (feature) => info.data?.features[feature] ?? false, admin, canPrint, integrations });
 
   return (
     <nav aria-label={t`Pages`} className="flex flex-col gap-6 px-3 py-2">

@@ -63,6 +63,37 @@ def test_every_refusal_of_the_job_is_registered_and_in_the_frontend_table() -> N
         assert f'case "{code}":' in table, code
 
 
+def test_the_api_reference_lists_every_refusal_the_preview_and_the_job_can_give() -> None:
+    """Review of 28b2, M3: a code the route can answer but its OpenAPI entry does not list is one a
+    client reading the reference never learns about. ``asn_number_taken`` and ``asn_series_changed``
+    are the retry's (``POST /jobs/{id}/retry``); the preview gives the refusals of the numbers and
+    of the sheet, the job all of the others."""
+    from app.api.routes import asn as routes
+
+    retry_only = {"asn_number_taken", "asn_series_changed"}
+    assert set(JOB_ERROR_CODES) - retry_only <= set(routes._JOB_CODES)
+    from_the_preview = {
+        "asn_count_above_room",
+        "asn_series_exhausted",
+        "asn_series_short",
+        "asn_sheet_full",
+        "asn_sheet_not_usable",
+    }
+    assert from_the_preview <= set(routes._PREVIEW_CODES)
+
+
+def test_the_notes_of_the_refusals_name_every_field_their_detail_carries() -> None:
+    from app.api.routes import asn as routes
+
+    notes = routes._DETAIL_NOTES
+    assert {"fill", "room"} <= {word for text in notes.values() for word in _words(text)}
+    assert set(notes) == {"asn_count_above_room", "asn_series_exhausted", "asn_series_short"}
+
+
+def _words(text: str) -> set[str]:
+    return {part.strip("`.,") for part in text.split() if part.startswith("`")}
+
+
 def test_the_refusal_texts_of_the_job_name_no_value_and_no_promised_length() -> None:
     for code in JOB_ERROR_CODES:
         text = ERRORS[code][1]

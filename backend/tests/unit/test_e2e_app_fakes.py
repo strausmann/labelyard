@@ -535,3 +535,168 @@ def test_reset_clears_the_search_state_too(registry: None) -> None:
     e2e_app.reset_e2e_state()
     assert not e2e_app._SEARCH_DOWN
     assert e2e_app._SEARCH_FAILURE == "timeout"
+
+
+# --- the two fake Paperless servers (1.9.0 P4, Task 30) ---
+
+
+def test_the_fake_paperless_holds_the_numbers_of_the_mockups() -> None:
+    held = e2e_app.e2e_paperless_numbers()
+    default = held["default"]
+    assert len(default) == 237
+    # The gaps below the highest number (460, the hub rows) and the two lost numbers.
+    assert not default & {107, 112, 118, 119, 120, 121, 56, 90}
+    assert max(default) == 245
+    # The second archive is another number space with its own next free number.
+    assert held["second"] == set(range(1, 812))
+
+
+def test_the_fake_paperless_answers_the_calls_of_the_read_client() -> None:
+    from tests.helpers.fake_paperless import FakePaperless
+
+    fake = FakePaperless("tok", {1, 2, 3, 10, 11}, prefix="BIZ")
+    auth = {"authorization": "Token tok"}
+
+    status, _h, body = fake.answer(
+        "GET",
+        "/api/documents/?archive_serial_number__gt=2&ordering=archive_serial_number&page_size=2",
+        auth,
+    )
+    assert status == 200
+    import json
+
+    page = json.loads(body)
+    assert page["count"] == 3
+    assert [row["archive_serial_number"] for row in page["results"]] == [3, 10]
+    # The highest, by descending order, within a range.
+    _s, _h, top = fake.answer(
+        "GET",
+        "/api/documents/?ordering=-archive_serial_number&archive_serial_number__lte=10&page_size=2",
+        auth,
+    )
+    assert [r["archive_serial_number"] for r in json.loads(top)["results"]] == [10, 3]
+    assert json.loads(fake.answer("GET", "/api/documents/next_asn/", auth)[2]) == 12
+    assert json.loads(fake.answer("GET", "/api/config/", auth)[2])[0]["barcode_asn_prefix"] == "BIZ"
+    assert (
+        json.loads(fake.answer("GET", "/api/ui_settings/", auth)[2])["user"]["is_superuser"] is True
+    )
+    assert json.loads(fake.answer("GET", "/api/statistics/", auth)[2])["documents_total"] == 5
+
+
+def test_the_fake_paperless_knows_its_own_token_and_never_writes() -> None:
+    from tests.helpers.fake_paperless import FakePaperless
+
+    fake = FakePaperless("tok", {1})
+    assert fake.answer("GET", "/api/documents/", {"authorization": "Token other"})[0] == 401
+    assert fake.answer("GET", "/api/documents/", {})[0] == 401
+    assert fake.answer("POST", "/api/documents/", {"authorization": "Token tok"})[0] == 405
+    assert fake.answer("DELETE", "/api/documents/1/", {"authorization": "Token tok"})[0] == 405
+    assert fake.numbers == {1}
+
+
+def test_the_fake_paperless_can_be_switched_down_and_reset() -> None:
+    from tests.helpers.fake_paperless import FakePaperless
+
+    fake = FakePaperless("tok", {1, 2})
+    fake.down = True
+    assert fake.answer("GET", "/api/documents/", {"authorization": "Token tok"})[0] == 503
+    fake.reset({7})
+    assert fake.down is False
+    assert fake.numbers == {7}
+    assert fake.answer("GET", "/api/documents/", {"authorization": "Token tok"})[0] == 200
+
+
+def test_the_fake_paperless_gives_a_page_of_the_size_asked_and_says_there_is_more() -> None:
+    import json
+
+    from tests.helpers.fake_paperless import FakePaperless
+
+    fake = FakePaperless("tok", set(range(1, 1501)))
+    auth = {"authorization": "Token tok"}
+    first = json.loads(
+        fake.answer("GET", "/api/documents/?ordering=archive_serial_number&page_size=1000", auth)[2]
+    )
+    assert len(first["results"]) == 1000
+    assert first["count"] == 1500
+    assert first["next"] is not None
+    # The cursor goes on where the page ended; the last page has no next.
+    last_seen = first["results"][-1]["archive_serial_number"]
+    rest = json.loads(
+        fake.answer(
+            "GET",
+            f"/api/documents/?ordering=archive_serial_number&page_size=1000&archive_serial_number__gt={last_seen}",
+            auth,
+        )[2]
+    )
+    assert rest["count"] == 500 and len(rest["results"]) == 500 and rest["next"] is None
+
+
+def test_the_fake_paperless_can_be_a_user_who_does_not_see_everything_and_late() -> None:
+    import json
+
+    from tests.helpers.fake_paperless import FakePaperless
+
+    fake = FakePaperless("tok", {1})
+    auth = {"authorization": "Token tok"}
+    fake.superuser = False
+    assert (
+        json.loads(fake.answer("GET", "/api/ui_settings/", auth)[2])["user"]["is_superuser"]
+        is False
+    )
+    # Its statistics count more than it lists: the client can prove that documents are hidden.
+    assert json.loads(fake.answer("GET", "/api/statistics/", auth)[2])["documents_total"] > 1
+    fake.delay_s = 9.0
+    fake.reset({1})
+    assert fake.superuser is True and fake.delay_s == 0.0
+
+
+def test_the_paperless_control_state_changes_what_the_fake_does_and_fails_loudly_without_the_cache(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    from tests.helpers.fake_paperless import FakePaperless
+
+    monkeypatch.setitem(e2e_app._PAPERLESS_FAKES, "default", FakePaperless("tok", {1}))
+    body = e2e_app._PaperlessState.model_validate(
+        {"connection": "default", "delay_s": 9, "superuser": False}
+    )
+    app = SimpleNamespace(
+        state=SimpleNamespace(
+            paperless_connections=SimpleNamespace(
+                _clients={"default": SimpleNamespace(_cached={"k": 1})}
+            )
+        )
+    )
+    answer = e2e_app._set_paperless_state(app, body)
+    assert answer == {"connection": "default", "down": False, "delay_s": 9.0, "superuser": False}
+    assert app.state.paperless_connections._clients["default"]._cached == {}
+    # A hub whose holder has no `_clients` any more is a loud failure, not a silently kept cache.
+    broken = SimpleNamespace(state=SimpleNamespace(paperless_connections=SimpleNamespace()))
+    with pytest.raises(AttributeError, match="_clients"):
+        e2e_app._set_paperless_state(broken, body)
+
+
+def test_the_two_fakes_have_their_own_tokens() -> None:
+    assert e2e_app.E2E_PAPERLESS_TOKEN != e2e_app.E2E_PAPERLESS_SECOND_TOKEN
+    assert len(e2e_app.E2E_PAPERLESS_TOKEN) >= 16
+
+
+def test_a_third_fake_paperless_waits_for_the_connection_a_spec_adds() -> None:
+    """The spec of the settings adds a third connection through the page: it needs an address and
+    a token of a Paperless nobody uses yet. The fake exists from the start and is never switched
+    down or seeded."""
+    held = e2e_app.e2e_paperless_numbers()
+    assert set(held) == {"default", "second", "third"}
+    assert 0 < len(held["third"]) < 100
+    tokens = {
+        e2e_app.E2E_PAPERLESS_TOKEN,
+        e2e_app.E2E_PAPERLESS_SECOND_TOKEN,
+        e2e_app.E2E_PAPERLESS_THIRD_TOKEN,
+    }
+    assert len(tokens) == 3  # each fake refuses the token of the others
+    # Invented, from a prefix and a repeated word: nothing in the file looks like a credential.
+    assert e2e_app.E2E_PAPERLESS_THIRD_TOKEN == "e2e-paperless-token-" + "third" * 3
+
+
+def test_the_paperless_control_state_refuses_an_unknown_connection() -> None:
+    with pytest.raises(Exception, match="connection"):
+        e2e_app._PaperlessState.model_validate({"connection": "third", "down": True})

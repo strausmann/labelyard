@@ -54,6 +54,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.api.identity_hold import ensure_not_held
 from app.api.job_views import job_read
+from app.api.print_errors import with_hub_stopping
 from app.api.routes.sheet_common import actor
 from app.api.tape_guard import require_tape_printer_http
 from app.asn import job as asn_job
@@ -579,27 +580,29 @@ async def resume_job(
         "series changed, or when the series is gone); the page is never printed with another "
         "text.  A page without its connection and series answers 409 ``job_not_retryable``."
     ),
-    responses={
-        403: {
-            "description": (
-                "A sheet page holds a code the key may not read (`insufficient_scope`, "
-                "`error_detail.reason` `qr_withheld`): only an admin key prints it again."
-            )
-        },
-        **documented(
-            "asn_number_taken",
-            "asn_series_changed",
-            "asn_prefix_changed",
-            "asn_prefix_unconfirmed",
-            "asn_prefix_mismatch",
-            "asn_reading",
-            "asn_busy",
-            "asn_label_qr_too_small",
-            "asn_label_text_too_long",
-            "asn_too_many_documents",
-            "integration_lookup_failed",
-        ),
-    },
+    responses=with_hub_stopping(
+        {
+            403: {
+                "description": (
+                    "A sheet page holds a code the key may not read (`insufficient_scope`, "
+                    "`error_detail.reason` `qr_withheld`): only an admin key prints it again."
+                )
+            },
+            **documented(
+                "asn_number_taken",
+                "asn_series_changed",
+                "asn_prefix_changed",
+                "asn_prefix_unconfirmed",
+                "asn_prefix_mismatch",
+                "asn_reading",
+                "asn_busy",
+                "asn_label_qr_too_small",
+                "asn_label_text_too_long",
+                "asn_too_many_documents",
+                "integration_lookup_failed",
+            ),
+        }
+    ),
 )
 async def retry_job(
     request: Request,
@@ -867,8 +870,11 @@ async def _retry_page_job(
     first submit, and both are kept on purpose. After the admin has corrected the values, a new
     check print is a new calibration-page request.
 
-    A sheet page goes to ``print_service.retry_sheet_page``: the same cells, a new job, a fresh
-    snapshot. A ``done`` sheet page is not retried (its labels came out).
+    A sheet page goes to ``_retry_sheet_page``: the same cells, a new job, a fresh snapshot. A page
+    of the Paperless ASN job (recognised by the source of its cells) goes through
+    ``asn_job.retry_asn_page``, which asks Paperless between the two halves of the retry; any
+    other sheet page goes to ``print_service.retry_sheet_page``. A ``done`` sheet page is not
+    retried (its labels came out).
     """
     kind = job.payload.get("kind")
     if kind == "sheet_page" and job.state == JobState.DONE.value:
