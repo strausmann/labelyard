@@ -276,7 +276,7 @@ export function IntegrationSearch({ app, initialQuery = "", hint, searchable = t
               ) : null}
             </div>
           ) : null}
-          {search.data.truncated ?<p className="text-small text-ink-2">{t`Only the newest items were searched. To open an older one, enter its ID.`}</p> : null}
+          {search.data.truncated ? <p className="text-small text-ink-2">{t`Only the newest items were searched. To open an older one, enter its ID.`}</p> : null}
           {showList ? (
             <p className="hidden gap-4 text-small text-ink-2 sm:flex">
               <span>{t`↑ ↓ to move`}</span>
