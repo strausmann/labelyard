@@ -42,13 +42,13 @@ text, so the last section feeds them the evasions the first version (a line rege
 from __future__ import annotations
 
 import ast
-import base64
 import re
-import tempfile
 from pathlib import Path
 from typing import Any
 
 import pytest
+
+from tests.helpers.app_env import app_settings_env
 
 HTTP_METHODS = ("get", "post", "put", "patch", "delete")
 #: A path or query parameter is the sheet when it is named like this, or says "sheet".
@@ -152,15 +152,10 @@ ASN_JOB = "asn/job.py"
 
 @pytest.fixture(scope="module")
 def document() -> dict[str, Any]:
-    import os
+    with app_settings_env():
+        from app.main import create_app
 
-    os.environ.setdefault("LABELYARD_SECRET_KEY", base64.urlsafe_b64encode(bytes(32)).decode())
-    os.environ.setdefault("LABELYARD_PUBLIC_URL", "http://localhost:8000")
-    os.environ.setdefault("LABELYARD_WEB_DIST_DIR", tempfile.gettempdir())
-    os.environ.setdefault("LABELYARD_DATABASE_URL", "sqlite+aiosqlite:///:memory:")
-    from app.main import create_app
-
-    doc: dict[str, Any] = create_app()._app.openapi()
+        doc: dict[str, Any] = create_app()._app.openapi()
     return doc
 
 

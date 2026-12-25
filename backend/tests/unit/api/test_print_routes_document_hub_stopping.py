@@ -27,14 +27,13 @@ sees nothing, or everything, cannot pass.
 from __future__ import annotations
 
 import ast
-import base64
-import tempfile
 from pathlib import Path
 from typing import Any
 
 import pytest
 from fastapi.routing import APIRoute
 
+from tests.helpers.app_env import app_settings_env
 from tests.helpers.routes import iter_api_routes
 
 APP = Path(__file__).parents[3] / "app"
@@ -213,15 +212,11 @@ class CallGraph:
 
 @pytest.fixture(scope="module")
 def app_and_graph() -> tuple[Any, CallGraph]:
-    import os
+    with app_settings_env():
+        from app.main import create_app
 
-    os.environ.setdefault("LABELYARD_SECRET_KEY", base64.urlsafe_b64encode(bytes(32)).decode())
-    os.environ.setdefault("LABELYARD_PUBLIC_URL", "http://localhost:8000")
-    os.environ.setdefault("LABELYARD_WEB_DIST_DIR", tempfile.gettempdir())
-    os.environ.setdefault("LABELYARD_DATABASE_URL", "sqlite+aiosqlite:///:memory:")
-    from app.main import create_app
-
-    return create_app()._app, CallGraph(_modules())
+        app = create_app()._app
+    return app, CallGraph(_modules())
 
 
 def _print_starters(app: Any, graph: CallGraph) -> dict[tuple[str, str], APIRoute]:
