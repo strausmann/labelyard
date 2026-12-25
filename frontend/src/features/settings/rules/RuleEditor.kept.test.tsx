@@ -208,20 +208,23 @@ describe("a Kept decision names a style and a direction", () => {
     expect(layoutOf(calls, "POST", "/kept/rules")).toEqual({ kind: "kept_style", style: "name_first", orientation: "across" });
   });
 
-  it("the Tower is always across: the direction is fixed and saved as across", async () => {
+  // An explicit across turns a sheet cell and the Tower no longer fits it; Automatic is across on rolls and tape and
+  // keeps the cell, so it is what a rule writes for the Tower.
+  it("the Tower takes Automatic: the direction is fixed, shown and saved as such", async () => {
     const { calls } = await openKept();
     await userEvent.click(screen.getByRole("button", { name: "Add condition" }));
     await userEvent.click(within(condition(1)).getByRole("radio", { name: "Place" }));
     const card = decisionCard(1);
     await pick(card, "Style", "Tower");
     expect(directionsOf(card)).toEqual([
-      { name: "Automatic", checked: false, disabled: true },
-      { name: "Across", checked: true, disabled: false },
+      { name: "Automatic", checked: true, disabled: false },
+      { name: "Across", checked: false, disabled: true },
       { name: "Along", checked: false, disabled: true },
     ]);
+    expect(screen.getByRole("status", { name: "This rule says" })).toHaveTextContent("style Tower, direction Automatic");
     await userEvent.click(screen.getByRole("button", { name: "Save rule" }));
     await vi.waitFor(() => expect(sent(calls, "POST", "/kept/rules")).toBeDefined());
-    expect(layoutOf(calls, "POST", "/kept/rules")).toEqual({ kind: "kept_style", style: "tower", orientation: "across" });
+    expect(layoutOf(calls, "POST", "/kept/rules")).toEqual({ kind: "kept_style", style: "tower", orientation: "auto" });
   });
 
   it("Classic shows the content type and the preset, the other styles hide them", async () => {
@@ -362,6 +365,16 @@ describe("a stored layout this editor has no control for", () => {
     await userEvent.click(screen.getByRole("button", { name: "Save rule" }));
     await vi.waitFor(() => expect(sent(api.calls, "PATCH", `/rules/${KEPT_RULE_IDS.things}`)).toBeDefined());
     expect(JSON.stringify(layoutOf(api.calls, "PATCH", `/rules/${KEPT_RULE_IDS.things}`))).toBe(JSON.stringify(layout));
+  });
+
+  it("a stored Tower across stays shown as stored and can be set to Automatic", async () => {
+    const api = await withLayout({ kind: "kept_style", style: "tower", orientation: "across" });
+    const card = decisionCard(1);
+    expect(directionsOf(card).find((d) => d.checked)?.name).toBe("Across");
+    await userEvent.click(within(card).getByRole("radio", { name: "Automatic" }));
+    await userEvent.click(screen.getByRole("button", { name: "Save rule" }));
+    await vi.waitFor(() => expect(sent(api.calls, "PATCH", `/rules/${KEPT_RULE_IDS.things}`)).toBeDefined());
+    expect(layoutOf(api.calls, "PATCH", `/rules/${KEPT_RULE_IDS.things}`)).toEqual({ kind: "kept_style", style: "tower", orientation: "auto" });
   });
 
   it("a style chosen over a previous layout replaces it", async () => {

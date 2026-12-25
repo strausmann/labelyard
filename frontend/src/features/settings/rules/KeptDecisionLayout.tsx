@@ -50,10 +50,11 @@ export function KeptStyleField({ source, layout, onChange, errorMessage }: { sou
     if (id === KIND_DEFAULT) return onChange(undefined);
     const style = KEPT_STYLES.find((s) => s === id);
     if (!style) return;
-    // The Tower is always across; the other styles keep the direction that was chosen.
-    const direction: KeptDirection = style === "tower" ? "across" : (choice?.direction ?? "auto");
+    // Automatic draws the Tower on every medium that has one; an explicit across would turn a sheet cell and lose it.
+    // The other styles keep the direction that was chosen.
+    const direction: KeptDirection = style === "tower" ? "auto" : (choice?.direction ?? "auto");
     const next: Record<string, unknown> = { ...keptStyleLayout(style, direction, style === "classic" ? (choice?.classic ?? fresh) : undefined) };
-    // A layout that left the direction to the kind keeps doing so (except the Tower, which is across).
+    // A layout that left the direction to the kind keeps doing so (except the Tower: the kind's across would lose it).
     if (layout !== undefined && choice !== null && keptDirectionOf(layout) === null && style !== "tower") delete next.orientation;
     onChange(next);
   };
@@ -115,9 +116,9 @@ export function KeptLayoutDetails({ source, layout, onChange, migrated }: { sour
       <div className="flex flex-col gap-1.5">
         <KeptDirectionControl
           value={direction ?? "auto"}
-          inherit={choice !== null && direction === null && choice.style !== "tower"}
+          inherit={choice !== null && direction === null}
           directions={null}
-          fixedAcross={choice?.style === "tower"}
+          automaticOnly={choice?.style === "tower"}
           isDisabled={choice === null}
           headingClass={LABEL}
           onChange={(direction) => choice && onChange({ ...keptStyleLayout(choice.style, direction, classic ?? undefined) })}
@@ -125,7 +126,7 @@ export function KeptLayoutDetails({ source, layout, onChange, migrated }: { sour
         <p className={`${HINT} m-0`}>
           {choice === null
             ? t`Choose a style to set the direction. Without one the direction of the kind is used.`
-            : direction === null && choice.style !== "tower"
+            : direction === null
               ? t`Like the kind: the hub applies the direction set for its kind.`
               : t`If the loaded medium cannot print this direction, the other one is used. The 62 mm roll prints Kept labels across only, and the Tower is always across.`}
         </p>

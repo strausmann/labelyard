@@ -84,11 +84,13 @@ describe("the direction shown and the direction printed agree", () => {
     expect(rows.flatMap((row) => problems(row, towerFixed))).toEqual([]);
   });
 
-  // A rule names no medium: the editor shows Across for the Tower whatever is stored, so every roll and tape that has a
-  // Tower must print it across.
-  it("the rule editor's fixed Across for the Tower is what every medium with a Tower prints", () => {
-    const towers = rows.filter((r) => r.style === "tower" && !r.medium.startsWith("cell_") && r.directions.across.available);
-    expect(towers.length).toBeGreaterThan(0);
-    expect(towers.filter((r) => r.drawn?.direction !== "across" || r.drawn.style !== "tower")).toEqual([]);
+  // A rule names no medium: the editor writes Automatic for the Tower, so that must draw the Tower on every medium where
+  // any stored direction draws it (rolls, tape and sheet cells alike).
+  it("the rule editor's Automatic for the Tower draws the Tower wherever a Tower can be drawn", () => {
+    const towers = rows.filter((r) => r.style === "tower");
+    const possible = new Set(towers.filter((r) => r.drawn?.style === "tower").map((r) => r.medium));
+    expect(possible.size).toBeGreaterThan(0);
+    const automatic = towers.filter((r) => r.stored === "auto" && possible.has(r.medium));
+    expect(automatic.filter((r) => r.drawn?.style !== "tower")).toEqual([]);
   });
 });

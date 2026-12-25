@@ -176,10 +176,10 @@ test.describe("Kept rules (#489)", () => {
     await shoot(page, "t17-classic", [[1280, 900]]);
     await decision.getByRole("button", { name: /Style$/ }).click();
     await page.getByRole("option", { name: /^Tower/ }).click();
-    // The Tower is always across.
+    // The Tower takes Automatic: it draws the Tower on every medium that has one.
     const direction = decision.getByRole("radiogroup", { name: "Direction" });
-    await expect(direction.getByRole("radio", { name: "Across" })).toBeChecked();
-    await expect(direction.getByRole("radio", { name: "Automatic" })).toBeDisabled();
+    await expect(direction.getByRole("radio", { name: "Automatic" })).toBeChecked();
+    await expect(direction.getByRole("radio", { name: "Across" })).toBeDisabled();
     await expect(direction.getByRole("radio", { name: "Along" })).toBeDisabled();
     await shoot(page, "t17-tower", [[1280, 900]]);
     await decision.getByRole("button", { name: /Style$/ }).click();
