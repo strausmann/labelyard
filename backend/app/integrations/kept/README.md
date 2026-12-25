@@ -28,7 +28,8 @@ and `Variant.direction_note`.
 Six styles: `kept`, `name_first`, `headline`, `kind_bar`, `tower`, `classic`. Default on a fresh install: `kept`;
 an installation that had Kept configured was migrated to `classic` (the rc.2 label, byte-identical on QL 62,
 QL 102 and P-touch 12, 18, 24 mm; QL 29 and 9, 6, 3.5 mm tape draw the Kept style). Direction is the existing
-`LabelOrientation` (`auto`, `across`, `along`); the Tower is stacked by nature. On the QL 62 roll a Kept label
+`LabelOrientation` (`auto`, `across`, `along`); the Tower is stacked by nature: on a roll or tape that has a Tower
+form, a stored `along` draws the Tower across and says `tower_is_stacked`. On the QL 62 roll a Kept label
 prints across only, Classic included (the one difference to rc.2): a stored `along` draws the style's automatic
 form and the variant's `direction_note` says `ql62_across_only` (`tower_is_stacked` for the Tower). The size follows the medium and is
 never stored: a line stores only `{"kind": "kept_style", "style": ..., "orientation": ...}`.

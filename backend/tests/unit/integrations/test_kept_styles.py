@@ -89,12 +89,18 @@ def test_the_rows_of_spec_5_2_are_pinned_by_id() -> None:
     assert vid(KeptStyle.TOWER, ALONG, cell(63.5, 88.9)) == "tower_cell"
 
 
-def test_a_style_without_a_form_falls_back_inside_the_direction() -> None:
-    tower = resolve_variant(KeptStyle.TOWER, ALONG, "thing", pt(24))
-    assert tower.id == "kept_tape"
-    assert tower.fallback_from is KeptStyle.TOWER
-    assert tower.style is KeptStyle.KEPT
+@pytest.mark.parametrize("medium", [ql(62), ql(29), pt(24), pt(18)])
+def test_the_tower_stays_the_tower_when_along_is_asked_and_says_why(medium: Medium) -> None:
+    """Where the medium has a Tower, a stored ``along`` draws it across with the reason, never
+    another style (Codex on #555)."""
+    automatic = resolve_variant(KeptStyle.TOWER, None, "thing", medium)
+    along = resolve_variant(KeptStyle.TOWER, ALONG, "thing", medium)
+    assert along == dataclasses.replace(automatic, direction_note="tower_is_stacked")
+    assert effective_direction(KeptStyle.TOWER, ALONG, medium) is ACROSS
+    assert available_directions(KeptStyle.TOWER, medium)[ALONG] == "tower_is_stacked"
 
+
+def test_a_style_without_a_form_falls_back_inside_the_direction() -> None:
     name_first = resolve_variant(KeptStyle.NAME_FIRST, None, "thing", ql(62))
     assert name_first.id == "headline"
     assert name_first.fallback_from is KeptStyle.NAME_FIRST

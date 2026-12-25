@@ -15,7 +15,8 @@ sheet cell the stacked arrangement is not a rotation: only an explicit ``across`
 cell by 90 degrees (spec 5.4).
 
 On the QL 62 mm roll a Kept label prints across only, in every style: ``along`` draws the
-style's automatic form and the variant says why.
+style's automatic form and the variant says why. The same holds for the Tower on every roll
+and tape that has a Tower form: a chosen style wins over a stored direction it cannot take.
 """
 
 from __future__ import annotations
@@ -263,10 +264,10 @@ def _canvas(medium: Medium, turned: bool) -> tuple[int, int]:
 def effective_direction(
     style: KeptStyle, direction: LabelOrientation | None, medium: Medium
 ) -> LabelOrientation:
-    """The direction that is drawn. Automatic: QL 62 across, everything else along, except the
-    Tower, which is across on a roll or tape where it has a form. A requested ``across`` the
-    medium cannot draw becomes ``along``, and ``along`` on QL 62 becomes ``across``. On a cell
-    only an explicit ``across`` turns the cell.
+    """The direction that is drawn. On a roll or tape with a Tower form the Tower is across,
+    whatever was asked. Every other style: automatic is QL 62 across and everything else along;
+    a requested ``across`` the medium cannot draw becomes ``along``, and ``along`` on QL 62
+    becomes ``across``. On a cell only an explicit ``across`` turns the cell.
 
     Call :func:`has_kept_variants` first: QL 102 and the other roll widths keep the P4 label
     and raise :class:`VariantUnavailable` here."""
@@ -275,12 +276,11 @@ def effective_direction(
     if medium.kind == "cell":
         return ACROSS if direction is ACROSS and style is not _C else ALONG
     style = _asked(style, medium)
-    if direction is ACROSS:
-        return ALONG if _across_reason(style, medium) else ACROSS
-    if direction is ALONG:
-        return ACROSS if _family(medium) == "ql62" else ALONG
     if style is _T and _tower_has_form(medium):
         return ACROSS
+    if direction is ACROSS:
+        return ALONG if _across_reason(style, medium) else ACROSS
+    # Along and automatic are the medium's own: the 62 mm roll across, everything else along.
     return ACROSS if _family(medium) == "ql62" else ALONG
 
 
