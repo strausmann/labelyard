@@ -125,7 +125,9 @@ async def test_the_check_answers_the_variant_and_the_directions_of_a_kept_label(
     result = out.results[0]
     assert result.variant is not None and result.directions is not None
     assert result.variant.style == "kept"
-    assert result.directions.across.available and result.directions.along.available
+    assert result.directions.across.available
+    assert result.directions.along.available is False  # the 62 mm roll: across only
+    assert result.directions.along.reason == "ql62_across_only"
 
 
 async def test_the_chosen_style_is_checked_not_the_kinds() -> None:

@@ -209,6 +209,17 @@ describe("the Kept Label format tab (P5b-2)", () => {
     await waitFor(() => expect(within(card).getByRole("radio", { name: "Along" })).toBeChecked());
   });
 
+  it("a saved Along on the 62 mm roll is off with its reason and stays shown as chosen", async () => {
+    const stored = kept().map((v) => (v.key === key("container", "orientation") ? { ...v, value: "along" } : v));
+    const { card } = await open({
+      "GET /api/v1/settings": stored,
+      "POST /api/v1/render/preview": answer({ ...VARIANT, direction: "across" }, { across: { available: true, reason: null }, along: { available: false, reason: "ql62_across_only" }, hidden: false }),
+    });
+    await waitFor(() => expect(within(card).getByRole("radio", { name: "Along" })).toBeDisabled());
+    expect(within(card).getByRole("radio", { name: "Along" })).toBeChecked();
+    expect(within(card).getByText("The 62 mm roll prints Kept labels across only.")).toBeVisible();
+  });
+
   it("a style the tape cannot draw says what it is drawn as, on its card and under the preview", async () => {
     const fallback = { ...VARIANT, id: "kept_tape_12", style: "kept", direction: "along", arrangement: "side_by_side", fallback_from: "tower", width_mm: 40, height_mm: 10 };
     const { card } = await open({ "POST /api/v1/render/preview": answer(fallback, { across: { available: false, reason: "tape_too_narrow_for_across" }, along: { available: true, reason: null }, hidden: false }) });

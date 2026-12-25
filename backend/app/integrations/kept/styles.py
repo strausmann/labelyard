@@ -13,6 +13,9 @@ Direction is the existing :class:`LabelOrientation`: ``along`` is side by side (
 ``across`` is stacked (QR above). On a roll or tape the direction picks the arrangement; on a
 sheet cell the stacked arrangement is not a rotation: only an explicit ``across`` turns the
 cell by 90 degrees (spec 5.4).
+
+On the QL 62 mm roll a Kept label prints across only, in every style: ``along`` draws the
+style's automatic form and the variant says why.
 """
 
 from __future__ import annotations
@@ -131,10 +134,6 @@ def _f(id_: str, arr: Arrangement, lines: int, qr: QrContent, dots: int | None) 
 #: The rows of spec 5.2: (family, direction) -> style -> form. A style missing from a row has
 #: no form there and falls back (spec 5.3).
 _ROWS: Final[dict[tuple[str, LabelOrientation], dict[KeptStyle, _Form]]] = {
-    ("ql62", ALONG): {
-        _K: _f("kept_large", _SIDE, 3, "address", 14),
-        _C: _f("classic_along", _SIDE, 3, "address", None),
-    },
     ("ql62", ACROSS): {
         _C: _f("classic", _SIDE, 3, "address", None),
         _K: _f("kept_compact", _SIDE, 3, "address", 6),
@@ -190,6 +189,7 @@ _QL62_STACKED: Final[dict[KeptStyle, _Form]] = {
 _NO_KEPT: Final = "no_kept_variants"
 _ACROSS_NARROW: Final = "tape_too_narrow_for_across"
 _ACROSS_QL29: Final = "ql29_across_tower_only"
+_ALONG_QL62: Final = "ql62_across_only"
 _TOWER_STACKED: Final = "tower_is_stacked"
 _CELL_SMALL: Final = "cell_too_small"
 _CLASSIC_TAPE_ACROSS: Final = "tape_has_no_across_layout"
@@ -247,6 +247,14 @@ def _across_reason(style: KeptStyle, medium: Medium) -> str | None:
     return None
 
 
+def _along_reason(style: KeptStyle, medium: Medium) -> str | None:
+    """Why ``along`` is not drawn on a roll or tape (``None``: it is chosen as asked). The Tower
+    stands across wherever it has a form; the 62 mm roll prints no Kept label along."""
+    if style is _T and _tower_has_form(medium):
+        return _TOWER_STACKED
+    return _ALONG_QL62 if _family(medium) == "ql62" else None
+
+
 def _canvas(medium: Medium, turned: bool) -> tuple[int, int]:
     w, h = medium.cell_w_hmm or 0, medium.cell_h_hmm or 0
     return (h, w) if turned else (w, h)
@@ -257,7 +265,8 @@ def effective_direction(
 ) -> LabelOrientation:
     """The direction that is drawn. Automatic: QL 62 across, everything else along, except the
     Tower, which is across on a roll or tape where it has a form. A requested ``across`` the
-    medium cannot draw becomes ``along``. On a cell only an explicit ``across`` turns the cell.
+    medium cannot draw becomes ``along``, and ``along`` on QL 62 becomes ``across``. On a cell
+    only an explicit ``across`` turns the cell.
 
     Call :func:`has_kept_variants` first: QL 102 and the other roll widths keep the P4 label
     and raise :class:`VariantUnavailable` here."""
@@ -269,7 +278,7 @@ def effective_direction(
     if direction is ACROSS:
         return ALONG if _across_reason(style, medium) else ACROSS
     if direction is ALONG:
-        return ALONG
+        return ACROSS if _family(medium) == "ql62" else ALONG
     if style is _T and _tower_has_form(medium):
         return ACROSS
     return ACROSS if _family(medium) == "ql62" else ALONG
@@ -286,8 +295,7 @@ def available_directions(style: KeptStyle, medium: Medium) -> dict[LabelOrientat
             return {ALONG: None, ACROSS: _CLASSIC_CELL_TURN}
         return {ALONG: reason, ACROSS: reason}
     style = _asked(style, medium)
-    along = _TOWER_STACKED if style is _T and _tower_has_form(medium) else None
-    return {ALONG: along, ACROSS: _across_reason(style, medium)}
+    return {ALONG: _along_reason(style, medium), ACROSS: _across_reason(style, medium)}
 
 
 def _chain(style: KeptStyle) -> list[KeptStyle]:
@@ -310,7 +318,11 @@ def _resolve_tape(
 ) -> Variant:
     style = _asked(requested, medium)
     eff = effective_direction(style, direction, medium)
-    note = _across_reason(style, medium) if direction is ACROSS and eff is ALONG else None
+    note = None
+    if direction is ACROSS and eff is ALONG:
+        note = _across_reason(style, medium)
+    elif direction is ALONG and eff is ACROSS:
+        note = _along_reason(style, medium)
     family = _family(medium)
     for candidate in _chain(style):
         if family == "ql62" and eff is ACROSS and direction is ACROSS:

@@ -493,7 +493,7 @@ async def test_a_thing_of_another_style_keeps_the_full_place_path(tmp_path: Path
 # --- the migrated layout keeps the kind's direction (Task 13 review I1) ---------------------------
 
 
-async def test_a_migrated_rule_on_an_along_kind_prints_along(tmp_path: Path) -> None:
+async def test_a_migrated_rule_on_an_along_kind_keeps_along_except_on_ql_62(tmp_path: Path) -> None:
     """rc.2 rule layouts carried a content type only; the direction came from the kind's setting.
     The migration writes ``kept_style`` layouts without ``orientation``: absent means the kind's
     direction, so an ``along`` container still draws the rc.2 along band."""
@@ -529,18 +529,25 @@ async def test_a_migrated_rule_on_an_along_kind_prints_along(tmp_path: Path) -> 
     form, printed = print_form(migrated_rule, label, store)
     assert printed.kept is not None and printed.kept.orientation is LabelOrientation.ALONG
     drawn = LayoutEngine().render(62, form, LabelData(source_app="kept", **printed.model_dump()))
-    want = rc2.rc2_label(
-        62,
-        "container",
-        name="Cable box",
-        brand="Acme",
-        model="CB-14",
-        code=payload.short_code,
-        qr=str(printed.qr_payload),
-        wanted="qr_two_lines",
-        orientation=LabelOrientation.ALONG,
-    )
-    assert drawn.tobytes() == want.tobytes()
+    data = LabelData(source_app="kept", **printed.model_dump())
+
+    def reference(tape_mm: int, orientation: LabelOrientation | None) -> Any:
+        return rc2.rc2_label(
+            tape_mm,
+            "container",
+            name="Cable box",
+            brand="Acme",
+            model="CB-14",
+            code=payload.short_code,
+            qr=str(printed.qr_payload),
+            wanted="qr_two_lines",
+            orientation=orientation,
+        )
+
+    # The 62 mm roll prints across only (ADR 0089); where along means something it stays rc.2.
+    assert drawn.tobytes() == reference(62, None).tobytes()
+    on_102 = LayoutEngine().render(102, form, data)
+    assert on_102.tobytes() == reference(102, LabelOrientation.ALONG).tobytes()
     # An explicit ``auto`` is automatic whatever the kind says.
     _form, auto = print_form({**migrated_rule, "orientation": "auto"}, label, store)
     assert auto.kept is not None and auto.kept.orientation is None

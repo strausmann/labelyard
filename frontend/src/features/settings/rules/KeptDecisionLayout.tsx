@@ -127,7 +127,7 @@ export function KeptLayoutDetails({ source, layout, onChange, migrated }: { sour
             ? t`Choose a style to set the direction. Without one the direction of the kind is used.`
             : direction === null && choice.style !== "tower"
               ? t`Like the kind: the hub applies the direction set for its kind.`
-              : t`If the loaded medium cannot print this direction, the other one is used and the call log says so. The Tower is always across.`}
+              : t`If the loaded medium cannot print this direction, the other one is used. The 62 mm roll prints Kept labels across only, and the Tower is always across.`}
         </p>
       </div>
     </>

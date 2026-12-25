@@ -291,7 +291,7 @@ async def test_the_preview_names_the_variant_the_available_directions_and_the_hi
     assert variant["short_code_qr"] is False
     assert directions["hidden"] is True
     assert directions["across"] == {"available": True, "reason": None}
-    assert directions["along"]["available"] is True
+    assert directions["along"] == {"available": False, "reason": "ql62_across_only"}
     checked = await hub.client.post(
         "/api/v1/inbox/check",
         json={"items": [{"id": str(seeded), "version": 1}], "printer_key": rig.printer.slug},

@@ -174,6 +174,8 @@ export function useKeptReasonText(): (reason: string | null | undefined) => stri
         return t`This tape is too narrow for an across label.`;
       case "ql29_across_tower_only":
         return t`QL 29 prints across for the Tower only.`;
+      case "ql62_across_only":
+        return t`The 62 mm roll prints Kept labels across only.`;
       case "tape_has_no_across_layout":
         return t`This tape has no across layout.`;
       case "classic_cell_is_not_turned":

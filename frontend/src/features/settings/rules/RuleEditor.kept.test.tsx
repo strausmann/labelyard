@@ -153,7 +153,9 @@ describe("a Kept decision names a style and a direction", () => {
   it("says what the direction does when the medium cannot print it", async () => {
     await openKept();
     await pick(decisionCard(1), "Style", "Kept style");
-    expect(within(decisionCard(1)).getByText(/If the loaded medium cannot print this direction, the other one is used and the call log says so\. The Tower is always across\./)).toBeVisible();
+    expect(within(decisionCard(1)).getByText("If the loaded medium cannot print this direction, the other one is used. The 62 mm roll prints Kept labels across only, and the Tower is always across.")).toBeVisible();
+    // The rule names no medium, so Along stays a choice: it applies on tape and on the 29 mm roll.
+    expect(directionsOf(decisionCard(1)).find((d) => d.name === "Along")?.disabled).toBe(false);
   });
 
   it("a new decision names no layout until a style is chosen: the kind's style prints", async () => {
