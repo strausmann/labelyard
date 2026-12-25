@@ -28,6 +28,7 @@ import sys
 from collections.abc import AsyncIterator, MutableMapping
 from contextlib import asynccontextmanager, suppress
 from datetime import UTC, datetime
+from functools import partial
 from pathlib import Path
 from typing import Annotated, Any
 
@@ -153,6 +154,7 @@ from app.auth.dependencies import AuthContext
 from app.auth.scope_deps import require_read
 from app.auth.sessions import purge_expired as purge_expired_sessions
 from app.auth.sessions import warn_if_insecure as warn_if_insecure_cookies
+from app.bindings import Bindings, Slot
 from app.build_info import PROJECT_LICENSE, public_repo_url
 from app.calibration.page import render_calibration_page
 from app.calibration.probe import render_probe_page
@@ -191,13 +193,10 @@ from app.services.event_bus import EventBus
 from app.services.job_store_sqlite import SQLiteJobStore
 from app.services.layout_engine import LayoutEngine
 from app.services.page_jobs import (
-    register_media_source_listener,
-    register_outcome_handler,
     register_page_renderer,
-    register_recovery_check,
-    unregister_media_source_listener,
-    unregister_outcome_handler,
-    unregister_recovery_check,
+    swap_media_source_listener,
+    swap_outcome_handler,
+    swap_recovery_check,
 )
 from app.services.print_queue import PrintQueue, load_manual_pauses
 from app.services.printer_runtime import PrinterRuntime
@@ -338,6 +337,30 @@ async def _close_integration_plugins() -> None:
                 _log.exception("Closing the integration plugin '%s' failed", name)
 
 
+#: The settings store the integration plugins are bound to.
+_plugin_store: SettingsStore | None = None
+
+
+def _bind_integration_plugins(store: SettingsStore | None) -> None:
+    """Point every integration plugin at ``store`` (D4: they read URL, key and timeout live).
+
+    ``None`` (no app left that holds them): the registry is cleared, the next start discovers
+    fresh instances. That is what a clean stop does anyway, after closing them.
+    """
+    global _plugin_store
+    _plugin_store = store
+    if store is None:
+        IntegrationRegistry.clear()
+        return
+    for plugin in IntegrationRegistry.all().values():
+        bind = getattr(plugin, "bind", None)
+        if callable(bind):
+            bind(store)
+
+
+_PLUGIN_STORE_SLOT = Slot("integration plugins", lambda: _plugin_store, _bind_integration_plugins)
+
+
 @asynccontextmanager
 async def lifespan(app: FastAPI) -> AsyncIterator[None]:
     """The app's lifespan: the stop watch and the signal wrapper around :func:`_serve`.
@@ -352,14 +375,22 @@ async def lifespan(app: FastAPI) -> AsyncIterator[None]:
     app.state.shutdown_watch = shutdown_watch
     stop_following_signals = shutdown_watch.follow_uvicorn_signals()
     try:
-        async with _serve(app, shutdown_watch):
-            yield
+        # Everything bound into module level slots is put back on every way out, a start that
+        # fails half way included (``app.bindings``).
+        with Bindings() as setting_bindings, Bindings() as page_bindings:
+            async with _serve(app, shutdown_watch, setting_bindings, page_bindings):
+                yield
     finally:
         stop_following_signals()
 
 
 @asynccontextmanager
-async def _serve(app: FastAPI, shutdown_watch: ShutdownWatch) -> AsyncIterator[None]:
+async def _serve(
+    app: FastAPI,
+    shutdown_watch: ShutdownWatch,
+    setting_bindings: Bindings,
+    page_bindings: Bindings,
+) -> AsyncIterator[None]:
     """Wire all application-level singletons into app.state.
 
     Startup sequence
@@ -452,10 +483,7 @@ async def _serve(app: FastAPI, shutdown_watch: ShutdownWatch) -> AsyncIterator[N
         await paperless_connections.load(s)
         app.state.paperless_connections = paperless_connections
     # D4: integrations read URL/key/timeout from the store and follow changes live.
-    for _plugin in IntegrationRegistry.all().values():
-        _bind = getattr(_plugin, "bind", None)
-        if callable(_bind):
-            _bind(settings_store)
+    setting_bindings.bind(_PLUGIN_STORE_SLOT, settings_store)
     # ADR 0078: the picture cache follows the settings; a changed address or token purges it.
     image_cache = ImageCache(
         Path(get_settings().image_cache_dir),
@@ -468,27 +496,36 @@ async def _serve(app: FastAPI, shutdown_watch: ShutdownWatch) -> AsyncIterator[N
     except OSError:
         _log.warning("The image cache directory is not writable; pictures are served uncached")
     app.state.image_service = ImageService(image_cache)
-    _previous_image_purge = live_config.bind_image_purge(app.state.image_service.purge)
+    setting_bindings.bind(
+        Slot.swapping("image purge", live_config.bind_image_purge),
+        app.state.image_service.purge,
+    )
     # #247, ADR 0033: the print paths read the integrations' web addresses from the store.
-    _previous_link_settings = integration_links.bind_settings(settings_store)
+    setting_bindings.bind(
+        Slot.swapping("link settings", integration_links.bind_settings), settings_store
+    )
     # #405: the deadline over the lookups of one fan-out request follows the setting live.
-    _previous_batch_deadline = lookup_gate.bind_batch_deadline(
-        lambda: float(settings_store.get("integrations.lookup_batch_deadline_s"))
+    setting_bindings.bind(
+        Slot.swapping("batch deadline", lookup_gate.bind_batch_deadline),
+        lambda: float(settings_store.get("integrations.lookup_batch_deadline_s")),
     )
     # P3 (M14): the summary's "expiring soon" window follows the daily warning's setting.
-    _previous_warning_days = inbox_events.bind_warning_days(
-        lambda: int(settings_store.get("inbox.expiry_warning_days"))
+    setting_bindings.bind(
+        Slot.swapping("warning days", inbox_events.bind_warning_days),
+        lambda: int(settings_store.get("inbox.expiry_warning_days")),
     )
     # #405: the number of concurrent renders follows the setting (applies once idle).
-    _previous_max_concurrent = render_slots.bind_max_concurrent(
-        lambda: int(settings_store.get("render.max_concurrent"))
+    setting_bindings.bind(
+        Slot.swapping("render slots", render_slots.bind_max_concurrent),
+        lambda: int(settings_store.get("render.max_concurrent")),
     )
     # #204: the caps on active sheets follow the settings live.
-    _previous_sheet_caps = sheet_limits.bind_caps(
+    setting_bindings.bind(
+        Slot.swapping("sheet caps", sheet_limits.bind_caps),
         lambda: sheet_limits.SheetCaps(
             max_active=int(settings_store.get("sheets.max_active")),
             max_active_per_type=int(settings_store.get("sheets.max_active_per_type")),
-        )
+        ),
     )
     # -------------------------------------------------------------------------
 
@@ -561,13 +598,23 @@ async def _serve(app: FastAPI, shutdown_watch: ShutdownWatch) -> AsyncIterator[N
     # D15: restart recovery calls the handler's ``on_unknown`` from inside ``start()``, so the
     # handler is registered first (a registry without it would hand the call to a no-op).
     sheet_outcome = SheetCellsOutcome(async_session, event_bus)
-    register_outcome_handler("sheet_page", sheet_outcome)
-    sheet_recovery = sheet_outcome.may_recover  # one bound method: unregister compares by identity
-    register_recovery_check("sheet_page", sheet_recovery)
+    page_bindings.bind(
+        Slot.swapping("outcome handler", partial(swap_outcome_handler, "sheet_page")),
+        sheet_outcome,
+    )
+    page_bindings.bind(
+        Slot.swapping("recovery check", partial(swap_recovery_check, "sheet_page")),
+        sheet_outcome.may_recover,
+    )
     # #336: the tray a calibration page was really printed from goes to its run (ADR 0061).
     run_media_source = RunMediaSource(async_session)
     for _run_kind in RUN_PAGE_KINDS:  # calibration and check pages, probe pages (#241)
-        register_media_source_listener(_run_kind, run_media_source)
+        page_bindings.bind(
+            Slot.swapping(
+                f"media source {_run_kind}", partial(swap_media_source_listener, _run_kind)
+            ),
+            run_media_source,
+        )
     # Persisted manual pauses must be in place before any worker task exists.
     async with async_session() as _pause_session:
         _initially_paused = await load_manual_pauses(_pause_session)
@@ -604,10 +651,7 @@ async def _serve(app: FastAPI, shutdown_watch: ShutdownWatch) -> AsyncIterator[N
         await steps.run("cleanup task", cleanup_task.stop)
         # Every Paperless client of every connection; a call after this is "unavailable".
         await steps.run("Paperless connections", paperless_connections.aclose)
-        unregister_outcome_handler("sheet_page", sheet_outcome)
-        unregister_recovery_check("sheet_page", sheet_recovery)
-        for _run_kind in RUN_PAGE_KINDS:
-            unregister_media_source_listener(_run_kind, run_media_source)
+        page_bindings.undo()  # the page job handlers, before the engine they write to goes
         await steps.run("database engine", engine.dispose)
         await steps.run("integration plugins", _close_integration_plugins)
         # Clear the registry so that subsequent lifespan runs (e.g. during test
@@ -615,12 +659,7 @@ async def _serve(app: FastAPI, shutdown_watch: ShutdownWatch) -> AsyncIterator[N
         # plugin instances rather than reusing stale ones whose httpx pools have
         # already been closed.
         IntegrationRegistry.clear()
-        live_config.bind_image_purge(_previous_image_purge)
-        integration_links.bind_settings(_previous_link_settings)
-        inbox_events.bind_warning_days(_previous_warning_days)
-        lookup_gate.bind_batch_deadline(_previous_batch_deadline)
-        render_slots.bind_max_concurrent(_previous_max_concurrent)
-        sheet_limits.bind_caps(_previous_sheet_caps)
+        setting_bindings.undo()
         steps.finish()  # a cancel of the whole shutdown is passed on after the steps ran
 
 
