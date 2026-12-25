@@ -10,7 +10,8 @@
 # Usage: scripts/vale_setup.sh      then run  .vale/bin/vale ...
 set -euo pipefail
 
-VALE_VERSION="3.26.0"
+# Renovate updates each version together with its checksum (renovate.json).
+VALE_VERSION="v3.26.0"
 VALE_SHA256="22aa69a556558e4a9dfc63c17030777383d8d3c48dcdfad655fa98e839d666ed"
 WRITE_GOOD_URL="https://github.com/vale-cli/write-good/releases/download/v0.4.1/write-good.zip"
 WRITE_GOOD_SHA256="2960ef10861ddc7dc76292a4967eb3789bf05ca24f862042f6d15f53332887f0"
@@ -26,7 +27,7 @@ fetch() { # url sha256 file
   echo "$2  $work/$3" | sha256sum --check --quiet - || { echo "checksum mismatch: $3" >&2; exit 1; }
 }
 
-fetch "https://github.com/errata-ai/vale/releases/download/v${VALE_VERSION}/vale_${VALE_VERSION}_Linux_64-bit.tar.gz" \
+fetch "https://github.com/errata-ai/vale/releases/download/${VALE_VERSION}/vale_${VALE_VERSION#v}_Linux_64-bit.tar.gz" \
   "$VALE_SHA256" vale.tar.gz
 fetch "$WRITE_GOOD_URL" "$WRITE_GOOD_SHA256" write-good.zip
 fetch "$MDX_URL" "$MDX_SHA256" MDX.zip
