@@ -24,9 +24,12 @@
     "starlight-links-validator": "0.27.2",
     "starlight-openapi": "0.27.2"
   },
+  "//pnpm.overrides": "svgo: css-what < 8.1.0 and domutils < 4.1.0 have open advisories, and svgo 4.1.0 (the newest release, pulled in by astro) still asks for css-what 7 and css-select 6 (which needs domutils 3). Drop both svgo> entries once svgo ships with css-select >= 7 and css-what >= 8.1.0.",
   "pnpm": {
     "overrides": {
-      "form-data@>=4.0.0 <4.0.6": "^4.0.6"
+      "form-data@>=4.0.0 <4.0.6": "^4.0.6",
+      "svgo@4.1.0>css-select": "7.0.0",
+      "svgo@4.1.0>css-what": "8.1.0"
     }
   }
 }
