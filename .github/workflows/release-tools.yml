@@ -4,9 +4,9 @@
 name: Release tools
 
 # Proves that an update of the release tooling (semantic-release, its plugins, the
-# conventional-commits preset: .github/release-tools, usually a Dependabot PR) still
+# conventional-commits preset: .github/release-tools, usually a Renovate PR) still
 # computes versions and release notes the way release_impact.py expects, BEFORE the
-# Dependabot auto-merge can merge it.
+# maintainer merges it.
 #
 # No `paths:` filter on purpose. A required status check that a paths filter skips never
 # reports and blocks every unrelated PR. So the job always runs and always reports; the

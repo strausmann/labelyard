@@ -102,7 +102,7 @@ While researching, please do not:
 - Credentials and tokens never appear in logs, error messages or pages; stored integration keys
   and the SNMP community of tape printers are encrypted with `LABELYARD_SECRET_KEY`. Without the
   key, integrations cannot sign in and tape printers stay not wired.
-- The container runs as a non-root user (UID 1000); dependencies are kept current by Dependabot.
+- The container runs as a non-root user (UID 1000); dependencies are kept current by Renovate.
 
 ## Trademarks
 

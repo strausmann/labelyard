@@ -64,13 +64,10 @@ module.exports = {
     'subject-case': [2, 'never', ['upper-case', 'pascal-case', 'start-case']],
     'subject-empty': [2, 'never'],
     'subject-full-stop': [2, 'never', '.'],
-    // 120 instead of the conventional-commits default of 100. Dependabot's
-    // grouped/directory-scoped PR titles (e.g. "chore(deps): bump X from 1.2 to
-    // 1.3 in /frontend in the go-minor-and-patch group") routinely run 100-110
-    // chars. Tightening to 100 produced no improvement in human-authored
-    // commits but did block legitimate Dependabot PRs. 120 keeps the bound
-    // tight enough to discourage rambling subjects while accommodating the
-    // tooling reality.
+    // 120 instead of the conventional-commits default of 100. Titles of dependency
+    // update pull requests (long package names, digests, security suffixes) can
+    // exceed 100 characters. 120 keeps the bound tight enough to discourage
+    // rambling subjects while accommodating the tooling reality.
     'header-max-length': [2, 'always', 120],
   },
 };

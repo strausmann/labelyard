@@ -1,0 +1,213 @@
+{
+  "$schema": "https://docs.renovatebot.com/renovate-schema.json",
+  "description": [
+    "Self-hosted Renovate (.github/workflows/renovate.yml). See CONTRIBUTING.md, 'Dependency updates'.",
+    "Only the default branch is updated (no baseBranchPatterns): milestone branches get the updates with the Milestone sync pull request.",
+    "Automerge: patch and minor updates of the manifests without a code owner (.github/CODEOWNERS), by Renovate itself once every check is green (platformAutomerge is off: the rulesets do not require every check). Majors and every file with a code owner wait for the maintainer."
+  ],
+  "extends": [
+    "config:recommended",
+    ":semanticCommits",
+    ":enableVulnerabilityAlerts",
+    "helpers:pinGitHubActionDigests"
+  ],
+  "enabledManagers": ["custom.regex", "dockerfile", "github-actions", "npm", "nvm", "pep621"],
+  "labels": ["dependencies"],
+  "timezone": "Europe/Berlin",
+  "schedule": ["before 6am on monday"],
+  "prHourlyLimit": 0,
+  "prConcurrentLimit": 10,
+  "platformAutomerge": false,
+  "automergeType": "pr",
+  "automergeStrategy": "squash",
+  "platformCommit": "enabled",
+  "minimumReleaseAge": "14 days",
+  "osvVulnerabilityAlerts": true,
+  "vulnerabilityAlerts": {
+    "labels": ["dependencies", "area:security"],
+    "minimumReleaseAge": null,
+    "rangeStrategy": "bump",
+    "schedule": ["at any time"]
+  },
+  "lockFileMaintenance": {
+    "enabled": true,
+    "schedule": ["before 6am on monday"],
+    "automerge": false
+  },
+  "customManagers": [
+    {
+      "customType": "regex",
+      "description": "Vale of scripts/vale_setup.sh: release tag and SHA-256 of the Linux archive, updated together.",
+      "managerFilePatterns": ["/^scripts/vale_setup\\.sh$/"],
+      "matchStrings": [
+        "VALE_VERSION=\"(?<currentValue>v[0-9]+\\.[0-9]+\\.[0-9]+)\"\\nVALE_SHA256=\"(?<currentDigest>[a-f0-9]{64})\""
+      ],
+      "depNameTemplate": "errata-ai/vale",
+      "datasourceTemplate": "github-release-attachments"
+    },
+    {
+      "customType": "regex",
+      "description": "Vale style packages of scripts/vale_setup.sh: release tag in the URL and SHA-256 of the archive.",
+      "managerFilePatterns": ["/^scripts/vale_setup\\.sh$/"],
+      "matchStrings": [
+        "github\\.com/(?<depName>vale-cli/[A-Za-z-]+)/releases/download/(?<currentValue>v[0-9]+\\.[0-9]+\\.[0-9]+)/[A-Za-z-]+\\.zip\"\\n[A-Z_]+_SHA256=\"(?<currentDigest>[a-f0-9]{64})\""
+      ],
+      "datasourceTemplate": "github-release-attachments"
+    },
+    {
+      "customType": "regex",
+      "description": "The same style packages in .vale.ini.",
+      "managerFilePatterns": ["/^\\.vale\\.ini$/"],
+      "matchStrings": [
+        "github\\.com/(?<depName>vale-cli/[A-Za-z-]+)/releases/download/(?<currentValue>v[0-9]+\\.[0-9]+\\.[0-9]+)/"
+      ],
+      "datasourceTemplate": "github-release-attachments"
+    },
+    {
+      "customType": "regex",
+      "description": "pip-licenses, installed by the image build, the backend licence workflow and the local commands in CONTRIBUTING.md.",
+      "managerFilePatterns": [
+        "/^backend/Dockerfile$/",
+        "/^\\.github/workflows/licence-backend\\.yml$/",
+        "/^CONTRIBUTING\\.md$/"
+      ],
+      "matchStrings": ["pip-licenses==(?<currentValue>[0-9]+\\.[0-9]+\\.[0-9]+)"],
+      "depNameTemplate": "pip-licenses",
+      "datasourceTemplate": "pypi"
+    },
+    {
+      "customType": "regex",
+      "description": "Syft version handed to anchore/sbom-action (the cosign release is read by the github-actions manager).",
+      "managerFilePatterns": ["/^\\.github/workflows/[^/]+\\.yml$/"],
+      "matchStrings": ["syft-version: (?<currentValue>v[0-9]+\\.[0-9]+\\.[0-9]+)"],
+      "depNameTemplate": "anchore/syft",
+      "datasourceTemplate": "github-releases"
+    },
+    {
+      "customType": "regex",
+      "description": "commitlint installed by commitlint.yml (major version only).",
+      "managerFilePatterns": ["/^\\.github/workflows/commitlint\\.yml$/"],
+      "matchStrings": ["(?<depName>@commitlint/(?:cli|config-conventional))@(?<currentValue>[0-9]+)"],
+      "datasourceTemplate": "npm",
+      "versioningTemplate": "npm"
+    }
+  ],
+  "packageRules": [
+    {
+      "description": "An ordinary update does not release on its own: chore(deps), as before.",
+      "matchFileNames": ["**"],
+      "semanticCommitType": "chore"
+    },
+    {
+      "description": "requires-python is the supported floor, not a version to update.",
+      "matchDepTypes": ["requires-python"],
+      "enabled": false
+    },
+    {
+      "description": "Development dependencies keep the scope deps-dev.",
+      "matchDepTypes": ["devDependencies", "project.optional-dependencies"],
+      "semanticCommitScope": "deps-dev"
+    },
+    {
+      "description": "Workflow files and the release toolchain are CI, not part of the image: ci(deps).",
+      "matchFileNames": [".github/**"],
+      "semanticCommitType": "ci",
+      "semanticCommitScope": "deps"
+    },
+    {
+      "description": "Base images are pinned by tag and digest.",
+      "matchManagers": ["dockerfile"],
+      "pinDigests": true,
+      "addLabels": ["docker"]
+    },
+    {
+      "matchManagers": ["pep621"],
+      "addLabels": ["python"]
+    },
+    {
+      "matchManagers": ["npm", "nvm"],
+      "addLabels": ["javascript"]
+    },
+    {
+      "matchManagers": ["github-actions"],
+      "addLabels": ["github-actions"]
+    },
+    {
+      "matchManagers": ["pep621"],
+      "matchUpdateTypes": ["patch", "minor"],
+      "groupName": "python-minor-and-patch"
+    },
+    {
+      "matchManagers": ["npm"],
+      "matchFileNames": ["package.json"],
+      "matchUpdateTypes": ["patch", "minor"],
+      "groupName": "npm-minor-and-patch"
+    },
+    {
+      "matchManagers": ["npm"],
+      "matchFileNames": ["frontend/package.json"],
+      "matchUpdateTypes": ["patch", "minor"],
+      "groupName": "frontend-minor-and-patch"
+    },
+    {
+      "matchManagers": ["npm"],
+      "matchFileNames": ["website/package.json"],
+      "matchUpdateTypes": ["patch", "minor"],
+      "groupName": "website-minor-and-patch"
+    },
+    {
+      "matchManagers": ["github-actions"],
+      "matchDepTypes": ["action"],
+      "groupName": "actions-all"
+    },
+    {
+      "description": "The Python of the image and of the workflows move together.",
+      "matchManagers": ["dockerfile", "github-actions"],
+      "matchDepNames": ["python"],
+      "groupName": "python runtime"
+    },
+    {
+      "description": "The Node of the image, the workflows and .nvmrc move together.",
+      "matchManagers": ["dockerfile", "github-actions", "nvm"],
+      "matchDepNames": ["node"],
+      "groupName": "node runtime"
+    },
+    {
+      "description": "conventional-changelog-conventionalcommits 10 empties the changelog with release-notes-generator 14 unless conventional-changelog-writer is overridden.",
+      "matchPackageNames": ["conventional-changelog-conventionalcommits"],
+      "matchUpdateTypes": ["major"],
+      "prBodyNotes": [
+        "Version 10 needs `\"overrides\": { \"conventional-changelog-writer\": \"9.2.0\" }` in `.github/release-tools/package.json` (semantic-release/release-notes-generator#1021); check a dry run of `Release` before merging."
+      ]
+    },
+    {
+      "description": "A security fix of a dependency that ships in the image releases a patch: fix(deps).",
+      "matchFileNames": ["backend/pyproject.toml", "frontend/package.json"],
+      "matchDepTypes": ["dependencies", "pnpm.overrides", "project.dependencies"],
+      "matchJsonata": ["isVulnerabilityAlert = true"],
+      "semanticCommitType": "fix"
+    },
+    {
+      "description": "Automerge: patch and minor updates of the manifests and lockfiles without a code owner.",
+      "matchManagers": ["npm", "pep621"],
+      "matchFileNames": [
+        "backend/pyproject.toml",
+        "frontend/package.json",
+        "package.json",
+        "website/package.json"
+      ],
+      "matchUpdateTypes": ["patch", "minor"],
+      "automerge": true
+    },
+    {
+      "description": "The package manager and the engine floor are merged by hand.",
+      "matchDepTypes": ["engines", "packageManager"],
+      "automerge": false
+    },
+    {
+      "description": "Majors are merged by hand.",
+      "matchUpdateTypes": ["major"],
+      "automerge": false
+    }
+  ]
+}
