@@ -157,7 +157,7 @@ export interface Option {
 }
 
 const OPTION =
-  "relative flex min-h-11 cursor-default flex-col justify-center rounded-r1 px-3 py-1 text-ink outline-none data-[focused]:bg-sunken data-[selected]:font-bold";
+  "relative flex min-h-11 cursor-default flex-col justify-center rounded-r1 px-3 py-1 text-ink outline-none data-[focused]:bg-sunken data-[selected]:font-bold data-[disabled]:text-ink-2";
 
 function OptionItem({ option }: { option: Option }) {
   return (
@@ -200,6 +200,7 @@ export function SelectField({
   placeholder,
   hideLabel,
   wideList,
+  disabledIds,
 }: {
   label: string;
   value: string;
@@ -215,6 +216,8 @@ export function SelectField({
   hideLabel?: boolean;
   /** The list may be wider than the field (options with a hint line), but never wider than the screen. */
   wideList?: boolean;
+  /** Options that are listed but cannot be chosen (a stored value that is shown, never offered again). */
+  disabledIds?: readonly string[];
 }) {
   // The list is placed against the visible area (see useListRoom): React Aria alone measures against the page and would
   // run the list under the on-screen keyboard or the tab bar.
@@ -224,6 +227,7 @@ export function SelectField({
   return (
     <Select
       selectedKey={value}
+      disabledKeys={disabledIds}
       onSelectionChange={(key) => onChange(String(key))}
       isOpen={open}
       onOpenChange={(isOpen) => {

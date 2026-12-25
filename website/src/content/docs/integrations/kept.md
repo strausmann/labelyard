@@ -43,19 +43,66 @@ From a script, `GET /api/v1/lookup/kept/{id}` resolves an item and `GET /api/v1/
 
 ## The labels
 
-All three kinds print on the QL 62 mm continuous roll with the `compact` layout and the content type **QR code with three lines**, about 62 × 17 mm.
+A Kept label is drawn from the facts of the item (kind, short code, name, place path, brand and model), not from three fixed lines. The label that prints depends on the **style** you choose, the **direction** and the medium that is loaded, and the hub works out the size from the medium: there is no size to pick. The QR code is `<public web address>/l/<code>`.
 
-| Kind | Line 1 (large) | Line 2 (medium) | Line 3 (small) | Copies |
-|---|---|---|---|---|
-| **Container** | The name | Brand and model. A leading "Box " and a size in brackets such as "(14 × 18 × 10 cm)" are dropped. | `Kept 7KQ-4MZ` | 2 |
-| **Place** | The name | The path of the place | `Kept 3PD-8RX` | 1 |
-| **Thing** | The name | `In <container or place>` | `Kept 9AB-CDE` | 1 |
+### The six styles
 
-A box gets two copies, one for each side. The place is left off a container label on purpose: boxes move, and the QR code always opens the current place in Kept. A thing shows its place because people look for where a thing is; its brand and model are not printed. When a line has no content (a box without brand and model, a thing without a place, an item without a code), the next line moves up and the label has two or one line.
+| Style | What it looks like |
+|---|---|
+| **Kept style** | The default on a new installation. The QR code, the short code in bold, the name and the place path. |
+| **Name first** | The name leads, large, with the QR code and the code on the bottom row. |
+| **Headline** | A wide name across the top, the QR code with the code and the path below. On a narrow medium it is drawn as Name first. |
+| **Kind bar** | A black bar with the kind symbol and the code in white, then the QR code, the name and the path. |
+| **Tower** | Always stacked: the QR code on top, then name, path and code, centred. |
+| **Classic** | The label of version 1.9.0-rc.2, unchanged: the content type and layout preset you stored. |
 
-Without the public web address Labelyard prints no Kept label and answers `web_address_required` (422) naming the setting. The print dialog says so before you press Print: it names the setting, links to it and offers no print until the address is set.
+The path is the full place path without the location itself, for example `UG › Büro`; a path that is too long is cut at the front, because the last steps matter most. A thing outside any place prints the name and the code only. A container prints its brand and model on the third line and leaves the place off on purpose: boxes move, and the QR code opens the current place in Kept. The new styles show the whole path; only Classic keeps `In <place>`.
 
-Format and copies per kind are settings (`integrations.kept.label.<kind>.content_type`, `.layout_preset`, `.orientation`, `.copies`). The print dialog starts from them: the layout, the arrangement and the number of copies are preselected for the kind of item (two copies for a box, one for a place or a thing), and you can change every one of them for this print. Under the preview the dialog lists where each line of the label comes from, so you can check a label without opening Kept.
+The short code is printed in two groups of three with an ordinary hyphen (`7KQ-4MZ`).
+
+### Direction: side by side or stacked
+
+The direction decides where the QR code sits. **Along** puts it to the left of the text (side by side), **across** puts it above the text (stacked). **Automatic** is the default and means "the medium's own": on a QL 62 roll the compact side-by-side label you know from rc.2, along on every other medium. Only an explicit **across** draws the stacked forms on a QL 62 roll. The Tower is stacked by nature: on a roll or on tape of 18 mm and wider it prints across, with any stored direction (a stored **Along** is kept, and the hub says why it did not apply); on 12 mm tape and narrower it has no form and the Kept style is drawn.
+
+| Medium | What the direction does |
+|---|---|
+| **QL 62 roll** | A Kept label prints across only, in every style. Automatic: the compact label, side by side, as in rc.2. Across: stacked, 62 mm wide, as long as the content needs. Along is disabled: "The 62 mm roll prints Kept labels across only". A stored Along prints like Automatic. |
+| **QL 29 roll** | Every style but the Tower prints along only; the Tower prints across only. |
+| **P-touch 24 and 18 mm** | Along: a strip. Across: stacked, the QR code across the tape width, text below. |
+| **P-touch 12 mm and narrower** | Along only. Across is disabled: "This tape is too narrow for an across label". |
+| **QL 102 roll** | No Kept variants: Classic prints its stored rc.2 label (content type, preset and direction); every other style prints the plain three-line label, and the direction does not change it. QL 38, 50 and 54 mm rolls refuse a Kept label as before. |
+| **Sheet cell** | Automatic and along draw the label for the cell as it is. Only an explicit across turns the label by 90 degrees in the cell. |
+
+Where the direction you asked for cannot be printed, the hub prints the other one and says so; a stored direction never fails a print. The print dialog, the inbox and the rule tester show **Drawn as** with the style, the arrangement and the size, and the reason where a style is drawn as another, for example "Tower is not available on this tape, drawn as Kept style".
+
+### Classic
+
+Classic is the label of rc.2 and prints on QL 62 (across only, unlike rc.2), QL 102, P-touch 12, 18 and 24 mm and in sheet cells. It carries the address in the QR code wherever it draws one. It cannot be drawn on a QL 29 roll or on 9, 6 and 3.5 mm tape (rc.2 refused the roll, and its address code does not fit those tapes): there the hub draws the Kept style and the dialog says "Classic is not available on this tape". Across on P-touch tape or in a cell is not available for Classic either; it draws along, or unturned.
+
+### Narrow tape
+
+On 9 and 6 mm tape the full address does not fit as a QR code, so the QR code holds the **bare short code** (`7KQ4MZ`). Kept's own scanner reads it, and a phone camera shows it as plain text rather than opening Kept. Such a label prints without a public web address. Name first on 9 mm tape is the exception: it is drawn as text only, without a QR code. On 3.5 mm tape there is no QR code either, only text. 12 mm tape and wider carry the address and open Kept on a phone.
+
+### Sheet cells
+
+In a sheet cell the Kept style draws three lines from a cell height of 25 mm (and a width of at least 38 mm), two lines from 21 mm (also at least 38 mm wide), and only the QR code and the code below that; a cell under 10 mm is refused. Headline and Kind bar need a cell of at least 70 × 36 mm, the Tower a portrait cell of at least 60 × 80 mm; in a smaller cell they are drawn as the Kept style. Name first has no form of its own in a cell: it is drawn as Headline, so it needs 70 × 36 mm too, otherwise it is drawn as the Kept style. Classic draws in any cell the sheet accepts. On a sheet type that cannot print a QR code the label is drawn without it.
+
+### What an update changes
+
+An installation that had the Kept integration configured keeps printing the rc.2 label. The update moved its settings, rules and defaults to the **Classic** style, with the content type, layout and direction each had; a reprint looks the same as the label already stuck on the container. A new installation starts with the Kept style. The new styles are one choice away. Lines already in the inbox keep their layout and print as stored, and the select shows it as "Previous layout" until you choose a style.
+
+### Where you choose
+
+- **Settings > Integrations > Kept > Label format.** Choose a kind (container, place, thing), a style from the six cards, the direction and the number of copies. A preview shows the label for the tape of your printer, and **Save** stores it. Classic shows its two extra settings, the content type and the layout preset.
+- **The print inbox.** A Kept line has a style select and a direction control. Choosing a style stores it with the line; the size is never stored, so one line prints correctly on a roll, a tape and a sheet. **Changing a line's style makes a repeated delivery from Kept a new inbox line instead of merging it into the old one.**
+- **The print dialog.** The style, the direction and the copies are preselected from the settings for the kind of item and can be changed for this print. A sheet (page) printer has no style or direction choice there: it follows the setting of the kind.
+- **A print rule.** A decision for Kept labels picks a style and a direction. A new decision starts without a layout and inherits: its first entry reads "Same as the integration default", followed by the style of the actual default in brackets, when the default has a layout, otherwise "The kind's format". A rule that names no direction draws "like the kind".
+
+The settings are `integrations.kept.label.<kind>.style` (`kept`, `name_first`, `headline`, `kind_bar`, `tower` or `classic`), `.orientation` (`auto`, `across` or `along`) and `.copies`. Classic draws with `.classic_content_type` and `.classic_layout_preset` (formerly `.content_type` and `.layout_preset`), which no other style reads.
+
+### Copies and the web address
+
+A box gets two copies, one for each side; a place and a thing get one. Without the public web address Labelyard prints no Kept label that needs the address and answers `web_address_required` (422) naming the setting; printing, the print check and the preview are refused. Adding a Kept item to the print inbox still works: the line waits, and the lookup of the item reports `label_blocked: web_address_required`. The print dialog says so before you press Print and offers no print until the address is set. Labels with the bare short code on 9 and 6 mm tape and text-only labels do not need it.
 
 Labelyard never marks a label as printed in Kept, so Kept still offers the item under "print unprinted".
 
@@ -90,7 +137,7 @@ Kept sends one request for each label, signed with `Kept-Signature`. The QR code
 - **With the web address**, every label has its QR code.
 - **Without it**, a label on a roll or tape printer with a QR layout is refused with `422 web_address_required`. A label on a sheet type without a QR code prints as text. A label that waits in the inbox keeps no code until it prints; Labelyard builds the code then, from the address as it is at that moment.
 - **Copies** are the number chosen in Kept. A rule cannot change them. More than 10 copies are refused (`422 kept_copies_too_many`).
-- The lines come from the same rules as the labels you print from Labelyard (see [The labels](#the-labels)), except that the delivery carries only the name, brand, model and place path; the label prints from those alone and Labelyard asks Kept for nothing.
+- The label is drawn from the same facts and styles as the labels you print from Labelyard (see [The labels](#the-labels)), except that the delivery carries only the name, brand, model and place path; the label prints from those alone and Labelyard asks Kept for nothing. The style and direction come from the decision of the winning rule, else from the integration default, else from the settings for its kind (Label format).
 
 ### Rules and the default
 

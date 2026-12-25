@@ -100,7 +100,11 @@ def canonical_form(ref: KeptRef) -> str:
 
 
 def printed_code(code: str) -> str:
-    """A short code as the label shows it: 3 + 3 around an ASCII hyphen (``7KQ-4MZ``)."""
+    """A short code as the label shows it: 3 + 3 around an ASCII hyphen (``7KQ-4MZ``).
+
+    This is Kept's ``printedCode`` (``packages/shared/src/short-code.ts``) with U+002D instead of
+    its non-breaking hyphen U+2011: Plex Mono and Atkinson have no glyph for U+2011 (spec 6).
+    """
     return f"{code[:3]}-{code[3:]}" if len(code) == 6 else code
 
 

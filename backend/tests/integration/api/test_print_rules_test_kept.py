@@ -28,7 +28,7 @@ pytestmark = pytest.mark.asyncio
 
 URL = f"{BASE}/test"
 WEB = "https://kept.example.invalid"
-L3 = {"kind": "content_type", "content_type": "qr_three_lines"}
+L3 = {"kind": "kept_style", "style": "kept"}  # a style: Kept offers no generic layout (P5b)
 
 
 async def _admin(hub: Hub) -> dict[str, str]:
@@ -94,7 +94,7 @@ async def test_tester_answers_the_label_of_the_winning_decision(inbox_hub) -> No
     label = body["label"]
     assert label["qr_payload"] == f"{WEB}/l/K7D2QX"
     assert "Cordless drill" in {v for v in label.values() if isinstance(v, str)}
-    assert body["label_content_type"] == "qr_three_lines"
+    assert body["label_content_type"] == "kept_label"
     assert body["label_blocked"] is None
 
 
@@ -223,9 +223,13 @@ async def test_blocked_if_any_print_now_decision_needs_the_address(inbox_hub) ->
     headers = await _admin(inbox_hub)
     await add_printer(TAPE)
     await _set_web(inbox_hub, "")
-    parked_layout = {"kind": "content_type", "content_type": "qr_one_line"}
+    parked_layout = {
+        "kind": "kept_style",
+        "style": "classic",
+        "classic": {"content_type": "qr_one_line"},
+    }
     # parked with one layout first, printed now with another second: each decision has its own
-    # content type, and the print now one decides the refusal
+    # layout, and the print now one decides the refusal
     await _rule_with(
         inbox_hub,
         headers,
@@ -236,8 +240,8 @@ async def test_blocked_if_any_print_now_decision_needs_the_address(inbox_hub) ->
     )
     body = await _test(inbox_hub, headers, KEPT_SAMPLES["thing"])
     assert body["label_blocked"] == "web_address_required"
-    assert [d["content_type"] for d in body["decisions"]] == ["qr_one_line", "qr_three_lines"]
-    assert body["label_content_type"] == "qr_three_lines"  # the first print now decision's
+    assert [d["content_type"] for d in body["decisions"]] == ["kept_label", "kept_label"]
+    assert body["label_content_type"] == "kept_label"  # the first print now decision's
 
 
 async def test_a_page_printer_is_never_blocked(inbox_hub) -> None:

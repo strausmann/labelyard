@@ -5,6 +5,7 @@ import { useLingui } from "@lingui/react/macro";
 import { useSheetTypes } from "../../archive/api";
 import { useContentTypeLabel } from "../../lookup/apps";
 import type { ContentType } from "../../lookup/cart";
+import { useClassicOptions, useDirectionNames, useKeptStyleNames } from "../../lookup/keptStyle";
 import { typeLabel } from "../../sheets/typeLabel";
 import { useLogWords } from "../webhooklog/words";
 import { em, type Words } from "./ruleSummary";
@@ -134,6 +135,10 @@ export function useRuleWords(): Words {
   const operator = useOperatorName();
   const contentType = useContentTypeLabel();
   const sheetTypes = useSheetTypes({ include_archived: true });
+  const styleNames = useKeptStyleNames();
+  const directionNames = useDirectionNames();
+  const classicOptions = useClassicOptions();
+  const kindDirection = t`like the kind`;
   const defaultPrinter = t`default printer`;
   const inbox = t`inbox`;
   return {
@@ -157,6 +162,16 @@ export function useRuleWords(): Words {
     inInbox: t`Print in the ${em(inbox)}`,
     withSheetType: (sheetType) => t`sheet type ${em(sheetType)}`,
     withLayout: (layout) => t`layout ${em(layout)}`,
+    withStyle: (style, classic) => {
+      const name = styleNames[style];
+      if (!classic) return t`style ${em(name)}`;
+      const type = classicOptions.contentTypes.find((o) => o.id === classic.content_type)?.label ?? classic.content_type;
+      // A Classic layout without a preset is the compact one (the schema's own default).
+      const presetId = classic.layout_preset ?? "compact";
+      const preset = classicOptions.presets.find((o) => o.id === presetId)?.label ?? presetId;
+      return t`style ${em(name)} (${em(type)}, ${em(preset)})`;
+    },
+    withDirection: (direction) => (direction === null ? t`direction ${em(kindDirection)}` : t`direction ${em(directionNames[direction])}`),
     copies: (count) => t`${count} copies`,
     copiesFromSource: (source) => t`copies as chosen in ${source}`,
   };

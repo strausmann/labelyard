@@ -68,10 +68,11 @@ test.describe("Kept (1.9.0 P4, #173)", () => {
     await expect(group).toBeVisible();
     // The e2e hub gets its Kept address, token and web address from the environment: the fields are locked.
     await expect(group.getByRole("textbox", { name: "Public web address" })).toHaveValue("https://kept.example.invalid");
-    // Kept has two tabs since 1.9.0 P5a: the connection and the label webhook.
+    // Kept has three tabs since 1.9.0 P5b: the connection, the label format (style and direction per kind) and the label webhook.
     const tabs = page.getByRole("navigation", { name: "Integration tabs" });
-    await expect(tabs.getByRole("link")).toHaveCount(2);
+    await expect(tabs.getByRole("link")).toHaveCount(3);
     await expect(tabs.getByRole("link", { name: "Connection" })).toBeVisible();
+    await expect(tabs.getByRole("link", { name: "Label format" })).toBeVisible();
     await expect(tabs.getByRole("link", { name: "Label webhook" })).toBeVisible();
     await expect(page.getByRole("navigation", { name: "Main" }).getByRole("link", { name: "Kept", exact: true })).toHaveCount(1);
     await expect(page.getByRole("navigation", { name: "Main" }).getByRole("link", { name: /Kept \//, includeHidden: true })).toHaveCount(0);
@@ -85,15 +86,16 @@ test.describe("Kept (1.9.0 P4, #173)", () => {
     expect(await noSideScroll(page)).toBe(true);
   });
 
-  test("a container preselects two copies and the compact layout, and the preview shows the three line sources", async ({ signedInPage: page }) => {
+  test("a container preselects two copies and the Kept style in automatic direction, and the preview shows the three line sources", async ({ signedInPage: page }) => {
     await page.setViewportSize({ width: 1280, height: 900 });
     await useQl(page);
     await page.goto(`/lookup/kept/${BOX}`);
     await expect(page.getByRole("heading", { level: 1, name: BOX_NAME })).toBeVisible();
     await expect(page.getByRole("link", { name: "Open in Kept" })).toHaveAttribute("href", `https://kept.example.invalid/l/${BOX}`);
-    await expect(page.getByRole("radio", { name: "Compact" })).toBeChecked();
-    await expect(page.getByRole("radio", { name: "Across" })).toBeChecked();
-    await expect(page.getByRole("combobox", { name: "Layout" })).toHaveValue("qr_three_lines");
+    // Since 1.9.0 P5b a Kept label offers a style and a direction, not the generic layout choices.
+    await expect(page.getByRole("button", { name: "Style" })).toHaveText("Kept style");
+    await expect(page.getByRole("radio", { name: "Automatic" })).toBeChecked();
+    await expect(page.getByRole("combobox", { name: "Layout" })).toHaveCount(0);
     await expect(copies(page)).toHaveValue("2");
     await expect(page.getByText("Two labels: one for each side of the box.")).toBeVisible();
     await expect(page.getByRole("button", { name: "Print 2 labels" })).toBeVisible();
@@ -124,14 +126,15 @@ test.describe("Kept (1.9.0 P4, #173)", () => {
     await page.goto(`/lookup/kept/${encodeURIComponent(PLACE)}`);
     await expect(page.getByRole("heading", { level: 1, name: "Shelf 2" })).toBeVisible();
     await expect(copies(page)).toHaveValue("1");
-    await expect(page.getByRole("radio", { name: "Compact" })).toBeChecked();
+    await expect(page.getByRole("radio", { name: "Automatic" })).toBeChecked();
+    await expect(page.getByRole("combobox", { name: "Layout" })).toHaveCount(0);
     await expect(page.getByText("Two labels: one for each side of the box.")).toHaveCount(0);
     await expect(page.getByRole("img", { name: "Label preview" })).toBeVisible();
     await shot(page, "t20-kept-print-place-desktop-light.png");
     await page.goto(`/lookup/kept/${DRILL}`);
     await expect(page.getByRole("heading", { level: 1, name: "Cordless Drill" })).toBeVisible();
     await expect(copies(page)).toHaveValue("1");
-    await expect(page.getByRole("region", { name: "Where each line comes from" }).getByText(/Where it is/)).toBeVisible();
+    await expect(page.getByRole("region", { name: "Where each line comes from" }).getByText(/Path of the place/)).toBeVisible();
     await shot(page, "t20-kept-print-thing-desktop-light.png");
   });
 
@@ -147,7 +150,7 @@ test.describe("Kept (1.9.0 P4, #173)", () => {
     await expect(page.getByRole("heading", { level: 1, name: BOX_NAME })).toBeVisible();
   });
 
-  test("a box added from the list gets the hub's defaults of its kind: two copies, the three-line layout", async ({ signedInPage: page }) => {
+  test("a box added from the list gets the hub's defaults of its kind: two copies, the Kept style in automatic direction", async ({ signedInPage: page }) => {
     await page.setViewportSize({ width: 1280, height: 900 });
     await clearInbox(page.request);
     try {
@@ -156,10 +159,11 @@ test.describe("Kept (1.9.0 P4, #173)", () => {
       await page.getByRole("checkbox", { name: /Select Cordless Drill/ }).check();
       await page.getByRole("button", { name: /Add 2 to the print inbox/ }).click();
       await expect(page.getByText("Added 2 to the print inbox.")).toBeVisible();
-      const inbox = (await (await page.request.get("/api/v1/inbox")).json()) as { items: { item_ref: string; copies: number; layout: { content_type: string } }[] };
+      // A fresh hub defaults to the Kept style, direction automatic (P5b M11; an upgraded install is migrated to Classic).
+      const inbox = (await (await page.request.get("/api/v1/inbox")).json()) as { items: { item_ref: string; copies: number; layout: { kind: string; style: string; orientation: string } }[] };
       const byRef = Object.fromEntries(inbox.items.map((l) => [l.item_ref, l]));
       expect(byRef[BOX]?.copies).toBe(2);
-      expect(byRef[BOX]?.layout.content_type).toBe("qr_three_lines");
+      expect(byRef[BOX]?.layout).toEqual({ kind: "kept_style", style: "kept", orientation: "auto" });
       expect(inbox.items.filter((l) => l.copies === 1)).toHaveLength(1); // the drill: one copy
     } finally {
       await clearInbox(page.request);

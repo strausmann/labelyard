@@ -62,7 +62,7 @@ async def test_get_returns_the_whole_page_in_one_answer(inbox_hub) -> None:
     response = await inbox_hub.client.get(BASE, headers=headers)
     assert response.status_code == 200, response.text
     body = response.json()
-    assert body["layout_kinds"] == ["content_type"]
+    assert body["layout_kinds"] == ["content_type", "kept_style"]
     grocy = await _grocy(inbox_hub, headers)
     assert grocy["display_name"] == "Grocy"
     assert grocy["preset"] is True

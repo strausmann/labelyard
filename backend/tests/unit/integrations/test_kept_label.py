@@ -102,7 +102,19 @@ async def test_place_label_lines(kept: FakeKept, store: SettingsStore) -> None:
 async def test_thing_label_lines_show_where_it_is_and_the_code(
     kept: FakeKept, store: SettingsStore
 ) -> None:
-    """The approved mockup p4-06: name, "In <container or place>", "Kept <code>"."""
+    """A thing shows its full place path (ADR 0091): name, path, "Kept <code>"."""
+    label = await plugin(store).lookup(DRILL_CODE)
+    assert label.primary_id == "Cordless Drill"
+    assert label.title == "Garage \u203a Shelf 2"
+    assert label.secondary == (f"Kept {DRILL_CODE[:3]}-{DRILL_CODE[3:]}",)
+
+
+async def test_a_classic_thing_label_says_in_the_last_step_as_rc2_did(
+    kept: FakeKept, store: SettingsStore, async_session_factory: Any
+) -> None:
+    """The lookup builds the generic lines like the webhook: Classic keeps ``In <last step>``."""
+    async with async_session_factory() as session:
+        await store.set_many(session, {"integrations.kept.label.thing.style": "classic"})
     label = await plugin(store).lookup(DRILL_CODE)
     assert label.primary_id == "Cordless Drill"
     assert label.title == "In Shelf 2"
@@ -167,12 +179,14 @@ async def test_defaults_per_kind(
     defaults = (await plugin(store).lookup(identifier)).label_defaults
     assert defaults is not None
     assert defaults.model_dump(exclude={"sources", "note"}) == {
-        "content_type": "qr_three_lines",
-        "layout_preset": "compact",
-        "orientation": "across",
+        "style": "kept",
+        "orientation": "auto",
+        "classic_content_type": "qr_three_lines",
+        "classic_layout_preset": "compact",
         "copies": copies,
         "medium": "QL 62 mm continuous",
         "kind": kind,
+        "has_facts": True,
     }
 
 
@@ -181,10 +195,10 @@ async def test_container_defaults_two_copies_compact_across_qr_three_lines(
 ) -> None:
     d = (await plugin(store).lookup(BOX_CODE)).label_defaults
     assert d is not None
-    assert (d.copies, d.layout_preset, d.orientation, d.content_type) == (
+    assert (d.copies, d.classic_layout_preset, d.orientation, d.classic_content_type) == (
         2,
         "compact",
-        "across",
+        "auto",
         "qr_three_lines",
     )
 
@@ -206,7 +220,7 @@ async def test_label_defaults_follow_the_registry_settings(
             session,
             {
                 "integrations.kept.label.container.copies": 3,
-                "integrations.kept.label.container.layout_preset": "standard",
+                "integrations.kept.label.container.classic_layout_preset": "standard",
                 "integrations.kept.label.thing.copies": 4,
             },
         )
@@ -214,7 +228,7 @@ async def test_label_defaults_follow_the_registry_settings(
     drill = (await p.lookup(DRILL_CODE)).label_defaults
     shelf = (await p.lookup(SHELF_CODE)).label_defaults
     assert box is not None and drill is not None and shelf is not None
-    assert (box.copies, box.layout_preset) == (3, "standard")
+    assert (box.copies, box.classic_layout_preset) == (3, "standard")
     assert drill.copies == 4
     assert shelf.copies == 1  # the other kinds keep their own defaults
 
@@ -251,10 +265,10 @@ def _render_62(label: LabelData) -> Image.Image:
     assert d is not None
     return LayoutEngine().render(
         62,
-        ContentType(d.content_type),
+        ContentType(d.classic_content_type),
         label,
-        orientation=LabelOrientation(d.orientation),
-        preset=QlLayoutPreset(d.layout_preset),
+        orientation=None if d.orientation == "auto" else LabelOrientation(d.orientation),
+        preset=QlLayoutPreset(d.classic_layout_preset),
     )
 
 
@@ -317,7 +331,7 @@ async def test_a_container_without_brand_and_model_is_drawn_by_two_lines(
         (),
     )
     assert label.label_defaults is not None
-    assert label.label_defaults.content_type == "qr_two_lines"
+    assert label.label_defaults.classic_content_type == "qr_two_lines"
     # The label the defaults name is drawn without a missing-field refusal.
     settings = _Settings({"integrations.kept.url": BASE, "integrations.kept.web_url": WEB})
     image = _render_62(links.printable_label("kept", BOX_CODE, label, settings))
@@ -331,7 +345,7 @@ async def test_an_unplaced_thing_without_code_gets_the_content_type_that_fits(
     label = await plugin(store).lookup(DRILL)
     assert (label.primary_id, label.title, label.secondary) == ("Cordless Drill", None, ())
     assert label.label_defaults is not None
-    assert label.label_defaults.content_type == "qr_one_line"
+    assert label.label_defaults.classic_content_type == "qr_one_line"
 
 
 async def test_an_admin_who_asks_for_fewer_lines_keeps_the_setting(
@@ -339,11 +353,11 @@ async def test_an_admin_who_asks_for_fewer_lines_keeps_the_setting(
 ) -> None:
     async with async_session_factory() as session:
         await store.set_many(
-            session, {"integrations.kept.label.container.content_type": "qr_two_lines"}
+            session, {"integrations.kept.label.container.classic_content_type": "qr_two_lines"}
         )
     defaults = (await plugin(store).lookup(BOX_CODE)).label_defaults
     assert defaults is not None
-    assert defaults.content_type == "qr_two_lines"  # the item has three lines
+    assert defaults.classic_content_type == "qr_two_lines"  # the item has three lines
 
 
 async def test_a_long_label_stays_within_62mm(kept: FakeKept, store: SettingsStore) -> None:

@@ -354,10 +354,10 @@ async def test_check_on_a_page_printer_judges_the_cell_and_names_the_cell(
     headers = await hub.make_key("read")
     real_draw = inbox_preview._draw_cell
 
-    def draw(label: dict[str, Any], kind: Any, w_mm: float, h_mm: float) -> bytes:
+    def draw(label: dict[str, Any], kind: Any, w_mm: float, h_mm: float, *rest: Any) -> bytes:
         if label.get("title") == "long":
             raise QrPayloadTooLongError(length=900, max_bytes=300)
-        return real_draw(label, kind, w_mm, h_mm)
+        return real_draw(label, kind, w_mm, h_mm, *rest)
 
     monkeypatch.setattr(inbox_preview, "_draw_cell", draw)
     response = await _check(

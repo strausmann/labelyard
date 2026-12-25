@@ -31,6 +31,10 @@ export function printErrorText(code: string | null | undefined, detail: Record<s
       if (Array.isArray(detail?.content_types)) {
         // #346: a cart with other labels on a DK width only the spool label has.
         const tapeMm = Number(detail?.tape_mm);
+        // 1.9.0 P5b: on 29 mm tape the Kept label prints as well.
+        if (tapeMm === 29) {
+          return t(msg`Only the spool label and the Kept label print on ${tapeMm} mm tape. Remove the other labels from the print inbox or load 62 mm tape.`);
+        }
         return t(msg`Only the spool label prints on ${tapeMm} mm tape. Remove the other labels from the print inbox or load 62 mm tape.`);
       }
       const tapeMm = mm(detail?.tape_mm);

@@ -11,14 +11,17 @@ upstream value is clipped and never answered with a 500.
 
 from __future__ import annotations
 
+import asyncio
 import time
-from collections.abc import Callable
+from collections.abc import Awaitable, Callable
 from dataclasses import dataclass, replace
 from typing import Literal
 
 from app.inbox.claims import ClaimedLine
+from app.inbox.layouts import generic_content_type_of
 from app.inbox.lookup import lookup_snapshot
 from app.inbox.snapshot import snapshot_to_label, to_snapshot
+from app.integrations.kept.label import apply_kept_layout, kept_defaults_of, needs_web_address
 from app.integrations.links import WEB_ADDRESS_ONLY_APPS, bound_settings, stored_code_link
 from app.schemas.content_type import ContentType, has_qr
 from app.schemas.label_data import LabelData
@@ -140,6 +143,8 @@ async def resolve_line(
     deadline: BatchDeadline,
     cache: LinePreviewCache | None = None,
     refuse_without_address: bool = True,
+    tape_mm: int | None = None,
+    read_tape: Callable[[], Awaitable[int | None]] | None = None,
 ) -> ResolvedLine:
     """:func:`_resolve_line`, and a refusal for a line that cannot print its code.
 
@@ -150,6 +155,11 @@ async def resolve_line(
     ``refuse_without_address=False``: the caller decides later, once it knows what the
     destination draws. The sheet routes pass it, because a sheet type without QR draws a QR layout
     as text; the sheet print then refuses (``resolve_items``) the lines whose sheet draws a code.
+
+    ``tape_mm``: the tape of the printer the line prints on, when the caller knows it; the variant
+    of a ``kept_style`` line on that tape decides whether it needs the address. ``None``: any tape
+    (a variant of that style on any tape needing it is enough). ``read_tape`` reads it lazily: it
+    is awaited only when the line has no address to print (a configured hub never asks the printer).
     """
     resolved = await _resolve_line(
         line, freshness=freshness, lookup=lookup, deadline=deadline, cache=cache
@@ -161,13 +171,47 @@ async def resolve_line(
         link = stored_code_link(line.source_app, line.item_ref, bound_settings())
         if link is not None:
             return replace(resolved, label=label.model_copy(update={"qr_payload": link}))
-        # A text layout draws no code and prints without the address.
-        layout = line.layout or {}
-        if refuse_without_address and has_qr(
-            ContentType(layout.get("content_type", ContentType.QR_ONLY))
+        # A text layout draws no code and prints without the address; a Kept style layout asks
+        # the variant on the printer's tape (any tape when the caller knows none).
+        if (
+            tape_mm is None
+            and read_tape is not None
+            and (line.layout or {}).get("kind") == "kept_style"
         ):
+            tape_mm = await read_tape()
+        if refuse_without_address and _line_needs_address(line, label, tape_mm):
             raise WebAddressRequiredError("web address required")
     return resolved
+
+
+def read_once(read: Callable[[], Awaitable[int | None]]) -> Callable[[], Awaitable[int | None]]:
+    """``read`` shared by every line of one request: lines resolve concurrently, so the first
+    caller reads and the others wait for its answer (exactly one read per request)."""
+    lock = asyncio.Lock()
+    done: list[int | None] = []
+
+    async def once() -> int | None:
+        async with lock:
+            if not done:
+                done.append(await read())
+            return done[0]
+
+    return once
+
+
+def _line_needs_address(line: ClaimedLine, label: LabelData, tape_mm: int | None = None) -> bool:
+    """Whether the line's layout draws a code that needs the web address.
+
+    A ``kept_style`` layout is asked of the Kept variants: the variant on ``tape_mm`` decides;
+    with no tape known, an address is needed when the variant of that style on any tape needs it
+    (ADR 0090). Any other layout is
+    its content type's own (``has_qr``)."""
+    layout = line.layout or {}
+    if layout.get("kind") == "kept_style" and label.kept is not None:
+        defaults = kept_defaults_of(bound_settings(), label.kept.kind)
+        applied = apply_kept_layout(label.kept, layout, defaults)
+        return needs_web_address(ContentType.KEPT_LABEL, applied, tape_mm)
+    return has_qr(generic_content_type_of(layout))
 
 
 async def _resolve_line(

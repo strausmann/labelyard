@@ -45,6 +45,17 @@ describe("the helpers take any line with a layout", () => {
   });
 });
 
+describe("a line that names its look", () => {
+  it("is shown once per look, not once per content type", () => {
+    const lines = [
+      { id: "a", content_type: "qr_three_lines", look: "kept:tower:auto::" },
+      { id: "b", content_type: "qr_three_lines", look: "kept:kept:along::" },
+      { id: "c", content_type: "qr_three_lines", look: "kept:tower:auto::" },
+    ];
+    expect(distinctPreviews(lines).shown.map((l) => l.id)).toEqual(["a", "b"]);
+  });
+});
+
 describe("checkChunks", () => {
   it("chunks a cart of 120 items into three requests", () => {
     const list = Array.from({ length: 120 }, (_, n) => item(String(n), "qr_only"));

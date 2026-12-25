@@ -1,7 +1,7 @@
 // SPDX-FileCopyrightText: 2026 Björn Strausmann and Labelyard contributors
 // SPDX-License-Identifier: AGPL-3.0-or-later
 
-import { screen, waitFor } from "@testing-library/react";
+import { screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { renderApp } from "../../test-utils";
@@ -85,5 +85,71 @@ describe("the QL 62 mm layout in the print inbox", () => {
     inboxServer(lines, PRINTER_B, { tape_loaded: "62mm", tape_width_mm: 62 });
     await renderApp({ path: "/inbox" });
     expect(await screen.findByRole("radiogroup", { name: "Direction" })).toBeVisible();
+  });
+});
+
+describe("the layout of a Kept line in the print inbox (mockup P5b-4)", () => {
+  const kept = (layout: Record<string, unknown>, version = 1) => inboxLine("1", { title: "Cordless drill", source_app: "kept", item_ref: "K7D2QX", layout, version });
+  const BOTH = { across: { available: true, reason: null }, along: { available: true, reason: null }, hidden: false };
+  const TOWER = { across: { available: true, reason: null }, along: { available: false, reason: "tower_is_stacked" }, hidden: false };
+  const VARIANT = { id: "kept_compact", style: "kept", direction: "across", arrangement: "side_by_side", short_code_qr: false };
+  const pngWith = (variant: object, directions: object) => () =>
+    new Response(new Uint8Array([137, 80, 78, 71]), { status: 200, headers: { "Content-Type": "image/png", "X-Labelyard-Variant": JSON.stringify(variant), "X-Labelyard-Directions": JSON.stringify(directions) } });
+
+  /** One Kept line whose layout the server changes on a PATCH, like the real one (the version goes up). */
+  function keptServer(first: Record<string, unknown>) {
+    let line = kept(first);
+    const api = inboxServer([line], PRINTER_B, { tape_loaded: "62mm", tape_width_mm: 62 }, {
+      "GET /api/v1/inbox": () => inboxRead([line]),
+      "PATCH /api/v1/inbox/items/*": (init: RequestInit) => {
+        const body = JSON.parse(String(init.body)) as { layout: Record<string, unknown>; version: number };
+        line = kept(body.layout, body.version + 1);
+        return line;
+      },
+      "POST /api/v1/inbox/check": (init: RequestInit) => ({
+        results: (JSON.parse(String(init.body)) as { items: { id: string }[] }).items.map((i) => ({ item_id: i.id, ok: true, variant: VARIANT, directions: line.layout?.style === "tower" ? TOWER : BOTH })),
+      }),
+      "POST /api/v1/inbox/preview": () => pngWith({ ...VARIANT, style: line.layout?.style as string }, line.layout?.style === "tower" ? TOWER : BOTH)(),
+    });
+    return api;
+  }
+  const patches = (calls: { method: string; path: string; body?: string }[]) => calls.filter((c) => c.method === "PATCH").map((c) => JSON.parse(c.body!) as Record<string, unknown>);
+
+  it("saves a chosen style as a kept_style layout and shows what the hub says about it", async () => {
+    localStorage.setItem("lph.printer", PRINTER_B.id);
+    const { calls } = keptServer({ kind: "kept_style", style: "kept", orientation: "auto" });
+    await renderApp({ path: "/inbox" });
+    await userEvent.click(await screen.findByRole("button", { name: /^Label layout of Cordless drill: Kept style · Automatic/ }));
+    const panel = await screen.findByRole("group", { name: "Label layout for Cordless drill" });
+    await userEvent.click(within(panel).getByRole("button", { name: /Style/ }));
+    await userEvent.click(await screen.findByRole("option", { name: /Tower/ }));
+    await waitFor(() => expect(patches(calls)).toEqual([{ layout: { kind: "kept_style", style: "tower", orientation: "auto" }, version: 1 }]));
+    // The Tower is stacked by nature: the hub's answer for the saved line fixes Across.
+    const direction = await within(panel).findByRole("radiogroup", { name: "Direction" });
+    await waitFor(() => expect(within(direction).getByRole("radio", { name: "Along" })).toBeDisabled());
+    expect(within(direction).getByRole("radio", { name: "Across" })).toBeChecked();
+    // The generic layout select is gone for a Kept line, and the page's own direction picker stays for the printer.
+    expect(screen.queryByRole("combobox", { name: /Layout of Cordless drill/ })).toBeNull();
+  });
+
+  it("two choices in a row are two saves, the second against the version the first left", async () => {
+    localStorage.setItem("lph.printer", PRINTER_B.id);
+    const { calls } = keptServer({ kind: "kept_style", style: "kept", orientation: "auto" });
+    await renderApp({ path: "/inbox" });
+    await userEvent.click(await screen.findByRole("button", { name: /^Label layout of Cordless drill/ }));
+    const panel = await screen.findByRole("group", { name: "Label layout for Cordless drill" });
+    const direction = await within(panel).findByRole("radiogroup", { name: "Direction" });
+    await userEvent.click(within(direction).getByRole("radio", { name: "Along" }));
+    await userEvent.click(within(direction).getByRole("radio", { name: "Across" }));
+    await waitFor(() => expect(patches(calls)).toHaveLength(2));
+    expect(patches(calls).map((p) => p.version)).toEqual([1, 2]);
+    expect(patches(calls).map((p) => (p.layout as { orientation: string }).orientation)).toEqual(["along", "across"]);
+  });
+
+  it("a Grocy line keeps its generic layout select", async () => {
+    localStorage.setItem("lph.printer", PRINTER_B.id);
+    inboxServer([inboxLine("2", { title: "Oat milk", source_app: "grocy", item_ref: "p:12" })], PRINTER_B, { tape_loaded: "62mm", tape_width_mm: 62 });
+    await renderApp({ path: "/inbox" });
+    expect(await screen.findByRole("combobox", { name: "Layout of Oat milk" })).toBeVisible();
   });
 });

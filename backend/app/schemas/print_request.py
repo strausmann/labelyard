@@ -15,6 +15,7 @@ from typing import Annotated, Final, Self
 from pydantic import BaseModel, ConfigDict, Field, model_validator
 
 from app.schemas.content_type import ContentType
+from app.schemas.label_data import KeptFacts, KeptLayout, LabelData
 from app.schemas.label_data_item import LabelDataItem
 from app.schemas.label_layout import LabelOrientation, QlLayoutPreset
 from app.schemas.spool_swatch import SpoolSwatch
@@ -95,6 +96,20 @@ class RawLabelData(BaseModel):
     items: tuple[RawListingItem, ...] = Field(default=(), max_length=RAW_LISTING_MAX)
     swatch: SpoolSwatch | None = None
     """Spool data of the ``spool_swatch`` label (#346); bounded by the model itself."""
+    kept: KeptFacts | None = None
+    """The facts of a ``kept_label`` (1.9.0 P5b, #551); bounded by the model itself."""
+
+
+def label_from_raw(raw: RawLabelData, *, source_app: str) -> LabelData:
+    """The label of ``raw`` for ``source_app``: **every** field of the raw data, by name.
+
+    The one copy of raw data into a ``LabelData``. Built from ``RawLabelData.model_fields``, so a
+    field added to the raw data reaches every print path without anyone remembering to add it
+    to a hand-written list (``kept`` was once the field a copy forgot).
+    """
+    return LabelData(
+        source_app=source_app, **{name: getattr(raw, name) for name in RawLabelData.model_fields}
+    )
 
 
 class PrintRequest(BaseModel):
@@ -117,6 +132,11 @@ class PrintRequest(BaseModel):
 
     lookup: PrintLookupRequest | None = None
     """Lookup-based label data (resolved via plugin)."""
+
+    kept_layout: KeptLayout | None = None
+    """A Kept item's chosen style and direction (the print dialog, 1.9.0 P5b): it replaces the
+    kind's defaults in the facts the lookup built, as a stored ``kept_style`` layout does for a
+    line. Ignored for a label that carries no Kept facts."""
 
     @model_validator(mode="after")
     def _exactly_one_data_source(self) -> Self:

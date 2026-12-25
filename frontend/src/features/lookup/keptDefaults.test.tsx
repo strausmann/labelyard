@@ -5,7 +5,7 @@ import { cleanup, configure, screen, waitFor, within } from "@testing-library/re
 import userEvent from "@testing-library/user-event";
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 import { INFO, renderApp, SIGNED_IN } from "../../test-utils";
-import { mockApi, pngResponse, PRINTER_A, PRINTER_B, seedCart, status, type Call } from "../test-api";
+import { apiErrorBody, mockApi, pngResponse, PRINTER_A, PRINTER_B, respond, seedCart, status, type Call } from "../test-api";
 
 // The whole chain (boot, lookup, printers, status, the 200 ms preview debounce) sits behind the first findBy.
 let defaultAsyncTimeout = 1000;
@@ -47,18 +47,20 @@ const SOURCES: Record<Kind, { line: string; source: string; value: string | null
   thing: [
     { line: "qr", source: "address", value: "https://kept.example.invalid/l/7KQ4MZ" },
     { line: "line_1", source: "name", value: "Cordless drill" },
-    { line: "line_2", source: "in_place", value: "In BOX-022-001" },
+    { line: "line_2", source: "place_path", value: "UG › Büro" },
     { line: "line_3", source: "code", value: "Kept 9WM-2LC" },
   ],
 };
 const defaults = (kind: Kind, over: Record<string, unknown> = {}) => ({
   sources: SOURCES[kind],
-  content_type: "qr_three_lines",
-  layout_preset: "compact",
-  orientation: "across",
+  style: "kept",
+  classic_content_type: "qr_three_lines",
+  classic_layout_preset: "compact",
+  orientation: "auto",
   copies: kind === "container" ? 2 : 1,
   medium: "QL 62 mm continuous",
   kind,
+  has_facts: true,
   ...over,
 });
 const keptItem = (kind: Kind, extra: Record<string, unknown> = {}, id = "7KQ4MZ") => ({
@@ -69,7 +71,14 @@ const keptItem = (kind: Kind, extra: Record<string, unknown> = {}, id = "7KQ4MZ"
   extra: { secondary: ["Kept 7KQ-4MZ"], label_defaults: defaults(kind), ...extra },
 });
 
-function routes(item: unknown, over: { printer?: unknown } = {}, id = "7KQ4MZ") {
+/** The preview answer of the hub for a Kept label: the picture and, in two headers, the variant and the directions of the tape. */
+const VARIANT = { id: "kept_compact", style: "kept", direction: "across", arrangement: "side_by_side", short_code_qr: false, width_mm: 58.9, height_mm: 23 };
+const BOTH = { across: { available: true, reason: null }, along: { available: true, reason: null }, hidden: false };
+const answer = (variant: object = VARIANT, directions: object = BOTH) => () =>
+  new Response(new Uint8Array([137, 80, 78, 71]), { status: 200, headers: { "Content-Type": "image/png", "X-Labelyard-Variant": JSON.stringify(variant), "X-Labelyard-Directions": JSON.stringify(directions) } });
+const NO_ADDRESS = () => respond(422, apiErrorBody("web_address_required", "Kept needs its public web address before labels can be printed."));
+
+function routes(item: unknown, over: { printer?: unknown; routes?: Record<string, unknown> } = {}, id = "7KQ4MZ") {
   return {
     [`GET /api/v1/lookup/kept/${id}`]: item,
     "GET /api/v1/printers": [PRINTER_A, over.printer ?? QL({ "62": { orientation: "across", preset: "small_qr" } })],
@@ -77,9 +86,11 @@ function routes(item: unknown, over: { printer?: unknown } = {}, id = "7KQ4MZ") 
     [`GET /api/v1/printers/${PRINTER_B.id}/status`]: wide,
     "POST /api/v1/render/preview": () => pngResponse(),
     [`POST /api/v1/print/${PRINTER_B.id}/batch`]: { batch_id: BATCH, printer_id: PRINTER_B.id, queued_at: "x", job_ids: [JOB] },
+    "POST /api/v1/inbox/items": { revision: 2, results: [{ index: 0, outcome: "parked", item_id: "00000000-0000-4000-8000-000000000001", duplicate: false }] },
+    ...over.routes,
   };
 }
-const open = async (item: unknown, over: { printer?: unknown } = {}, id = "7KQ4MZ") => {
+const open = async (item: unknown, over: { printer?: unknown; routes?: Record<string, unknown> } = {}, id = "7KQ4MZ") => {
   const api = mockApi(routes(item, over, id));
   const app = await renderApp({ path: `/lookup/kept/${id}`, info: INFO_WITH_KEPT });
   return { ...api, ...app };
@@ -88,63 +99,114 @@ const previews = (calls: Call[]) => calls.filter((c) => c.path === "/api/v1/rend
 const copies = () => screen.getByRole("spinbutton", { name: "Copies" }) as HTMLInputElement;
 const printButton = () => screen.getByRole("button", { name: /^Print \d+ labels?$/ });
 
-describe("the Kept print dialog starts from extra.label_defaults (1.9.0 P4, #173)", () => {
-  it("a container item preselects two copies and the compact preset", async () => {
+const styleButton = () => screen.getByRole("button", { name: /Style/ });
+const directionGroup = () => screen.getByRole("radiogroup", { name: "Direction" });
+
+describe("the Kept print dialog starts from extra.label_defaults (1.9.0 P5b, #551)", () => {
+  it("a container item starts on its kind's style, automatic direction and two copies, and draws a Kept label", async () => {
     const { calls } = await open(keptItem("container"));
-    // The printer's own stored default (small QR) is not what a Kept label starts on.
-    expect(await screen.findByRole("radio", { name: "Compact" })).toBeChecked();
-    expect(screen.getByRole("radio", { name: "Across" })).toBeChecked();
+    await waitFor(() => expect(styleButton()).toHaveTextContent("Kept style"));
+    expect(within(directionGroup()).getByRole("radio", { name: "Automatic" })).toBeChecked();
     expect(copies()).toHaveValue(2);
-    expect(screen.getByRole("combobox", { name: "Layout" })).toHaveValue("qr_three_lines");
+    // A Kept item chooses a style and a direction: no generic layout, no arrangement, no preset.
+    expect(screen.queryByRole("combobox", { name: "Layout" })).toBeNull();
+    expect(screen.queryByRole("radiogroup", { name: "Arrangement" })).toBeNull();
+    expect(screen.queryByRole("radio", { name: "Compact" })).toBeNull();
     await screen.findByRole("img", { name: "Label preview" });
-    expect(previews(calls).at(-1)).toMatchObject({ content_type: "qr_three_lines", tape_mm: 62, orientation: "across", layout_preset: "compact", item: { app: "kept", id: "7KQ4MZ" } });
+    const sent = previews(calls).at(-1)!;
+    expect(sent).toMatchObject({ content_type: "kept_label", tape_mm: 62, kept_layout: { kind: "kept_style", style: "kept", orientation: "auto" }, item: { app: "kept", id: "7KQ4MZ" } });
+    // The direction belongs to the style (`kept_layout`): the printer's stored default and the QL preset do not travel.
+    expect(sent).not.toHaveProperty("orientation");
+    expect(sent).not.toHaveProperty("layout_preset");
   });
 
-  it.each([["place" as const], ["thing" as const]])("a %s item preselects one copy", async (kind) => {
+  it.each([["place" as const], ["thing" as const]])("a %s item starts on one copy", async (kind) => {
     await open(keptItem(kind));
-    expect(await screen.findByRole("radio", { name: "Compact" })).toBeChecked();
+    await waitFor(() => expect(styleButton()).toHaveTextContent("Kept style"));
     expect(copies()).toHaveValue(1);
   });
 
   it("the defaults come from extra.label_defaults and not from a constant", async () => {
-    // Every value differs from what a constant for Kept would say (qr_three_lines, compact, one or two copies).
-    const odd = defaults("thing", { content_type: "qr_two_lines", layout_preset: "standard", copies: 3 });
+    // Every value differs from what a constant for Kept would say (the Kept style, automatic, one or two copies).
+    const odd = defaults("thing", { style: "headline", orientation: "along", copies: 3 });
     const { calls } = await open(keptItem("thing", { label_defaults: odd }));
-    expect(await screen.findByRole("radio", { name: "Standard" })).toBeChecked();
-    expect(screen.getByRole("combobox", { name: "Layout" })).toHaveValue("qr_two_lines");
+    await waitFor(() => expect(styleButton()).toHaveTextContent("Headline"));
+    expect(within(directionGroup()).getByRole("radio", { name: "Along" })).toBeChecked();
     expect(copies()).toHaveValue(3);
     await screen.findByRole("img", { name: "Label preview" });
-    expect(previews(calls).at(-1)).toMatchObject({ content_type: "qr_two_lines", layout_preset: "standard" });
+    expect(previews(calls).at(-1)).toMatchObject({ kept_layout: { kind: "kept_style", style: "headline", orientation: "along" } });
   });
 
-  it("the preview leaves the lines to the hub: it sends no title, code or secondary line of its own", async () => {
-    // The lines of a Kept label (name, brand and model, code) come from the lookup on the server; the name and the
-    // id the page holds would draw the id large and the name second, which is not the label that prints.
-    const { calls } = await open(keptItem("container"));
+  it("Classic starts with the stored content type and preset, which travel with the preview", async () => {
+    const odd = defaults("thing", { style: "classic", classic_content_type: "qr_two_lines", classic_layout_preset: "standard" });
+    const { calls } = await open(keptItem("thing", { label_defaults: odd }));
+    await waitFor(() => expect(screen.getByRole("button", { name: /Content type/ })).toHaveTextContent("QR code with two lines"));
+    expect(screen.getByRole("button", { name: /Layout preset/ })).toHaveTextContent("Standard");
     await screen.findByRole("img", { name: "Label preview" });
-    const sent = previews(calls).at(-1) as { data: Record<string, unknown>; item: unknown };
-    expect(sent.data).toEqual({});
-    expect(sent.item).toEqual({ app: "kept", id: "7KQ4MZ" });
+    expect(previews(calls).at(-1)).toMatchObject({ kept_layout: { kind: "kept_style", style: "classic", orientation: "auto", classic: { content_type: "qr_two_lines", layout_preset: "standard" } } });
   });
 
-  it("an along default selects along and hides the arrangement", async () => {
-    await open(keptItem("thing", { label_defaults: defaults("thing", { orientation: "along" }) }));
-    expect(await screen.findByRole("radio", { name: "Along" })).toBeChecked();
-    expect(screen.queryByRole("radiogroup", { name: "Arrangement" })).toBeNull();
+  it("the other styles show neither of Classic's selects", async () => {
+    await open(keptItem("thing"));
+    await waitFor(() => expect(styleButton()).toHaveTextContent("Kept style"));
+    expect(screen.queryByRole("button", { name: /Content type/ })).toBeNull();
+    expect(screen.queryByRole("button", { name: /Layout preset/ })).toBeNull();
   });
 
-  it("the preselected values are editable and the print carries the edit", async () => {
+  it("lists the six styles and none of the generic layouts", async () => {
+    await open(keptItem("thing"));
+    await waitFor(() => expect(styleButton()).toBeVisible());
+    await userEvent.click(styleButton());
+    const names = within(await screen.findByRole("listbox")).getAllByRole("option").map((o) => within(o).getAllByText(/./)[0]!.textContent);
+    expect(names).toEqual(["Kept style", "Name first", "Headline", "Kind bar", "Tower", "Classic"]);
+  });
+
+  it("an `auto` direction is no direction: nothing is forced and no printer default travels", async () => {
+    const { calls } = await open(keptItem("thing", { label_defaults: defaults("thing", { orientation: "auto" }) }), { printer: QL({ "62": { orientation: "along", preset: "compact" } }) });
+    await screen.findByRole("img", { name: "Label preview" });
+    expect(within(directionGroup()).getByRole("radio", { name: "Automatic" })).toBeChecked();
+    const sent = previews(calls).at(-1)!;
+    expect(sent).not.toHaveProperty("orientation");
+    expect(sent).toMatchObject({ kept_layout: { orientation: "auto" } });
+  });
+
+  it("an `auto` default on a P-touch printer sends no direction of the page either", async () => {
+    localStorage.setItem("lph.printer", PRINTER_A.id);
+    const { calls } = await open(keptItem("thing", { label_defaults: defaults("thing", { orientation: "auto" }) }));
+    await screen.findByRole("img", { name: "Label preview" });
+    const sent = previews(calls).at(-1) as Record<string, unknown>;
+    expect(sent).not.toHaveProperty("orientation");
+    expect(sent).not.toHaveProperty("layout_preset");
+  });
+
+  it("choosing a style draws it again, and the print carries the style, the direction and the copies of the edit", async () => {
     const { calls } = await open(keptItem("container"));
     await screen.findByRole("img", { name: "Label preview" });
     await userEvent.clear(copies());
     await userEvent.type(copies(), "4");
-    await userEvent.click(screen.getByRole("radio", { name: "Standard" }));
-    await userEvent.selectOptions(screen.getByRole("combobox", { name: "Layout" }), "qr_one_line");
+    await userEvent.click(styleButton());
+    await userEvent.click(await screen.findByRole("option", { name: /Name first/ }));
+    await userEvent.click(within(directionGroup()).getByRole("radio", { name: "Along" }));
+    await waitFor(() => expect(previews(calls).at(-1)).toMatchObject({ kept_layout: { style: "name_first", orientation: "along" } }));
     expect(printButton()).toHaveTextContent("Print 4 labels");
     await userEvent.click(printButton());
     await waitFor(() => expect(calls.some((c) => c.path === `/api/v1/print/${PRINTER_B.id}/batch`)).toBe(true));
-    const body = JSON.parse(calls.find((c) => c.path === `/api/v1/print/${PRINTER_B.id}/batch`)!.body!) as { items: { content_type: string; options: Record<string, unknown> }[] };
-    expect(body.items[0]).toMatchObject({ content_type: "qr_one_line", options: { copies: 4, orientation: "across", layout_preset: "standard" } });
+    const body = JSON.parse(calls.find((c) => c.path === `/api/v1/print/${PRINTER_B.id}/batch`)!.body!) as { items: Record<string, unknown>[] };
+    expect(body.items[0]).toMatchObject({ content_type: "kept_label", kept_layout: { kind: "kept_style", style: "name_first", orientation: "along" }, options: { copies: 4 }, lookup: { app: "kept", identifier: "7KQ4MZ" } });
+    // The batch takes no direction of its own for a Kept label.
+    expect(body.items[0]!.options).not.toHaveProperty("orientation");
+    expect(body.items[0]!.options).not.toHaveProperty("layout_preset");
+  });
+
+  it("Add to print inbox stores the chosen style as a kept_style layout", async () => {
+    const { calls } = await open(keptItem("container"));
+    await screen.findByRole("img", { name: "Label preview" });
+    await userEvent.click(styleButton());
+    await userEvent.click(await screen.findByRole("option", { name: /Tower/ }));
+    await userEvent.click(screen.getByRole("button", { name: "Add to print inbox" }));
+    await waitFor(() => expect(calls.some((c) => c.method === "POST" && c.path === "/api/v1/inbox/items")).toBe(true));
+    const sent = JSON.parse(calls.find((c) => c.path === "/api/v1/inbox/items")!.body!).items[0] as Record<string, unknown>;
+    expect(sent).toMatchObject({ layout: { kind: "kept_style", style: "tower", orientation: "auto" }, copies: 2 });
   });
 
   it("an item without defaults (another app) keeps today's start", async () => {
@@ -160,12 +222,58 @@ describe("the Kept print dialog starts from extra.label_defaults (1.9.0 P4, #173
     expect(copies()).toHaveValue(1);
     expect(screen.getByRole("combobox", { name: "Layout" })).toHaveValue("qr_two_lines");
     expect(screen.queryByRole("region", { name: "Where each line comes from" })).toBeNull();
+    expect(screen.queryByRole("button", { name: /Style/ })).toBeNull();
+  });
+
+  describe("a thing whose short ID is still pending has no facts and prints its generic label", () => {
+    // The hub says so itself (`has_facts: false`): the sources still list the code line, so nothing is derived from them.
+    const pending = () => keptItem("thing", { label_defaults: defaults("thing", { has_facts: false }) });
+
+    it("offers no style and no direction, and draws the generic layout of the Classic defaults", async () => {
+      const { calls } = await open(pending());
+      expect(await screen.findByRole("combobox", { name: "Layout" })).toBeVisible();
+      expect(screen.queryByRole("button", { name: /Style/ })).toBeNull();
+      // The generic layout picker keeps its own Direction group; the Kept one (with an Automatic choice) is gone.
+      expect(screen.queryByRole("radio", { name: "Automatic" })).toBeNull();
+      await screen.findByRole("img", { name: "Label preview" });
+      const sent = previews(calls).at(-1)!;
+      expect(sent).toMatchObject({ content_type: "qr_three_lines", item: { app: "kept", id: "7KQ4MZ" } });
+      expect(sent).not.toHaveProperty("kept_layout");
+    });
+
+    it("prints and parks without a Kept layout", async () => {
+      const { calls } = await open(pending());
+      await screen.findByRole("img", { name: "Label preview" });
+      await userEvent.click(printButton());
+      await waitFor(() => expect(calls.some((c) => c.path === `/api/v1/print/${PRINTER_B.id}/batch`)).toBe(true));
+      const body = JSON.parse(calls.find((c) => c.path === `/api/v1/print/${PRINTER_B.id}/batch`)!.body!) as { items: Record<string, unknown>[] };
+      expect(body.items[0]).toMatchObject({ content_type: "qr_three_lines" });
+      expect(body.items[0]).not.toHaveProperty("kept_layout");
+      await userEvent.click(screen.getByRole("button", { name: "Add to print inbox" }));
+      await waitFor(() => expect(calls.some((c) => c.method === "POST" && c.path === "/api/v1/inbox/items")).toBe(true));
+      const parked = JSON.parse(calls.find((c) => c.path === "/api/v1/inbox/items")!.body!).items[0] as Record<string, unknown>;
+      expect(parked.layout ?? null).not.toMatchObject({ kind: "kept_style" });
+    });
+
+    it("an answer without the flag is treated as no facts, never as facts", async () => {
+      const withoutFlag = { ...defaults("thing"), has_facts: undefined }; // JSON drops it, as an old hub would
+      await open(keptItem("thing", { label_defaults: withoutFlag }));
+      expect(await screen.findByRole("combobox", { name: "Layout" })).toBeVisible();
+      expect(screen.queryByRole("button", { name: /Style/ })).toBeNull();
+    });
+
+    it("a thing with its short ID keeps the Kept style (counter-test)", async () => {
+      await open(keptItem("thing"));
+      await waitFor(() => expect(styleButton()).toHaveTextContent("Kept style"));
+      expect(screen.queryByRole("combobox", { name: "Layout" })).toBeNull();
+    });
   });
 
   it.each([
-    ["an unknown content type", { content_type: "fancy" }],
+    ["an unknown content type", { classic_content_type: "fancy" }],
     ["copies out of range", { copies: 99 }],
-    ["a preset the hub does not know", { layout_preset: "huge" }],
+    ["a preset the hub does not know", { classic_layout_preset: "huge" }],
+    ["a style this build does not know", { style: "sparkle" }],
   ])("%s in the defaults is ignored: the start is the one of an item the hub gave no defaults", async (_name, bad) => {
     await open(keptItem("container", { label_defaults: defaults("container", bad) }));
     // The printer's own stored layout, one copy, and the generic start (the client holds no Kept layout).
@@ -173,6 +281,96 @@ describe("the Kept print dialog starts from extra.label_defaults (1.9.0 P4, #173
     expect(copies()).toHaveValue(1);
     expect(screen.getByRole("combobox", { name: "Layout" })).toHaveValue("qr_two_lines");
     expect(screen.queryByRole("region", { name: "Where each line comes from" })).toBeNull();
+  });
+});
+
+describe("the preview says what the hub drew (mockup P5b-3)", () => {
+  const onTape = async (item: unknown, preview: () => Response, tape: Record<string, unknown>) => {
+    localStorage.setItem("lph.printer", PRINTER_A.id);
+    const api = mockApi({
+      ...routes(item),
+      [`GET /api/v1/printers/${PRINTER_A.id}/status`]: status(PRINTER_A.id, tape),
+      "POST /api/v1/render/preview": preview,
+    });
+    await renderApp({ path: "/lookup/kept/7KQ4MZ", info: INFO_WITH_KEPT });
+    return api;
+  };
+
+  it("names the variant, its arrangement and size under the picture", async () => {
+    await open(keptItem("container"), { routes: { "POST /api/v1/render/preview": answer({ ...VARIANT, style: "name_first", direction: "along", arrangement: "side_by_side", width_mm: 52.9, height_mm: 9.9 }) } });
+    expect(await screen.findByText("Name first, along")).toBeVisible();
+    expect(screen.getByText(/side by side/)).toBeVisible();
+    expect(screen.getByText(/52\.9 × 9\.9 mm/)).toBeVisible();
+  });
+
+  it("says when the hub drew another style, and when it printed along instead of across", async () => {
+    const variant = { ...VARIANT, id: "kept_tape_12", style: "kept", direction: "along", fallback_from: "tower", direction_note: "tape_too_narrow_for_across" };
+    await open(keptItem("container", { label_defaults: defaults("container", { style: "tower", orientation: "across" }) }), {
+      routes: { "POST /api/v1/render/preview": answer(variant, { across: { available: false, reason: "tape_too_narrow_for_across" }, along: { available: true, reason: null }, hidden: false }) },
+    });
+    expect(await screen.findByText("Style changed")).toBeVisible();
+    expect(screen.getByText("Tower is not available on this tape. Drawn as Kept style.")).toBeVisible();
+    expect(screen.getByText("Direction changed")).toBeVisible();
+    expect(screen.getByText("This tape is too narrow for an across label. Printed along.")).toBeVisible();
+  });
+
+  it("the Tower fixes Across and turns Along off with the hub's reason", async () => {
+    await open(keptItem("container", { label_defaults: defaults("container", { style: "tower" }) }), {
+      routes: { "POST /api/v1/render/preview": answer({ ...VARIANT, id: "tower", style: "tower", arrangement: "stacked" }, { across: { available: true, reason: null }, along: { available: false, reason: "tower_is_stacked" }, hidden: false }) },
+    });
+    const group = await screen.findByRole("radiogroup", { name: "Direction" });
+    await waitFor(() => expect(within(group).getByRole("radio", { name: "Along" })).toBeDisabled());
+    expect(within(group).getByRole("radio", { name: "Across" })).toBeChecked();
+    expect(within(group).getByRole("radio", { name: "Automatic" })).toBeDisabled();
+    expect(within(group).getByText("The Tower always stands across.")).toBeVisible();
+  });
+
+  it("Along on the 62 mm roll is off with the hub's reason", async () => {
+    await open(keptItem("thing"), {
+      routes: { "POST /api/v1/render/preview": answer(VARIANT, { across: { available: true, reason: null }, along: { available: false, reason: "ql62_across_only" }, hidden: false }) },
+    });
+    const group = await screen.findByRole("radiogroup", { name: "Direction" });
+    await waitFor(() => expect(within(group).getByRole("radio", { name: "Along" })).toBeDisabled());
+    expect(within(group).getByRole("radio", { name: "Across" })).toBeEnabled();
+    expect(within(group).getByText("The 62 mm roll prints Kept labels across only.")).toBeVisible();
+  });
+
+  it("Across on this tape is off with the hub's reason", async () => {
+    await onTape(keptItem("thing"), answer(VARIANT, { across: { available: false, reason: "tape_too_narrow_for_across" }, along: { available: true, reason: null }, hidden: false }), { tape_loaded: "12mm laminated", tape_width_mm: 12 });
+    const group = await screen.findByRole("radiogroup", { name: "Direction" });
+    await waitFor(() => expect(within(group).getByRole("radio", { name: "Across" })).toBeDisabled());
+    expect(within(group).getByRole("radio", { name: "Along" })).toBeEnabled();
+    expect(within(group).getByText("This tape is too narrow for an across label.")).toBeVisible();
+  });
+
+  it("the QR code note shows on 9 and 6 mm tape", async () => {
+    await onTape(keptItem("thing"), answer({ ...VARIANT, id: "kept_tape_9_short", direction: "along", short_code_qr: true, width_mm: 56, height_mm: 9 }), { tape_loaded: "9mm laminated", tape_width_mm: 9 });
+    expect(await screen.findByText("The QR code holds the short code, not the web address.")).toBeVisible();
+    expect(screen.getByText(/On 9 mm and 6 mm tape the full address does not fit/)).toBeVisible();
+  });
+
+  it("there is no note where the code is the address", async () => {
+    await open(keptItem("thing"), { routes: { "POST /api/v1/render/preview": answer() } });
+    await screen.findByText(/Drawn as/);
+    expect(screen.queryByText(/short code, not the web address/)).toBeNull();
+    expect(screen.queryByText("Style changed")).toBeNull();
+  });
+
+  it("is hidden for a die-cut roll", async () => {
+    await open(keptItem("thing"), { routes: { "POST /api/v1/render/preview": answer(VARIANT, { across: { available: true, reason: null }, along: { available: true, reason: null }, hidden: true }) } });
+    await screen.findByText(/Drawn as/);
+    await waitFor(() => expect(screen.queryByRole("radiogroup", { name: "Direction" })).toBeNull());
+  });
+
+
+  it("the preview leaves the lines to the hub: it sends no title, code or secondary line of its own", async () => {
+    // The lines of a Kept label (name, brand and model, code) come from the lookup on the server; the name and the
+    // id the page holds would draw the id large and the name second, which is not the label that prints.
+    const { calls } = await open(keptItem("container"));
+    await screen.findByRole("img", { name: "Label preview" });
+    const sent = previews(calls).at(-1) as { data: Record<string, unknown>; item: unknown };
+    expect(sent.data).toEqual({});
+    expect(sent.item).toEqual({ app: "kept", id: "7KQ4MZ" });
   });
 });
 
@@ -199,8 +397,8 @@ describe("the preview shows where each line comes from (mockup P4-6)", () => {
     cleanup();
     await open(keptItem("thing"));
     const thing = await panel();
-    expect(within(thing).getByText("Where it is")).toBeVisible();
-    expect(within(thing).getByText("In BOX-022-001")).toBeVisible();
+    expect(within(thing).getByText("Path of the place")).toBeVisible();
+    expect(within(thing).getByText("UG › Büro")).toBeVisible();
   });
 
   it("only renders what the hub sends: a value no client rule could produce, an unknown origin, an empty line", async () => {
@@ -340,36 +538,46 @@ describe("the print buttons stay in sight when the keyboard opens (keepActionsIn
 });
 
 describe("a Kept item without a web address (extra.label_blocked)", () => {
-  const blocked = (kind: Kind = "container") => keptItem(kind, { label_blocked: "web_address_required" });
+  const blocked = (kind: Kind = "container") => keptItem(kind, { label_blocked: "web_address_required", label_blocked_for: "address" });
+  const refused = { routes: { "POST /api/v1/render/preview": NO_ADDRESS } };
 
   it("explains the missing address and links to the Kept connection settings", async () => {
-    await open(blocked());
+    await open(blocked(), refused);
     const note = await screen.findByRole("alert", { name: /web address/i });
     expect(note).toHaveTextContent("Settings › Integrations › Kept");
     expect(within(note).getByRole("link", { name: /Public web address/ })).toHaveAttribute("href", "/settings/integrations/kept/connection");
   });
 
-  it("offers no print and asks for no preview, so nothing breaks", async () => {
-    const { calls } = await open(blocked());
+  it("asks the hub for the label: only where the hub says the variant needs the address, nothing prints", async () => {
+    const { calls } = await open(blocked(), refused);
     await screen.findByRole("alert", { name: /web address/i });
     expect(printButton()).toBeDisabled();
     expect(screen.getByRole("button", { name: "Add to print inbox" })).toBeDisabled();
-    expect(previews(calls)).toEqual([]);
+    expect(previews(calls).length).toBeGreaterThan(0);
   });
 
-  it("a text layout needs no address: it can be previewed and printed while the QR layouts stay blocked (#545)", async () => {
-    const { calls } = await open(blocked());
-    await screen.findByRole("alert", { name: /web address/i });
-    expect(printButton()).toBeDisabled();
-    await userEvent.selectOptions(screen.getByRole("combobox", { name: "Layout" }), "text_two_lines");
-    await waitFor(() => expect(screen.queryByRole("alert", { name: /web address/i })).toBeNull());
+  it("holds the print back until the hub has answered, without a note", async () => {
+    let release: (r: Response) => void = () => {};
+    const slow = () => new Promise<Response>((resolve) => (release = resolve));
+    await open(blocked(), { routes: { "POST /api/v1/render/preview": slow } });
+    await waitFor(() => expect(printButton()).toBeDisabled());
+    expect(screen.queryByRole("alert", { name: /web address/i })).toBeNull();
+    release(answer()());
+    await waitFor(() => expect(printButton()).toBeEnabled());
+  });
+
+  it("a tape the code fits without the address prints without it: 9 mm, the short code", async () => {
+    localStorage.setItem("lph.printer", PRINTER_A.id);
+    mockApi({
+      ...routes(blocked()),
+      [`GET /api/v1/printers/${PRINTER_A.id}/status`]: status(PRINTER_A.id, { tape_loaded: "9mm laminated", tape_width_mm: 9 }),
+      "POST /api/v1/render/preview": answer({ ...VARIANT, id: "kept_tape_9_short", direction: "along", short_code_qr: true }),
+    });
+    await renderApp({ path: "/lookup/kept/7KQ4MZ", info: INFO_WITH_KEPT });
+    expect(await screen.findByText("The QR code holds the short code, not the web address.")).toBeVisible();
+    expect(screen.queryByRole("alert", { name: /web address/i })).toBeNull();
     expect(printButton()).toBeEnabled();
     expect(screen.getByRole("button", { name: "Add to print inbox" })).toBeEnabled();
-    await waitFor(() => expect(previews(calls).map((p) => p.content_type)).toContain("text_two_lines"));
-    // Back to a QR layout: blocked again, and no preview is asked for it.
-    await userEvent.selectOptions(screen.getByRole("combobox", { name: "Layout" }), "qr_two_lines");
-    await screen.findByRole("alert", { name: /web address/i });
-    expect(printButton()).toBeDisabled();
   });
 
   it("a Kept item with an address shows no such note", async () => {
@@ -380,11 +588,11 @@ describe("a Kept item without a web address (extra.label_blocked)", () => {
   });
 
   it("an admin gets the link to the setting, a print key is told to ask an admin", async () => {
-    await open(keptItem("container", { label_blocked: "web_address_required" }));
+    await open(blocked(), refused);
     const adminNote = await screen.findByRole("alert", { name: /web address/i });
     expect(within(adminNote).getByRole("link", { name: /Public web address/ })).toBeVisible();
     cleanup();
-    mockApi(routes(keptItem("container", { label_blocked: "web_address_required" })));
+    mockApi(routes(blocked(), refused));
     await renderApp({ path: "/lookup/kept/7KQ4MZ", info: INFO_WITH_KEPT, session: { ...SIGNED_IN, scope: "print" } });
     const printNote = await screen.findByRole("alert", { name: /web address/i });
     expect(within(printNote).queryByRole("link")).toBeNull();

@@ -15,14 +15,16 @@ import json
 from collections.abc import Mapping
 from typing import Any
 
-from app.schemas.label_data import LabelData
-from app.schemas.label_data_item import LabelDataItem
+from pydantic import ValidationError
+
+from app.schemas.label_data import KeptFacts, LabelData
 from app.schemas.print_request import (
     QR_PAYLOAD_MAX,
     RAW_LISTING_MAX,
     RAW_SECONDARY_MAX,
     RAW_TEXT_MAX,
     RawLabelData,
+    label_from_raw,
 )
 from app.schemas.sheet_print import SheetRawLabelData
 
@@ -68,6 +70,23 @@ def _secondary(value: object) -> list[str]:
     return [line for line in lines if line is not None][:RAW_SECONDARY_MAX]
 
 
+def _kept(value: object) -> KeptFacts | None:
+    """The Kept facts of an upstream label: bounded by the model itself, ``None`` when unreadable.
+
+    ``KeptFacts`` cuts every text to its bound, so a long path is stored shortened; a value that
+    is no facts at all (an unknown field, a bad code, the wrong type) is dropped, not raised on,
+    like every other field here.
+    """
+    if value is None or isinstance(value, KeptFacts):
+        return value
+    if not isinstance(value, Mapping):
+        return None
+    try:
+        return KeptFacts.model_validate(value)
+    except ValidationError:
+        return None
+
+
 def to_snapshot(label: LabelData | RawLabelData | Mapping[str, Any]) -> RawLabelData:
     """Clip ``label`` to the ``RawLabelData`` bounds; unknown keys (``source_app``) are dropped.
 
@@ -86,30 +105,34 @@ def to_snapshot(label: LabelData | RawLabelData | Mapping[str, Any]) -> RawLabel
             "secondary": _secondary(_field(label, "secondary")),
             "items": items,
             "swatch": _field(label, "swatch"),
+            "kept": _kept(_field(label, "kept")),
         }
     )
 
 
-def normalised_json(snapshot: RawLabelData) -> str:
-    """The stored form: absent and ``None`` fields are the same, keys sorted."""
-    dumped = snapshot.model_dump(mode="json", exclude_none=True)
+def _stored_form(snapshot: RawLabelData, *, exclude: set[str] | None = None) -> str:
+    """Absent and ``None`` fields are the same, keys sorted: the one dump the stored form and
+    the hash share."""
+    dumped = snapshot.model_dump(mode="json", exclude_none=True, exclude=exclude)
     return json.dumps(dumped, sort_keys=True, separators=(",", ":"), ensure_ascii=False)
 
 
+def normalised_json(snapshot: RawLabelData) -> str:
+    """The stored form of a snapshot (``kept`` included)."""
+    return _stored_form(snapshot)
+
+
 def snapshot_hash(snapshot: RawLabelData) -> str:
-    return hashlib.sha256(normalised_json(snapshot).encode("utf-8")).hexdigest()
+    """The hash of the label's content. The ``kept`` facts are left out (decided, 1.9.0 P5b):
+
+    the lines they come from are in the hash already, so identical items still merge, and a hash
+    stored before the facts existed stays valid (no migration).
+    """
+    return hashlib.sha256(_stored_form(snapshot, exclude={"kept"}).encode("utf-8")).hexdigest()
 
 
 def snapshot_to_label(snapshot: RawLabelData, *, source_app: str) -> LabelData:
-    return LabelData(
-        source_app=source_app,
-        title=snapshot.title,
-        primary_id=snapshot.primary_id,
-        qr_payload=snapshot.qr_payload,
-        secondary=snapshot.secondary,
-        items=tuple(LabelDataItem(item=i.item, qr_payload=i.qr_payload) for i in snapshot.items),
-        swatch=snapshot.swatch,
-    )
+    return label_from_raw(snapshot, source_app=source_app)
 
 
 def snapshot_to_sheet_data(snapshot: RawLabelData) -> SheetRawLabelData:

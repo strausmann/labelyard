@@ -91,7 +91,7 @@ async def _kept_line(name: str, second_line: str) -> Any:
 
 @pytest.mark.parametrize(
     ("name", "second_line"),
-    [("Hammer", "In Garage"), ("BOX-022-001", "IKEA SAMLA 22 l")],
+    [("Hammer", "Garage"), ("BOX-022-001", "IKEA SAMLA 22 l")],
 )
 async def test_the_inbox_shows_the_kept_name_not_the_second_line(
     name: str, second_line: str
@@ -115,7 +115,7 @@ async def test_another_app_keeps_its_title() -> None:
 
 async def test_the_sheet_item_map_names_the_kept_item() -> None:
     async with running() as rig:
-        line = await _kept_line("Hammer", "In Garage")
+        line = await _kept_line("Hammer", "Garage")
         code = await _text_sheet()
         previewed = await rig.preview([(line, 1)], code)
     assert previewed.status_code == 200, previewed.text

@@ -25,6 +25,7 @@ class TestContentType:
             "spool_line",
             "spool_two_lines",
             "spool_basic",
+            "kept_label",
         }
 
     def test_string_value_round_trip(self) -> None:

@@ -4,9 +4,14 @@
 import { useLingui } from "@lingui/react/macro";
 import { ApiError } from "../../api/client";
 import type { LayoutOptions } from "../layout/ql";
-import type { usePreviewImage } from "./api";
-
-type Preview = ReturnType<typeof usePreviewImage>;
+/** What a preview hook answers for the picture: the variant and directions of a Kept label are read by the caller. */
+interface Preview {
+  url: string | null;
+  isPending: boolean;
+  isError: boolean;
+  error: unknown;
+  isRefreshing: boolean;
+}
 
 /** What a failed preview means for the person, when the server said something specific; else null. */
 function usePreviewProblem(error: unknown, layout: LayoutOptions | undefined): string | null {

@@ -22,7 +22,7 @@ import { usePrintErrorText } from "../printers/printErrorText";
 import { unsupportedRoll } from "../printers/roll";
 import { HINT } from "../settings/controls";
 import { PANEL, SECONDARY_BUTTON } from "../ui";
-import { lineToCartItem, useInbox, useInboxMutations, usePrintInbox, type InboxLine } from "./api";
+import { INBOX_KEY, lineToCartItem, useInbox, useInboxMutations, usePrintInbox, type InboxLine, type InboxRead } from "./api";
 import { ACTION_BAR_CLASS } from "./actionBar";
 import { InboxSheetSection } from "./InboxSheetSection";
 import { useLinkedSheetPrinter } from "./linkedSheetPrinter";
@@ -31,6 +31,7 @@ import { useFocusAfterDecision } from "./refresh/focusAfterDecision";
 import { DiffView } from "./refresh/DiffView";
 import { RefreshBar, RefreshButton } from "./refresh/RefreshBar";
 import { distinctPreviews } from "./cartPreviews";
+import { keptChoiceOf, useDrawnAs, useDrawnSize, type KeptStyleLayout } from "../lookup/keptStyle";
 import { useInboxErrorText } from "./errors";
 import { InboxLineView } from "./InboxLine";
 import { migrateOnFirstLoad } from "./migrate";
@@ -49,15 +50,25 @@ export const MAX_LABELS_PER_PRINT = 500;
 /** The layout a line prints with; a line stored without one prints as the default layout. */
 const contentTypeOf = (line: InboxLine): ContentType => (line.layout?.kind === "content_type" ? (line.layout.content_type as ContentType) : DEFAULT_CONTENT_TYPE);
 
-type PreviewLine = { line: InboxLine; name: string; content_type: ContentType };
+type PreviewLine = { line: InboxLine; name: string; content_type: ContentType; /** The resolved look of a Kept line (style, direction, Classic values): such lines of one content type still differ. */ look?: string };
+
+/** The look a Kept line's layout names, as one key; `null` for every other line. */
+function keptLook(line: InboxLine): string | null {
+  const choice = keptChoiceOf(line.layout);
+  return choice ? `kept:${choice.style}:${choice.direction}:${choice.classic?.content_type ?? ""}:${choice.classic?.layout_preset ?? ""}` : null;
+}
 
 function LinePreview({ entry, printerKey, layout, tape }: { entry: PreviewLine; printerKey: string; layout: LayoutOptions | undefined; tape: string | number | null }) {
   const { t } = useLingui();
   const contentLabel = useContentTypeLabel();
   // The spool label is one fixed layout: no direction or arrangement ever travels with it (#346).
-  const preview = useInboxPreview(entry.line, printerKey, isSpoolLabel(entry.content_type) ? undefined : layout, tape);
+  // The hub ignores the page's layout and direction for a Kept line: it draws the line's own style.
+  const choice = keptChoiceOf(entry.line.layout);
+  const preview = useInboxPreview(entry.line, printerKey, isSpoolLabel(entry.content_type) || choice ? undefined : layout, tape);
   const name = entry.name;
-  const kind = contentLabel(entry.content_type);
+  const drawnAs = useDrawnAs(preview.variant, choice?.style ?? "kept", choice?.direction ?? "auto");
+  const size = useDrawnSize(preview.variant);
+  const kind = choice ? (size ? `${drawnAs} · ${size}` : drawnAs) : contentLabel(entry.content_type);
   return (
     <section aria-label={t`Preview of ${name}`} className="flex flex-col gap-2">
       <LabelPreview preview={preview} layout={layout} />
@@ -74,7 +85,7 @@ function InboxPreviews({ entries, printerKey, layout, tape }: { entries: Preview
     <div className="flex flex-col gap-4">
       <h3 className="font-bold">{t`Preview`}</h3>
       {shown.map((entry) => (
-        <LinePreview key={entry.content_type} entry={entry} printerKey={printerKey} layout={layout} tape={tape} />
+        <LinePreview key={entry.look ?? entry.content_type} entry={entry} printerKey={printerKey} layout={layout} tape={tape} />
       ))}
       {hiddenTypes > 0 && <p className="text-small text-ink-2">{plural(hiddenTypes, { one: "# more layout is not shown.", other: "# more layouts are not shown." })}</p>}
     </div>
@@ -101,6 +112,9 @@ function useFlagText(): (result: InboxCheckResult) => string {
         // #346: a DK width only the spool label has; the other layouts follow with #258.
         const tapeMm = Number(result.error_detail?.tape_mm);
         if (result.error_detail?.spool_label_only === true && Number.isFinite(tapeMm)) {
+          if (tapeMm === 29) {
+            return t`Only the spool label and the Kept label print on ${tapeMm} mm tape. Remove this label or load 62 mm tape.`;
+          }
           return t`Only the spool label prints on ${tapeMm} mm tape. Remove this label or load 62 mm tape.`;
         }
         return result.error_message ?? t`This label cannot be drawn.`;
@@ -162,6 +176,23 @@ export function InboxPage() {
     setActionError(null);
     work.catch((failure: unknown) => setActionError(inboxErrorText(failure)));
   };
+  // The layouts of Kept lines are saved one after the other, each against the version the previous save left: a style and
+  // then a direction chosen in a hurry are two requests, and the second must not name the version the first replaced.
+  const saveChain = useRef<Promise<unknown>>(Promise.resolve());
+  const saveKeptLayout = (line: InboxLine, layout: KeptStyleLayout): Promise<boolean> => {
+    setActionError(null);
+    const saved = saveChain.current.then(async () => {
+      const version = client.getQueryData<InboxRead>(INBOX_KEY)?.items.find((l) => l.id === line.id)?.version ?? line.version;
+      await mutations.setLayout({ id: line.id, version }, layout);
+      return true;
+    });
+    const outcome = saved.catch((failure: unknown) => {
+      setActionError(inboxErrorText(failure));
+      return false;
+    });
+    saveChain.current = outcome;
+    return outcome;
+  };
 
   const printers = usePrinters();
   const enabled = (printers.data ?? []).filter((x) => x.enabled);
@@ -206,7 +237,7 @@ export function InboxPage() {
   }, [outcome]);
   const claimed = outcome?.kind === "failed" && outcome.error instanceof ApiError && outcome.error.code === "inbox_item_printing";
 
-  const previewEntries: PreviewLine[] = selectedLines.map((line) => ({ line, name: line.title ?? line.snapshot?.title ?? line.item_ref ?? "", content_type: contentTypeOf(line) }));
+  const previewEntries: PreviewLine[] = selectedLines.map((line) => ({ line, name: line.title ?? line.snapshot?.title ?? line.item_ref ?? "", content_type: contentTypeOf(line), look: keptLook(line) ?? undefined }));
   const tooMany = selectedLabels > MAX_LABELS_PER_PRINT;
   const canPrint = !!selected && !readOnly && !rollBlocked && !busy && selectedLines.length > 0 && !tooMany;
 
@@ -296,6 +327,8 @@ export function InboxPage() {
       : selected && pagePrinter && sheetType !== null
         ? { printer: selected.id, sheetType, tape: null }
         : null;
+  // The editor of a Kept line draws for the chosen tape printer once its tape is known, or for a page printer's sheet type.
+  const keptPreviewPrinter = selected ? (pagePrinter ? (sheetType !== null ? selected.id : null) : tapeKnown ? selected.id : null) : null;
   const pendingIds = useMemo(() => refreshFlow.pending.map((i) => i.item_id), [refreshFlow.pending]);
   const lineIds = useMemo(() => lines.map((l) => l.id), [lines]);
   useFocusAfterDecision(diffItem?.item_id ?? null, pendingIds, lineIds);
@@ -495,7 +528,12 @@ export function InboxPage() {
                         readOnly={readOnly}
                         tabbable={line.id === tabStop}
                         flag={flag && !flag.ok ? flagText(flag) : null}
-                        layouts={cartItem === null ? null : cartContentTypesFor(cartItem.app, cartItem.content_type, medium)}
+                        layouts={cartItem === null || line.source_app === "kept" ? null : cartContentTypesFor(cartItem.app, cartItem.content_type, medium)}
+                        keptEditor={
+                          line.kind === "label" && line.source_app === "kept"
+                            ? { printerKey: keptPreviewPrinter, tape: loadedTape, sheetType, verdict: flag, onChange: (layout) => saveKeptLayout(line, layout) }
+                            : null
+                        }
                         claimed={claimedIds.has(line.id)}
                         refreshed={refreshFlow.badges.get(line.id) ?? null}
                         onOpenChanges={() => {

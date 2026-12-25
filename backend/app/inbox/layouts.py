@@ -4,15 +4,19 @@
 """Tagged layout references of inbox lines and the cut value (P3 spec 7.1, D21).
 
 A layout is stored as ``{"kind": "content_type", "content_type": "qr_two_lines"}`` so that
-P6's catalogue kind fits without a migration. P3 registers ``content_type`` only.
+P6's catalogue kind fits without a migration. P3 registers ``content_type``; 1.9.0 P5b adds the
+Kept kind ``kept_style`` (:data:`KEPT_STYLE_KIND`): a style and a direction, validated by its own
+function, registered like any other kind.
 """
 
 from __future__ import annotations
 
-from collections.abc import Mapping
+from collections.abc import Callable, Mapping
 from dataclasses import dataclass
 from enum import StrEnum
 from typing import Any
+
+from pydantic import ValidationError
 
 from app.schemas.content_type import ContentType
 
@@ -51,17 +55,73 @@ class CutNotSupportedError(InboxApiError):
 
 @dataclass(frozen=True)
 class LayoutKind:
-    """One registered layout kind; ``content_type`` is the enum its value must come from."""
+    """One registered layout kind: its name and the function that normalises its value."""
 
     name: str
-    content_type: type[StrEnum]
+    validate: Callable[[Mapping[str, Any]], dict[str, Any]]
+    content_type: type[StrEnum] | None = None
+    """The enum a ``content_type`` layout's value must come from (that kind only)."""
+
+
+KEPT_STYLE_KIND = "kept_style"
+"""The layout of a Kept item: a style and a direction (1.9.0 P5b, spec 9.4)."""
+
+CUT_VALUES: tuple[str, ...] = ("printer_default",)
+
+
+def _validate_kept_style(layout: Mapping[str, Any]) -> dict[str, Any]:
+    """The one rule for a ``kept_style`` layout is :class:`~app.schemas.label_data.KeptLayout`
+    (the print and preview requests use it too); a stored line or decision takes its normal form."""
+    from app.schemas.label_data import KeptLayout  # deferred: schemas import the plugin registry
+
+    try:
+        return KeptLayout.model_validate(dict(layout)).as_layout()
+    except ValidationError:
+        raise InvalidLayoutError from None
+
+
+def _validate_content_type(layout: Mapping[str, Any]) -> dict[str, Any]:
+    if set(layout) != {"kind", "content_type"}:
+        raise InvalidLayoutError
+    try:
+        member = ContentType(layout["content_type"])
+    except ValueError:
+        raise InvalidLayoutError from None
+    if member is ContentType.KEPT_LABEL:
+        # Reachable only through a ``kept_style`` layout: the Kept label is drawn from the facts,
+        # with the kind's defaults, the layout rule and the address check of that path.
+        raise InvalidLayoutError
+    return {"kind": "content_type", "content_type": member.value}
 
 
 LAYOUT_KINDS: dict[str, LayoutKind] = {
-    "content_type": LayoutKind("content_type", ContentType),
+    "content_type": LayoutKind("content_type", _validate_content_type, ContentType),
+    KEPT_STYLE_KIND: LayoutKind(KEPT_STYLE_KIND, _validate_kept_style),
 }
 
-CUT_VALUES: tuple[str, ...] = ("printer_default",)
+
+def classic_content_type_of(layout: Mapping[str, Any] | None) -> str | None:
+    """The content type a stored layout prints with on the generic path: a ``content_type``
+    layout's own, the Classic content type of a ``kept_style`` layout; ``None`` for anything else
+    (another style has none, a missing layout has none)."""
+    if not layout:
+        return None
+    if layout.get("kind") == KEPT_STYLE_KIND:
+        classic = layout.get("classic")
+        value = classic.get("content_type") if isinstance(classic, Mapping) else None
+    else:
+        value = layout.get("content_type")
+    return value if isinstance(value, str) else None
+
+
+def generic_content_type_of(layout: Mapping[str, Any]) -> ContentType:
+    """The content type of a stored line or decision layout on the generic path.
+
+    A ``kept_style`` layout of style Classic prints through its Classic content type, as rc.2
+    did; one without it (or of another style, which the generic path cannot draw until the Kept
+    renderer takes over) uses the rc.2 default, ``qr_three_lines``.
+    """
+    return ContentType(classic_content_type_of(layout) or ContentType.QR_THREE_LINES)
 
 
 def validate_layout(layout: Mapping[str, Any]) -> dict[str, Any]:
@@ -69,14 +129,7 @@ def validate_layout(layout: Mapping[str, Any]) -> dict[str, Any]:
     kind = layout.get("kind")
     if not isinstance(kind, str) or kind not in LAYOUT_KINDS:
         raise LayoutKindNotSupportedError
-    if set(layout) != {"kind", "content_type"}:
-        raise InvalidLayoutError
-    value = layout["content_type"]
-    try:
-        member = LAYOUT_KINDS[kind].content_type(value)
-    except ValueError:
-        raise InvalidLayoutError from None
-    return {"kind": kind, "content_type": member.value}
+    return LAYOUT_KINDS[kind].validate(layout)
 
 
 def validate_cut(value: str) -> str:

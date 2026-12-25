@@ -122,7 +122,19 @@ KEPT_LABEL_CONTENT_TYPES: tuple[str, ...] = (
 """The content types a Kept label may use: its own list, so a change to the Grocy one (a
 different set of types) never changes Kept's choices."""
 KEPT_LABEL_PRESETS: tuple[str, ...] = ("compact", "small_qr", "standard")
-KEPT_LABEL_ORIENTATIONS: tuple[str, ...] = ("across", "along")
+KEPT_LABEL_ORIENTATIONS: tuple[str, ...] = ("auto", "across", "along")
+"""The direction of a Kept label: ``auto`` lets the medium decide (spec 5.5)."""
+KEPT_LABEL_STYLES: tuple[str, ...] = (
+    "kept",
+    "name_first",
+    "headline",
+    "kind_bar",
+    "tower",
+    "classic",
+)
+"""The styles a Kept label may use, in the order the settings offer them; the same words as
+``app.schemas.kept_style.KeptStyle`` (a test pins the two together: the registry cannot import
+a schema that imports it back)."""
 
 
 def kept_label_key(kind: str, field: str) -> str:
@@ -130,35 +142,40 @@ def kept_label_key(kind: str, field: str) -> str:
 
 
 def _kept_label() -> list[SettingDef]:
-    """1.9.0 P4 (#173): the default print format of each kind of Kept item.
+    """1.9.0 P5b (#551): the default print format of each kind of Kept item.
 
     One rule on the server, no copy in the client: the lookup answers it as
-    ``extra["label_defaults"]``. A container prints two copies (one for each side of the box),
-    a place and a thing one.
+    ``extra["label_defaults"]``. A kind has a style and a direction; the content type and preset
+    of the rc.2 label live on as the two ``classic_*`` keys, which only the Classic style reads
+    (spec M11). A container prints two copies (one for each side of the box), a place and a
+    thing one.
     """
     defs: list[SettingDef] = []
     for kind in KEPT_LABEL_KINDS:
         defs += [
             SettingDef(
-                kept_label_key(kind, "content_type"),
+                kept_label_key(kind, "style"), "enum", "kept", None, choices=KEPT_LABEL_STYLES
+            ),
+            SettingDef(
+                kept_label_key(kind, "orientation"),
+                "enum",
+                "auto",
+                None,
+                choices=KEPT_LABEL_ORIENTATIONS,
+            ),
+            SettingDef(
+                kept_label_key(kind, "classic_content_type"),
                 "enum",
                 "qr_three_lines",
                 None,
                 choices=KEPT_LABEL_CONTENT_TYPES,
             ),
             SettingDef(
-                kept_label_key(kind, "layout_preset"),
+                kept_label_key(kind, "classic_layout_preset"),
                 "enum",
                 "compact",
                 None,
                 choices=KEPT_LABEL_PRESETS,
-            ),
-            SettingDef(
-                kept_label_key(kind, "orientation"),
-                "enum",
-                "across",
-                None,
-                choices=KEPT_LABEL_ORIENTATIONS,
             ),
             SettingDef(
                 kept_label_key(kind, "copies"), "int", 2 if kind == "container" else 1, None

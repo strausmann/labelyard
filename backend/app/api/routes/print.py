@@ -21,11 +21,20 @@ from app.api.tape_guard import require_tape_printer
 from app.auth.dependencies import AuthContext, charge_lookup_fan_out, check_printer_access
 from app.auth.scope_deps import require_print, require_read
 from app.db.session import get_session
+from app.integrations.kept.answer import (
+    DIRECTIONS_HEADER,
+    VARIANT_HEADER,
+    answer_headers,
+    sized,
+    variant_answer,
+)
+from app.integrations.kept.label import needs_web_address, with_kept_layout
+from app.integrations.kept.styles import medium_for_tape
 from app.integrations.links import preview_qr_for, printable_label
 from app.repositories import printer_state as printer_state_repo
 from app.repositories import printers as printers_repo
-from app.schemas.content_type import ContentType, has_qr
-from app.schemas.label_data import LabelData
+from app.schemas.content_type import ContentType, is_kept_label
+from app.schemas.label_data import KeptLayout, LabelData
 from app.schemas.label_layout import LabelOrientation, QlLayoutPreset
 from app.schemas.print_request import LOOKUP_IDENTIFIER_MAX, PrintRequest, RawLabelData
 from app.schemas.print_response import PrintJobResponse
@@ -205,6 +214,9 @@ class _PreviewRequest(BaseModel):
     item: PreviewItem | None = None
     """An integration item (#247, ADR 0033): the server looks it up and draws the QR payload a
     print of it carries; ``data.qr_payload`` is then ignored. Omitted: ``data`` as sent."""
+    kept_layout: KeptLayout | None = None
+    """A Kept label's chosen style and direction (the print dialog): it replaces the style and
+    direction of the Kept facts, those of the item's kind or the ones in ``data.kept``."""
 
 
 def _render_refused(status_code: int, code: str, message: str) -> JSONResponse:
@@ -256,6 +268,21 @@ def _render_refused(status_code: int, code: str, message: str) -> JSONResponse:
                     ),
                     "schema": {"type": "string", "enum": ["spool_basic"]},
                 },
+                VARIANT_HEADER: {
+                    "description": (
+                        "A Kept label only: the variant that is drawn on the tape as JSON "
+                        "(``KeptVariantRead``, with the size of the label in millimetres), or "
+                        "``null`` where the tape keeps the plain label"
+                    ),
+                    "schema": {"type": "string"},
+                },
+                DIRECTIONS_HEADER: {
+                    "description": (
+                        "A Kept label only: what each direction does on the tape as JSON "
+                        "(``KeptDirectionsRead``: available, with a reason key where not)"
+                    ),
+                    "schema": {"type": "string"},
+                },
             },
         },
         404: {"description": "``item`` names an item the integration does not have"},
@@ -297,10 +324,16 @@ async def render_preview(
         item = body.item
 
         async def _printable() -> LabelData:
-            looked_up = await _lookup_service.lookup(item.app, item.id)
+            looked_up = with_kept_layout(
+                await _lookup_service.lookup(item.app, item.id), body.kept_layout, settings
+            )
             # 422 web_address_required for an app whose code is its web address and none is set.
             return printable_label(
-                item.app, item.id, looked_up, settings, needs_qr=has_qr(body.content_type)
+                item.app,
+                item.id,
+                looked_up,
+                settings,
+                needs_qr=needs_web_address(body.content_type, looked_up.kept, body.tape_mm),
             )
 
         found = await answered(_printable())
@@ -316,6 +349,10 @@ async def render_preview(
         secondary=body.data.secondary or (found.secondary if found else ()),
         items=body.data.items,
         swatch=body.data.swatch or (found.swatch if found else None),
+        kept=body.data.kept or (found.kept if found else None),
+    )
+    label_data = with_kept_layout(
+        label_data, body.kept_layout, getattr(http.app.state, "settings_store", None)
     )
     # #503: what the print draws. A spool layout for an item the integration returns no spool data
     # for is drawn as ``spool_basic``; data sent without ``item`` is drawn as sent.
@@ -323,7 +360,7 @@ async def render_preview(
         body.content_type, label_data, from_lookup=body.item is not None
     )
 
-    def _render() -> bytes:
+    def _render() -> tuple[bytes, tuple[int, int]]:
         # Same code path as a print job (#258): the job renders with the same engine call.
         image = engine.render(
             body.tape_mm,
@@ -334,7 +371,7 @@ async def render_preview(
         )
         buf = io.BytesIO()
         image.save(buf, format="PNG")
-        return buf.getvalue()
+        return buf.getvalue(), image.size
 
     # The draw is CPU-bound (QR generation, font rendering, PNG encoding), so it runs in a thread
     # under a render slot (``render_slots``): a preview of a hostile label can no longer fill the
@@ -343,7 +380,7 @@ async def render_preview(
     # NOTE: We do NOT expose str(exc) directly to the client — CodeQL CWE-209:
     # raw exception strings may contain stack trace fragments or internal paths.
     try:
-        png_bytes: bytes = await render_slots.render_bounded(
+        png_bytes, (width_px, height_px) = await render_slots.render_bounded(
             _render,
             label="tape preview",
             owner=render_slots.owner_of(_auth.api_key_id, _auth.session_id),
@@ -367,6 +404,13 @@ async def render_preview(
     headers = {QR_WITHHELD_HEADER: "withheld"} if withheld else {}
     if fallback is not None:
         headers[FALLBACK_HEADER] = str(drawn_as)
+    if is_kept_label(drawn_as) and label_data.kept is not None:
+        # The variant and the directions the print would use on this tape (the same pure
+        # functions), with the size of the image that was drawn: no rule lives in the client.
+        medium = medium_for_tape(body.tape_mm)
+        variant, directions = variant_answer(label_data.kept, medium)
+        variant = sized(variant, medium, (width_px, height_px))
+        headers.update(answer_headers(variant, directions))
     return Response(content=png_bytes, media_type="image/png", headers=headers or None)
 
 

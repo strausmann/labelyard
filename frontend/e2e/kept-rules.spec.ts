@@ -153,6 +153,95 @@ test.describe("Kept rules (#489)", () => {
     expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth), "the tester does not scroll sideways").toBe(true);
   });
 
+  // 1.9.0 P5b (#551, mockup P5b-5): a Kept decision names one of six styles and a direction instead of a generic layout,
+  // Classic shows its content type and preset, and the tester says which variant the hub drew for the winning decision.
+  test("a Kept decision names a style and a direction and the tester says what was drawn (#551)", async ({ signedInPage: page }) => {
+    await page.evaluate(() => localStorage.setItem("lph.lang", "en"));
+    await page.setViewportSize({ width: 1280, height: 900 });
+    await page.goto("/settings/rules/kept/new");
+    await expect(page.getByRole("heading", { level: 2, name: "New rule" })).toBeVisible();
+    await page.getByRole("textbox", { name: "Name (optional)" }).fill(RULE);
+    await page.getByRole("button", { name: "Add condition" }).click();
+    const condition = page.getByRole("group", { name: "Condition 1" });
+    await condition.locator("label", { has: page.getByRole("radio", { name: "Container", exact: true }) }).click();
+    const decision = page.getByRole("group", { name: "Decision 1" });
+    // No generic layout: the Style field and the direction.
+    await expect(decision.getByRole("button", { name: /Layout$/ })).toHaveCount(0);
+    await decision.getByRole("button", { name: /Style$/ }).click();
+    await expect(page.getByRole("option")).toHaveCount(7);
+    await shoot(page, "t17-styles", [[1280, 900]]);
+    await page.getByRole("option", { name: /^Classic/ }).click();
+    await decision.getByRole("button", { name: /Content type$/ }).click();
+    await page.getByRole("option", { name: "QR code with two lines" }).click();
+    await shoot(page, "t17-classic", [[1280, 900]]);
+    await decision.getByRole("button", { name: /Style$/ }).click();
+    await page.getByRole("option", { name: /^Tower/ }).click();
+    // The Tower takes Automatic: it draws the Tower on every medium that has one.
+    const direction = decision.getByRole("radiogroup", { name: "Direction" });
+    await expect(direction.getByRole("radio", { name: "Automatic" })).toBeChecked();
+    await expect(direction.getByRole("radio", { name: "Across" })).toBeDisabled();
+    await expect(direction.getByRole("radio", { name: "Along" })).toBeDisabled();
+    await shoot(page, "t17-tower", [[1280, 900]]);
+    await decision.getByRole("button", { name: /Style$/ }).click();
+    await page.getByRole("option", { name: /^Name first/ }).click();
+    await direction.locator("label", { has: page.getByRole("radio", { name: "Along", exact: true }) }).click();
+    await expect(page.getByRole("status", { name: "This rule says" })).toContainText("style Name first, direction Along");
+    await shoot(page, "t17-editor", [[1280, 900]]);
+    await page.getByRole("button", { name: "Save rule" }).click();
+    await expect(page.getByRole("heading", { level: 2, name: "Print rules" })).toBeVisible();
+    const saved = (await keptRules(page)).rules.find((r) => r.name === RULE) as unknown as { outcome: { decisions: Array<{ layout: unknown }> } };
+    expect(saved.outcome.decisions[0]!.layout).toEqual({ kind: "kept_style", style: "name_first", orientation: "along" });
+
+    // The tester draws the winning decision with that style and names the variant the hub answered.
+    await page.goto("/settings/rules/test");
+    await page.getByRole("button", { name: /Integration$/ }).click();
+    await page.getByRole("option", { name: "Kept", exact: true }).click();
+    await page.locator("label", { has: page.getByRole("radio", { name: "Container", exact: true }) }).click();
+    await page.getByRole("button", { name: "Run test" }).click();
+    const result = page.getByRole("region", { name: "Result" });
+    await expect(result.getByRole("listitem").filter({ hasText: RULE }).getByText("Wins")).toBeVisible();
+    await expect(result.getByRole("heading", { name: "What would happen" }).locator("..")).toContainText("style Name first, direction Along, copies as chosen in Kept");
+    // The hub draws for the 62 mm roll: Name first has no form there and no Kept label prints along it, so the answer says
+    // both: what it drew instead, and that it printed across.
+    await expect(result.getByText(/^Drawn as/)).toContainText("Headline, across");
+    await expect(result.getByText("Style changed")).toBeVisible();
+    await expect(result.getByText(/Name first is not available on this tape\. Drawn as Headline\./)).toBeVisible();
+    await expect(result.getByText("Direction changed")).toBeVisible();
+    await expect(result.getByText("The 62 mm roll prints Kept labels across only. Printed across.")).toBeVisible();
+    await result.evaluate((el) => el.scrollIntoView({ block: "start" }));
+    await shoot(page, "t17-tester-result", [[1280, 900]]);
+  });
+
+  test("the style and the direction stay usable with the keyboard open on a short phone (#551)", async ({ signedInPage: page }) => {
+    await page.evaluate(() => localStorage.setItem("lph.lang", "en"));
+    await page.setViewportSize({ width: 390, height: HEIGHT });
+    await page.goto("/settings/rules/kept/new");
+    await page.getByRole("button", { name: "Add condition" }).click();
+    const condition = page.getByRole("group", { name: "Condition 1" });
+    await condition.getByRole("button", { name: /Property$/ }).click();
+    await page.getByRole("option", { name: /Place kind/ }).click();
+    const text = condition.getByRole("textbox", { name: "Value" });
+    await text.focus();
+    await page.keyboard.type("shelf");
+    await expectInView(text, "the focused value field");
+    await expectInView(page.getByRole("button", { name: "Save rule" }), "the Save rule button");
+    await shoot(page, "t17-editor-keyboard", [[390, HEIGHT]]);
+    const decision = page.getByRole("group", { name: "Decision 1" });
+    const style = decision.getByRole("button", { name: /Style$/ });
+    await style.scrollIntoViewIfNeeded();
+    await style.click();
+    await expectInView(page.getByRole("option").first(), "the first style option");
+    await shoot(page, "t17-styles-keyboard", [[390, HEIGHT]]);
+    await page.getByRole("option", { name: /^Classic/ }).click();
+    await decision.getByRole("button", { name: /Content type$/ }).scrollIntoViewIfNeeded();
+    await decision.getByRole("button", { name: /Content type$/ }).click();
+    await expectInView(page.getByRole("option").first(), "the first content type option");
+    await shoot(page, "t17-classic-keyboard", [[390, HEIGHT]]);
+    await page.keyboard.press("Escape");
+    await expectInView(page.getByRole("button", { name: "Save rule" }), "the Save rule button with Classic chosen");
+    expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth), "the editor does not scroll sideways").toBe(true);
+  });
+
   // Artifact, not a gate: the German texts of the Kept editor and tester (a long German word must not push the page sideways).
   test("German texts fit a phone (artifact)", async ({ signedInPage: page }) => {
     test.skip(!process.env.KEPT_RULES_SHOTS, "screenshots are an artifact, taken only with KEPT_RULES_SHOTS");

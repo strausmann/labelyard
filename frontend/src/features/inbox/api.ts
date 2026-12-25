@@ -12,6 +12,7 @@ import { statusKey } from "../printers/api";
 import { SHEET_PREVIEW_KEY } from "../sheets/keys";
 import { previewRetry, previewRetryDelay, sheetsListKey, typesListKey } from "../sheets/api";
 import { defaultContentTypeFor, spoolLineContentType, useIsLookupApp } from "../lookup/apps";
+import type { KeptStyleLayout } from "../lookup/keptStyle";
 import type { AddItem, CartItem, ContentType, LookupApp } from "../lookup/cart";
 
 export type InboxRead = components["schemas"]["InboxRead"];
@@ -29,6 +30,11 @@ export const INBOX_SUMMARY_KEY = [...INBOX_KEY, "summary"] as const;
 
 /** The tagged layout reference the server stores for a content type. */
 export const layoutOf = (contentType: ContentType) => ({ kind: "content_type", content_type: contentType });
+
+/** A layout a line can be given: a generic content type, or a Kept style with a direction (`kept_style`). */
+export type LineLayout = ContentType | KeptStyleLayout;
+/** The tagged layout of either: a `kept_style` layout goes as it is. */
+const layoutValueOf = (layout: LineLayout): Record<string, unknown> => (typeof layout === "string" ? layoutOf(layout) : { ...layout });
 
 /**
  * A label line that the cart-shaped parts of the UI can show: it came from an integration (an `item_ref` and a known
@@ -82,7 +88,7 @@ const newKey = randomUuid;
 export interface InboxMutations {
   add(item: AddItem): Promise<void>;
   setCopies(target: { id: string; version: number } | { app: string; id: string }, copies: number): Promise<void>;
-  setLayout(target: { id: string; version: number } | { app: string; id: string }, contentType: ContentType): Promise<void>;
+  setLayout(target: { id: string; version: number } | { app: string; id: string }, layout: LineLayout): Promise<void>;
   remove(target: { id: string; version: number } | { app: string; id: string }): Promise<void>;
   removeMany(targets: readonly ({ id: string; version: number } | { app: string; id: string })[]): Promise<void>;
   /**
@@ -119,7 +125,7 @@ export function useInboxMutations(): InboxMutations {
   };
   const refresh = () => client.invalidateQueries({ queryKey: INBOX_KEY });
 
-  const patch = (target: Parameters<InboxMutations["setCopies"]>[0], body: { copies?: number; layout?: ReturnType<typeof layoutOf> }) =>
+  const patch = (target: Parameters<InboxMutations["setCopies"]>[0], body: { copies?: number; layout?: Record<string, unknown> }) =>
     settle(async () => {
       const line = lineOf(target);
       await apiFetch(`/api/v1/inbox/items/${encodeURIComponent(line.id)}`, { method: "PATCH", json: { ...body, version: line.version } });
@@ -137,7 +143,8 @@ export function useInboxMutations(): InboxMutations {
                 lookup: { app: item.app, identifier: item.id },
                 // Left out, the hub applies the integration's default for the item (Kept: the format of its kind).
                 ...(item.copies !== undefined ? { copies: clamp(item.copies) } : {}),
-                ...(item.content_type !== undefined ? { layout: layoutOf(item.content_type) } : {}),
+                // A Kept item from the dialog brings the look a person chose; otherwise a chosen content type.
+                ...(item.layout !== undefined ? { layout: item.layout } : item.content_type !== undefined ? { layout: layoutOf(item.content_type) } : {}),
                 // Display data for the case the source cannot be reached: the line is then parked with this name.
                 data: { title: item.name, primary_id: item.id },
                 idempotency_key: newKey(),
@@ -148,7 +155,7 @@ export function useInboxMutations(): InboxMutations {
         await refresh();
       }),
     setCopies: (target, copies) => patch(target, { copies: clamp(copies) }),
-    setLayout: (target, contentType) => patch(target, { layout: layoutOf(contentType) }),
+    setLayout: (target, layout) => patch(target, { layout: layoutValueOf(layout) }),
     remove: (target) =>
       settle(async () => {
         const line = lineOf(target);

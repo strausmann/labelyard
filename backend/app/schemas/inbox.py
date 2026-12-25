@@ -242,6 +242,17 @@ class InboxItemRead(BaseModel):
     image: InboxImageRead | None
     snapshot_at: datetime
     snapshot_complete: bool
+    has_kept_facts: bool = Field(
+        default=False,
+        description=(
+            "Whether a Kept line has, or will get at print time, the facts a style and a "
+            "direction apply to: the stored snapshot carries them, or the line is refreshable "
+            "and `inbox.freshness` is not `snapshot` (the print then looks the item up again and "
+            "builds them, so a line parked before styles existed or while its short ID was "
+            "pending qualifies). False for a Kept line that prints from its stored data without "
+            "stored facts, and for every other integration."
+        ),
+    )
     refreshable: bool
     version: int
     origin: str
@@ -300,7 +311,11 @@ def _aware(dt: datetime) -> datetime:
 
 
 def item_read(
-    item: InboxItem, *, image: InboxImageRead | None = None, now: datetime | None = None
+    item: InboxItem,
+    *,
+    freshness: str,
+    image: InboxImageRead | None = None,
+    now: datetime | None = None,
 ) -> InboxItemRead:
     """The one serialiser of a stored line."""
     snapshot = item.snapshot if isinstance(item.snapshot, dict) else None
@@ -329,6 +344,13 @@ def item_read(
         image=image,
         snapshot_at=item.snapshot_at,
         snapshot_complete=item.snapshot_complete,
+        has_kept_facts=item.source_app == "kept"
+        and item.kind == "label"
+        and (
+            (snapshot is not None and snapshot.get("kept") is not None)
+            # The print looks a refreshable line up again under every setting but ``snapshot``.
+            or (item.refreshable and freshness != "snapshot")
+        ),
         refreshable=item.refreshable,
         version=item.version,
         origin=item.origin,
@@ -516,6 +538,42 @@ class InboxCheckRequest(BaseModel):
     items: list[InboxRemoveRef] = Field(min_length=1, max_length=MAX_CHECK_LINES)
 
 
+class KeptVariantRead(BaseModel):
+    """The Kept variant that draws a line on the medium (1.9.0 P5b, spec 9.3)."""
+
+    id: str
+    style: str
+    """The style that is drawn: the one asked for, or the one it falls back to."""
+    direction: Literal["across", "along"]
+    arrangement: Literal["side_by_side", "stacked"]
+    fallback_from: str | None = None
+    """The style that was asked for when another is drawn (the dialog says so)."""
+    direction_note: str | None = None
+    """A reason key when the direction asked for is not drawn (the other one is)."""
+    short_code_qr: bool
+    """The QR code holds the bare short code (9 and 6 mm tape), not the web address."""
+    width_mm: float | None = None
+    height_mm: float | None = None
+    """The size of the drawn label in millimetres, as the image is (the label preview answers it;
+    the check does not draw, so it leaves both out)."""
+
+
+class KeptDirectionRead(BaseModel):
+    available: bool
+    reason: str | None = None
+    """A reason key for the UI when the direction cannot be drawn on the medium."""
+
+
+class KeptDirectionsRead(BaseModel):
+    """What each direction does on the medium, for the direction control (spec 5.5)."""
+
+    across: KeptDirectionRead
+    along: KeptDirectionRead
+    hidden: bool = False
+    """The medium is a die-cut roll: the QL models refuse it today (``media_type_mismatch``), so
+    the control is not offered."""
+
+
 class InboxCheckResult(BaseModel):
     """The verdict for one line; texts are fixed and the detail never carries label data."""
 
@@ -524,6 +582,9 @@ class InboxCheckResult(BaseModel):
     error_code: str | None = None
     error_message: str | None = None
     error_detail: dict[str, Any] | None = None
+    variant: KeptVariantRead | None = None
+    """The Kept variant that prints the line on this medium (a Kept line with facts only)."""
+    directions: KeptDirectionsRead | None = None
 
 
 class InboxCheckResponse(BaseModel):

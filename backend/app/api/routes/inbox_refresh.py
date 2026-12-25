@@ -55,9 +55,10 @@ from app.inbox.service import (
     lines_by_id,
 )
 from app.inbox.snapshot import snapshot_hash, snapshot_to_label
+from app.integrations.kept.label import print_form
+from app.integrations.links import bound_settings
 from app.models.inbox import InboxItem, InboxRefresh, InboxRefreshItem
 from app.repositories.write_lock import write_transaction
-from app.schemas.content_type import ContentType
 from app.schemas.inbox import InboxItemRead, item_read
 from app.schemas.inbox_refresh import (
     InboxAcceptRequest,
@@ -229,12 +230,14 @@ async def _load_refresh(
     return refresh, {row.item_id: row for row in rows}
 
 
-async def _changed_error(session: AsyncSession, exc: InboxItemChangedError) -> HTTPException:
+async def _changed_error(
+    session: AsyncSession, exc: InboxItemChangedError, freshness: str
+) -> HTTPException:
     """409 with the line as the API shows it (display fields, never the model raw)."""
     current = await session.get(InboxItem, exc.item_id, populate_existing=True)
     if current is None:  # printed or removed in between
         return _error(404, "inbox_item_not_found", "The inbox line does not exist.")
-    detail = item_read(current).model_dump(mode="json")
+    detail = item_read(current, freshness=freshness).model_dump(mode="json")
     return _error(409, exc.error_code, exc.message, detail)
 
 
@@ -298,7 +301,9 @@ async def accept_changes(
             await session.flush()
         await session.commit()
     except InboxItemChangedError as exc:
-        raise await _changed_error(session, exc) from None
+        raise await _changed_error(
+            session, exc, str(request.app.state.settings_store.get("inbox.freshness"))
+        ) from None
 
     accepted = [lines[t.item_id] for t in targets]
     summary: InboxSummary = await inbox_summary(session)
@@ -312,7 +317,8 @@ async def accept_changes(
             labels=summary.labels,
             waiting=summary.waiting,
         )
-    reads: list[InboxItemRead] = [item_read(line) for line in accepted]
+    freshness = str(request.app.state.settings_store.get("inbox.freshness"))
+    reads: list[InboxItemRead] = [item_read(line, freshness=freshness) for line in accepted]
     return InboxAcceptResponse(revision=summary.revision, items=reads)
 
 
@@ -372,7 +378,8 @@ async def render_refreshed_line(
         raise print_error_http(exc, request) from exc
     data = row.candidate if side == "after" else line.snapshot
     label = snapshot_to_label(RawLabelData.model_validate(data or {}), source_app=line.source_app)
-    kind = ContentType(validate_layout(line.layout or {})["content_type"])
+    # The line's layout wins over the facts of the data, stored or candidate (Kept, P5b).
+    kind, label = print_form(validate_layout(line.layout or {}), label, bound_settings())
     # No read transaction stays open while the label draws.
     await session.commit()
     return await draw_label_response(

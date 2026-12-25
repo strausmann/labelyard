@@ -110,3 +110,58 @@ async def test_the_refusal_names_the_item_that_draws_a_code() -> None:
     assert refused.status_code == 422, refused.text
     assert _err(refused)["error_code"] == "web_address_required"
     assert _err(refused)["error_detail"]["item_index"] == 1
+
+
+# --- the Kept label itself (1.9.0 P5b, ADR 0090) -------------------------------------------------
+
+
+def _kept_label(code: str = BOX_CODE) -> dict[str, Any]:
+    return _kept("kept_label", code)
+
+
+async def test_a_qr_sheet_with_a_kept_item_and_no_address_is_refused_before_any_cell_is_reserved() -> (  # noqa: E501
+    None
+):
+    """Every cell form of the Kept label carries the address: on a sheet that draws codes a Kept
+    item without one is refused before a cell is reserved (it drew text only before ADR 0090)."""
+    from app.models.job import Job
+
+    from tests.integration.api.test_sheet_print_api import _count
+
+    async with hub() as rig:
+        code = await _sheet(key=QR_TYPE)
+        previewed = await _preview(rig, {"items": [_kept_label()], "placements": [{"sheet": code}]})
+        printed = await rig.print({"items": [_kept_label()], "placements": [{"sheet": code}]})
+        jobs = await _count(Job)
+    for refused in (previewed, printed):
+        assert refused.status_code == 422, refused.text
+        assert _err(refused)["error_code"] == "web_address_required"
+        assert _err(refused)["error_detail"]["item_index"] == 0
+    assert jobs == 0
+
+
+async def test_a_sheet_item_with_allow_qr_false_and_no_address_prints_text() -> None:
+    async with hub() as rig:
+        code = await _sheet(key=TEXT_TYPE)
+        body = {"items": [_kept_label()], "placements": [{"sheet": code}]}
+        previewed = await _preview(rig, body)
+        printed = await rig.print(body)
+    assert previewed.status_code == 200, previewed.text
+    assert printed.status_code == 202, printed.text
+
+
+async def test_a_sheet_cell_that_draws_the_address_without_one_refuses_with_web_address_required() -> (  # noqa: E501
+    None
+):
+    """The refusal asks the variant of the cell: on a sheet that draws codes the text item before
+    it prints, the Kept label whose cell draws the address is named."""
+    async with hub() as rig:
+        code = await _sheet(key=QR_TYPE)
+        text_first = {
+            "items": [_kept("text_two_lines"), _kept_label(DRILL_CODE)],
+            "placements": [{"sheet": code}],
+        }
+        refused = await _preview(rig, text_first)
+    assert refused.status_code == 422, refused.text
+    assert _err(refused)["error_code"] == "web_address_required"
+    assert _err(refused)["error_detail"]["item_index"] == 1

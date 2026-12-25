@@ -9,9 +9,9 @@ Every name, brand and code is invented.
 from __future__ import annotations
 
 import pytest
+from app.integrations.kept.glyphs import PATH_SEPARATOR
 from app.integrations.kept.lines import (
     LINE_MAX,
-    PATH_SEPARATOR,
     LineMap,
     clean_name_line,
     container_lines,
@@ -114,14 +114,32 @@ def test_place_lines() -> None:
     assert place_lines("Garage", None, None) == ("Garage", "", "")
 
 
-def test_thing_lines_show_where_it_is_and_the_code() -> None:
-    """The approved mockup p4-06: name, "In <container or place>", "Kept <code>"."""
-    path = "Garage" + PATH_SEPARATOR + "Shelf 2"
-    expected = ("Cordless Drill", "In Shelf 2", "Kept 9AB-CDE")
+def test_a_thing_label_shows_the_full_path_without_the_location() -> None:
+    """The place path as Kept shows it (ADR 0091): ``UG \u203a Büro``, no "In ", no location."""
+    path = "UG" + PATH_SEPARATOR + "Büro"
+    expected = ("Cordless Drill", "UG \u203a Büro", "Kept 9AB-CDE")
     assert thing_lines("Cordless Drill", "Acme DR-18", path, "9ABCDE") == expected
-    assert thing_lines("Cordless Drill", None, ["Garage", "Shelf 2"], "9ABCDE") == expected
+    assert thing_lines("Cordless Drill", None, ["UG", "Büro"], "9ABCDE") == expected
+
+
+def test_a_thing_outside_any_place_has_two_lines() -> None:
     assert thing_lines("Thing", None, None, None) == ("Thing", "", "")
+    assert thing_lines("Thing", None, [], "9ABCDE") == ("Thing", "", "Kept 9AB-CDE")
     assert thing_lines("Thing", None, None, "9ABCDE") == ("Thing", "", "Kept 9AB-CDE")
+
+
+def test_a_long_thing_path_keeps_its_last_steps() -> None:
+    steps = ["Stufe-Eins-0001", "Stufe-Zwei-0002", "Stufe-Drei-0003", "Stufe-Vier-0004"]
+    line = thing_lines("Thing", None, steps, None)[1]
+    assert len(line) <= LINE_MAX
+    assert line.startswith("\u2026")
+    assert line.endswith("Stufe-Vier-0004")
+
+
+def test_the_in_prefix_is_gone() -> None:
+    lines = thing_lines("Drill", None, ["Garage", "Shelf 2"], "9ABCDE")
+    assert lines[1] == "Garage \u203a Shelf 2"
+    assert not lines[1].startswith("In ")
 
 
 def test_cleaning_runs_for_containers_only() -> None:

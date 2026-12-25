@@ -26,11 +26,12 @@ from app.printer_backends.exceptions import (
     ContentTypeDataMismatchError,
     UnsupportedTapeError,
 )
-from app.schemas.content_type import ContentType, spool_kind
+from app.schemas.content_type import ContentType, is_kept_label, spool_kind
 from app.schemas.label_data import LabelData
 from app.schemas.label_layout import LabelOrientation, QlLayoutPreset
 from app.schemas.tape_geometry import TAPE_GEOMETRY, TapeGeometry
 from app.services.fonts import load_truetype
+from app.services.kept_label import render_kept
 from app.services.ql_layout import ALONG_TAPES_MM, render_across, render_along, resolve_layout
 from app.services.spool_label.tape import render_tape_spool_basic, render_tape_spool_label
 
@@ -48,6 +49,8 @@ REQUIRED_FIELDS: Final[Mapping[ContentType, tuple[str, ...]]] = {
     ContentType.SPOOL_LINE: ("qr_payload", "swatch"),
     ContentType.SPOOL_TWO_LINES: ("qr_payload", "swatch"),
     ContentType.SPOOL_BASIC: ("qr_payload", "primary_id", "title"),
+    # The facts, not an address: a bare-code label prints without a QR payload (spec section 8).
+    ContentType.KEPT_LABEL: ("kept",),
 }
 """ContentType -> ordered tuple of LabelData field names that must be set.
 
@@ -86,6 +89,22 @@ class LayoutEngine:
             ContentTypeDataMismatchError (422): data missing required fields.
             QrPayloadTooLongError (422): the payload does not fit the fixed QR (62, 102 mm).
         """
+        if is_kept_label(content_type):
+            # Dispatched before the geometry lookup, as the spool labels are: QL 29 has no
+            # ``TAPE_GEOMETRY`` entry and must still be drawn. ``orientation`` and ``preset``
+            # of this call do not apply: the facts carry the direction (``kept_variant_for``);
+            # the generic render below gets the ones the Kept renderer asks for (the Classic
+            # style stores its own content type, preset and orientation).
+            self._validate_data(content_type, data)
+            assert data.kept is not None  # _validate_data checked it
+            return render_kept(
+                tape_mm,
+                data.kept,
+                data,
+                lambda generic_type, generic, orientation, preset: self.render(
+                    tape_mm, generic_type, generic, orientation=orientation, preset=preset
+                ),
+            )
         kind = spool_kind(content_type)
         if kind is None:
             # The spool labels have their own DK widths (``spool_label.tape``), checked below.
@@ -131,6 +150,9 @@ class LayoutEngine:
                 | ContentType.SPOOL_BASIC
             ):
                 raise UnsupportedTapeError(tape_mm=tape_mm)
+            case ContentType.KEPT_LABEL:
+                # Dispatched to ``kept_label`` above, before the geometry lookup.
+                raise AssertionError("kept_label is dispatched before the geometry lookup")
 
     # ------------------------------------------------------------------
     # Helpers

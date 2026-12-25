@@ -451,12 +451,15 @@ def render_sheet_page(
     cells = [*d.cells, *([d.id_cell] if d.id_cell is not None else [])]
     for c in cells:
         box = content_box(g, c.cell)
+        # the Kept label chooses its variant by the cell, so it is told the sheet's geometry
+        extra: dict[str, Any] = {"geometry": g} if c.content_type is ContentType.KEPT_LABEL else {}
         cell_image = renderer.render(
             box_w_mm=box.w / 100,
             box_h_mm=box.h / 100,
             dpi=payload.render_dpi,
             content_type=c.content_type,
             data=LabelData(**c.label_data),
+            **extra,
         )
         images.append(PageImage(box.x, box.y, box.w, box.h, cell_image.image))
     if d.feed_mark is not None:

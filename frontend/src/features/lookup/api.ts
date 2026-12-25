@@ -2,11 +2,12 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 
 import { keepPreviousData, useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { apiFetch } from "../../api/client";
+import { apiFetch, apiFetchWithHeaders } from "../../api/client";
 import type { components } from "../../api/schema.gen";
 import { watchBatch } from "../jobs/printWatch";
 import { PRESETS, useDebounced, type LayoutOptions, type Orientation, type Preset } from "../layout/ql";
-import { isSpoolLabel, LOOKUP_CONTENT_TYPES } from "./apps";
+import { isSpoolLabel, KEPT_STYLES, LOOKUP_CONTENT_TYPES, type KeptStyle } from "./apps";
+import { readKeptAnswer, type KeptStyleLayout } from "./keptStyle";
 import { MAX_COPIES, submitBatch, type CartItem, type ContentType, type LookupApp } from "./cart";
 
 export type LookupResult = components["schemas"]["LookupResult"];
@@ -42,9 +43,12 @@ const LABEL_KINDS: readonly string[] = ["container", "place", "thing"];
 
 /** How the integration wants the item printed to start with (`extra.label_defaults`, the server's one rule). */
 export interface LabelDefaults {
+  /** The style of the kind's Kept label; a style this build does not know makes the whole set unusable. */
+  style: KeptStyle;
   contentType: ContentType;
   preset: Preset;
-  orientation: Orientation;
+  /** `null` is the hub's `auto`: no direction of the kind's own, so the printer's stored default or the tape decides. */
+  orientation: Orientation | null;
   copies: number;
   /** Which of the integration's label rules the item follows; `null` when the answer names none this build knows. */
   kind: LabelKind | null;
@@ -52,12 +56,18 @@ export interface LabelDefaults {
   sources: LabelSource[];
   /** A key for a remark the hub wants shown with the sources (`place_left_off`); unknown keys are not shown. */
   note: string | null;
+  /**
+   * Whether the hub built Kept facts for the item (`has_facts`), so a style and a direction mean something. A thing whose
+   * short ID is still pending has none and prints its generic label (spec 5.2, Task 13). An answer without the flag
+   * counts as no facts: the dialog never asks the hub for a Kept label it cannot draw.
+   */
+  hasFacts: boolean;
 }
 
 export interface LabelSource {
   /** `qr`, `line_1`, `line_2` or `line_3`. */
   line: string;
-  /** What the part holds: `address`, `name`, `brand_model`, `place_path`, `in_place`, `code` (others show as given). */
+  /** What the part holds: `address`, `name`, `brand_model`, `place_path`, `code` (others show as given). */
   source: string;
   value: string | null;
 }
@@ -70,11 +80,14 @@ export function labelDefaultsOf(item: LookupResult): LabelDefaults | null {
   const raw = item.extra?.label_defaults;
   if (raw === null || typeof raw !== "object") return null;
   const d = raw as Record<string, unknown>;
-  const contentType = LOOKUP_CONTENT_TYPES.find((c) => c === d.content_type);
-  const preset = PRESETS.find((p) => p === d.layout_preset);
-  const orientation = d.orientation === "across" || d.orientation === "along" ? d.orientation : undefined;
+  // P5b: the dialog still starts from the Classic values until its own style choice is built. `auto` is no direction:
+  // a migrated install stores across or along (so it starts as rc.2 did), a new one leaves it to the printer and tape.
+  const contentType = LOOKUP_CONTENT_TYPES.find((c) => c === d.classic_content_type);
+  const preset = PRESETS.find((p) => p === d.classic_layout_preset);
+  const orientation = d.orientation === "along" || d.orientation === "across" ? d.orientation : d.orientation === "auto" ? null : undefined;
   const copies = d.copies;
-  if (!contentType || !preset || !orientation) return null;
+  const style = KEPT_STYLES.find((k) => k === d.style);
+  if (!style || !contentType || !preset || orientation === undefined) return null;
   if (typeof copies !== "number" || !Number.isInteger(copies) || copies < 1 || copies > MAX_COPIES) return null;
   const kind = LABEL_KINDS.find((k) => k === d.kind);
   const sources = Array.isArray(d.sources)
@@ -83,7 +96,8 @@ export function labelDefaultsOf(item: LookupResult): LabelDefaults | null {
         return r && typeof r.line === "string" && typeof r.source === "string" ? [{ line: r.line, source: r.source, value: typeof r.value === "string" ? r.value : null }] : [];
       })
     : [];
-  return { contentType, preset, orientation, copies, kind: (kind as LabelKind | undefined) ?? null, sources, note: typeof d.note === "string" ? d.note : null };
+  const hasFacts = typeof d.has_facts === "boolean" ? d.has_facts : false;
+  return { style, contentType, preset, orientation, copies, kind: (kind as LabelKind | undefined) ?? null, sources, note: typeof d.note === "string" ? d.note : null, hasFacts };
 }
 
 /** Why the integration cannot print this item yet (`extra.label_blocked`), or `null`. Only one reason exists today. */
@@ -97,8 +111,11 @@ const secondaryOf = (item: LookupResult): string[] => {
 /**
  * The label as a PNG, drawn from what the lookup returned. The print itself looks the item
  * up again on the server, so the preview is a close picture, not a promise.
+ *
+ * A Kept label (`kept`: the style and direction a person chose, sent as `kept_layout`) also answers the variant the hub
+ * drew and what each direction does on the tape; they are read as they are (`variant`, `directions`).
  */
-export function usePreviewImage(item: LookupResult, contentType: ContentType, tapeMm: number, enabled = true, layout?: LayoutOptions) {
+export function usePreviewImage(item: LookupResult, contentType: ContentType, tapeMm: number, enabled = true, layout?: LayoutOptions, kept?: KeptStyleLayout) {
   // A run of clicks on the layout choice asks for one preview, not one per click.
   // The spool label is one fixed across image: no orientation or preset ever travels with it (#346).
   const wanted = JSON.stringify(isSpoolLabel(contentType) ? null : (layout ?? null));
@@ -107,15 +124,16 @@ export function usePreviewImage(item: LookupResult, contentType: ContentType, ta
   const swatch = swatchOf(item);
   const ownLines = labelDefaultsOf(item) !== null;
   const query = useQuery({
-    queryKey: ["preview", item.app, item.id, item.name, contentType, tapeMm, settled, JSON.stringify(swatch ?? null), ownLines],
-    queryFn: () =>
-      apiFetch<Blob>("/api/v1/render/preview", {
+    queryKey: ["preview", item.app, item.id, item.name, contentType, tapeMm, settled, JSON.stringify(swatch ?? null), ownLines, JSON.stringify(kept ?? null)],
+    queryFn: async () => {
+      const { data: blob, headers } = await apiFetchWithHeaders<Blob>("/api/v1/render/preview", {
         method: "POST",
         as: "blob",
         json: {
           content_type: contentType,
           tape_mm: tapeMm,
           ...asked,
+          ...(kept ? { kept_layout: kept } : {}),
           // An item that brings its own label (Kept: name, brand and model, code) is drawn from the hub's lookup: the
           // name and id this page holds would put the id first, which is not the label a print draws.
           data: ownLines
@@ -130,7 +148,9 @@ export function usePreviewImage(item: LookupResult, contentType: ContentType, ta
           // is only the public link and is null without a web address.
           item: { app: item.app, id: item.id },
         },
-      }).then(toDataUrl),
+      });
+      return { url: await toDataUrl(blob), ...readKeptAnswer(headers) };
+    },
     retry: false,
     staleTime: 60_000,
     // Not while the choice is still moving (the debounce has not caught up): that request would be a wrong one.
@@ -139,7 +159,9 @@ export function usePreviewImage(item: LookupResult, contentType: ContentType, ta
     placeholderData: keepPreviousData,
   });
   return {
-    url: query.data ?? null,
+    url: query.data?.url ?? null,
+    variant: query.data?.variant ?? null,
+    directions: query.data?.directions ?? null,
     isPending: query.isPending,
     isError: query.isError,
     error: query.error,

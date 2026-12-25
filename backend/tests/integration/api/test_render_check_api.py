@@ -69,6 +69,9 @@ async def test_check_read_key_200(api_client_with_seed):
                 "error_code": None,
                 "error_message": None,
                 "error_detail": None,
+                # M8: a verdict names the Kept variant and directions; null for no Kept label.
+                "variant": None,
+                "directions": None,
             }
         ]
     }

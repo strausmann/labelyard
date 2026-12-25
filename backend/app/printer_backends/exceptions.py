@@ -183,6 +183,19 @@ class UnsupportedTapeError(PrinterError):
         )
 
 
+KEPT_LABEL_ROLL_MM = 29
+"""The one DK width, besides 62 mm, where the Kept label has variants (1.9.0 P5b): there the
+spool label and the Kept label print, and no other label."""
+
+
+def only_labels_phrase(tape_mm: int) -> str:
+    """ "Only the spool label prints" for 38, 50 and 54 mm tape; on 29 mm the Kept label prints
+    too. The one wording of every refusal of a label on those widths."""
+    if tape_mm == KEPT_LABEL_ROLL_MM:
+        return "Only the spool label and the Kept label print"
+    return "Only the spool label prints"
+
+
 class SpoolLabelOnlyTapeError(UnsupportedTapeError):
     """A batch on a DK width only the spool label has (29, 38, 50, 54 mm, #346) holds other
     labels: those layouts need 62 mm QL tape or a P-touch (other DK widths follow with #258).
@@ -197,7 +210,7 @@ class SpoolLabelOnlyTapeError(UnsupportedTapeError):
         """The spool label layout these widths carry (Classic only, #493)."""
         Exception.__init__(
             self,
-            f"Only the spool label prints on {tape_mm}mm tape; the other labels "
+            f"{only_labels_phrase(tape_mm)} on {tape_mm}mm tape; the other labels "
             f"({', '.join(content_types)}) need 62mm QL tape.",
         )
 

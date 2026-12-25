@@ -5,7 +5,7 @@
 
 The agreed container label (QL 62 mm, ``qr_three_lines``) shows three lines: the thing's name
 large, its brand and model, and ``Kept <code>``. A place prints its name, its path and the code;
-a thing prints its name, brand and model, and where it is. The QR code is no line: it is the
+a thing prints its name, the full place path and the code. The QR code is no line: it is the
 item's ``/l/<code>`` address, built from the web address.
 
 ``qr_three_lines`` draws ``primary_id`` large, ``title`` medium and ``secondary[0]`` small, so
@@ -16,13 +16,21 @@ the webhook (P5a) and the lookup both call these functions, and the frontend hol
 from __future__ import annotations
 
 import re
+import unicodedata
 from collections.abc import Sequence
 from dataclasses import dataclass
-from typing import Any, Final, Literal
+from typing import TYPE_CHECKING, Any, Final
 
 from app.integrations.kept.codes import printed_code
+from app.integrations.kept.glyphs import ELLIPSIS, PATH_SEPARATOR
+from app.integrations.kept.path import fit_path
+from app.schemas.kept_style import KeptKind
+from app.sheets.text import strip_invisible
 
-Kind = Literal["container", "place", "thing"]
+if TYPE_CHECKING:
+    from app.schemas.label_data import KeptFacts
+
+Kind = KeptKind
 
 #: Characters of one printed line. A label shows far less; this keeps a hostile or huge name
 #: from reaching the renderer and the stored snapshot whole.
@@ -43,9 +51,7 @@ _DIMENSION_SUFFIX: Final = re.compile(
 
 #: The separator of a place path as a person reads it, and the steps a path shows (a thing sits
 #: a few levels deep, never hundreds). One place for the lookup and the webhook (P5a).
-PATH_SEPARATOR: Final = " \u203a "
 PATH_MAX: Final = 12
-ELLIPSIS: Final = "\u2026"
 
 
 def _bounded(text: str | None) -> str:
@@ -53,6 +59,23 @@ def _bounded(text: str | None) -> str:
     ellipsis when it was longer."""
     clean = " ".join((text or "").split())
     return clean if len(clean) <= LINE_MAX else clean[: LINE_MAX - 1].rstrip() + ELLIPSIS
+
+
+#: Control characters (``Cc``): a space on a label, never a glyph.
+_CONTROL: Final = re.compile(r"[\x00-\x1f\x7f-\x9f]")
+
+
+def clean_line(text: str | None) -> str:
+    """``text`` as one printed line, by the repo's text standard (``sheets.text``, #204).
+
+    The bidi controls and invisible format characters go (one definition,
+    :func:`~app.sheets.text.strip_invisible`), control characters become spaces, white space is
+    collapsed, the text is NFC-normalised **after** every removal, and it is cut to
+    :data:`LINE_MAX` characters ending in an ellipsis. The facts of a label use it; it is
+    idempotent.
+    """
+    cleaned = _CONTROL.sub(" ", strip_invisible(text or ""))
+    return _bounded(unicodedata.normalize("NFC", " ".join(cleaned.split())))
 
 
 def join_path(steps: Sequence[str]) -> str:
@@ -121,16 +144,37 @@ def thing_lines(
     place_path: str | Sequence[str] | None,
     code: str | None,
 ) -> tuple[str, str, str]:
-    """Name, ``In <where it is>``, ``Kept <code>`` (the approved mockup p4-06).
+    """Name, the full place path, ``Kept <code>`` (ADR 0091).
 
-    Where it is names the container or place the thing sits in: the last step of
-    ``place_path``. ``brand_model`` is accepted for symmetry with the container and is not
-    printed: a thing's label says where it is, which is what people look for.
-    """
+    The path is what Kept shows (``UG › Büro``): every step of ``place_path``, the
+    location's name left out by the caller. A thing outside any place has an empty path and two
+    lines. ``brand_model`` is accepted for symmetry with the container and is not printed.
+    """  # noqa: RUF002
     del brand_model
-    steps = _steps(place_path)
-    where = f"In {steps[-1]}" if steps else ""
-    return _bounded(name), _bounded(where), _code_line(code)
+    # Cut at the front, by characters: the last steps say most about where a thing is.
+    where = fit_path(_steps(place_path), len, LINE_MAX, last_steps=PATH_MAX)
+    return _bounded(name), where, _code_line(code)
+
+
+def classic_lines(facts: KeptFacts) -> tuple[str, str, str]:
+    """The three lines of the Classic style, the 1.9.0-rc.2 label (spec M11).
+
+    A container ``(name, brand and model, Kept <code>)``, a place ``(name, path, Kept <code>)``,
+    a thing ``(name, In <last step>, Kept <code>)``: the pre-ADR-0091 wording, kept for the
+    labels already stuck on containers; the other styles show the full path. ``brand_model`` is
+    read as it is (the facts cleaned it when they were built). A thing outside any place has no
+    line 2. The facts' own cleaning (invisible characters, NFC) and the 12-step path cut are the
+    only differences to rc.2, for hostile input.
+    """
+    name = _bounded(facts.name)
+    code_line = _code_line(facts.code)
+    if facts.kind == "container":
+        return name, facts.brand_model or "", code_line
+    if facts.kind == "place":
+        return place_lines(name, facts.place_path, facts.code)
+    steps = _steps(facts.place_path)
+    where = _bounded(f"In {steps[-1]}") if steps else ""
+    return name, where, code_line
 
 
 def _present(lines: tuple[str, str, str]) -> list[str]:
@@ -195,7 +239,7 @@ def line_map(kind: Kind) -> LineMap:
 _SECOND_LINE_SOURCE: Final = {
     "container": "brand_model",
     "place": "place_path",
-    "thing": "in_place",
+    "thing": "place_path",
 }
 
 
