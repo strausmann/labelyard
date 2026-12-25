@@ -82,7 +82,11 @@ class _Fake(NoopLive):
         search_delay: float = 0.0,
         configured: bool = True,
         barrier: asyncio.Barrier | None = None,
+        more: bool = False,
+        truncated: bool = False,
     ) -> None:
+        self.more = more
+        self.truncated = truncated
         self.name = name
         self.display_name = name.title()
         self.hits = hits
@@ -109,7 +113,12 @@ class _Fake(NoopLive):
             await asyncio.sleep(self.search_delay)
         if self.search_error is not None:
             raise self.search_error
-        return SearchHits(hits=self.hits[offset : offset + limit], total=self.total)
+        return SearchHits(
+            hits=self.hits[offset : offset + limit],
+            total=self.total,
+            truncated=self.truncated,
+            more=self.more,
+        )
 
     async def lookup(self, identifier: str) -> LabelData:
         self.lookups.append(identifier)
@@ -814,6 +823,38 @@ async def test_a_code_found_by_the_search_is_the_row_and_costs_no_lookup() -> No
     assert a.lookups == []
     assert [h.id for h in found.exact] == ["ASSET-7"] and found.query_is_exact_id is True
     assert found.groups[0].hits == []
+
+
+async def test_an_exact_asset_outside_the_slice_is_found_through_the_lookup() -> None:
+    """Snipe-IT orders by change time: the tag itself may come after five other matches."""
+    others = tuple(_hit(f"ASSET-7{i}", "Other") for i in range(5))
+    a = _Fake(
+        "a",
+        hits=(*others, _hit("ASSET-7", "Laptop")),
+        canonical=_snipeit_canonical,
+        word_like=_snipeit_word,
+        label=_label("Laptop"),
+    )
+    _register(a)
+    found = await search_all("ASSET-7", 5, deadlines=QUICK)
+    assert a.lookups == ["ASSET-7"]
+    assert [h.id for h in found.exact] == ["ASSET-7"] and found.query_is_exact_id is True
+
+
+@pytest.mark.parametrize("flag", ["more", "truncated"])
+async def test_an_answer_with_an_unknown_total_is_no_evidence(flag: str) -> None:
+    a = _Fake(
+        "a",
+        hits=(_hit("T-100", "Laptop"),),
+        canonical=_snipeit_canonical,
+        word_like=_snipeit_word,
+        lookup_error=AppLookupNotFoundError("gone"),
+        more=flag == "more",
+        truncated=flag == "truncated",
+    )
+    _register(a)
+    await search_all("laptop", 5, deadlines=QUICK)
+    assert a.lookups == ["laptop"]
 
 
 async def test_a_failed_search_still_looks_up_a_tentative_text() -> None:

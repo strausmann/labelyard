@@ -196,17 +196,21 @@ def _resolved_ids(part: _Part) -> set[str]:
 def _search_decided(part: _Part, text: str) -> bool:
     """Whether the search itself settled a tentative text, so that no lookup is needed.
 
-    Kept ranks an exact code first and Snipe-IT's search matches tags: when the search answered
-    in full, a row with the id is the item, and no row means the text is a word. Only the text
-    the search saw is evidence: a form typed differently from its canonical form (``hot-dog``
-    against ``HOTDOG``) may be one the search does not understand, and a failed or cut search
-    says nothing.
+    A row with the id is the item. No row means the text is a word only when the answer is known
+    to hold every match: neither cut (``truncated``) nor of unknown total (``more``) nor longer
+    than the slice (``total``). Snipe-IT orders by change time, not by how well a tag matches, so
+    the item can lie behind the slice. Only the text the search saw is evidence: a form typed
+    differently from its canonical form (``hot-dog`` against ``HOTDOG``) may be one the search
+    does not understand, and a failed or cut search says nothing.
     """
-    if part.search_status != "ok" or part.found is None or part.recognised is None:
+    found = part.found
+    if part.search_status != "ok" or found is None or part.recognised is None:
         return False
-    rows = part.found.hits
+    rows = found.hits
     if any(h.id == part.recognised for h in rows):
         return True
+    if found.truncated or found.more or found.total > len(rows):
+        return False
     # A row of another id form (Kept's ``place:<uuid>``) can be the item the code names without
     # carrying the code: its silence is no evidence, the lookup decides.
     if any(_form(h.id) != _form(part.recognised) for h in rows):
