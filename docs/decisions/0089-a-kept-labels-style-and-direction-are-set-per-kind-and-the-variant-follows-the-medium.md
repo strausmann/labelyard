@@ -22,6 +22,7 @@ SPDX-License-Identifier: AGPL-3.0-or-later
 6. The migration carries its own frozen copy of the mapping and imports nothing from `app`; a test pins it to the spec's table.
 7. A line parked after the update stores the resolved style and direction. A repeated delivery after the kind's style changed is a new line, not a merge into the old one.
 8. The printed code is the folded short code grouped 3 + 3 with an ASCII hyphen (`7KQ-4MZ`); Kept's U+2011 hyphen has no glyph on the printer fonts.
+9. On the QL 62 mm roll a Kept label prints across only, in every style, Classic included. `along` stays a valid stored direction (tape, QL 29); on QL 62 the choice is off with its reason, and a stored `along` prints the style's automatic form with a direction note. It never fails a print and the stored value is not changed. This is a second exception to rule 5.
 
 ## Context
 
@@ -32,6 +33,7 @@ rc.2 let an admin choose a content type and a preset per kind, which is a choice
 - Migrating to the new default style `kept`: an update would change every printed Kept label.
 - Storing the variant or size on the line: one line must print correctly on a QL roll, a tape and a sheet.
 - A second Alembic revision for the rule layouts with the readers: the first revision's rows would be unreadable between two commits.
+- A Kept label along the 62 mm roll: printed 2026-12-25, over 16 cm of roll per label, no use.
 
 ## Consequences
 
