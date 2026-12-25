@@ -43,13 +43,15 @@ test.describe("integration settings pages (#388)", () => {
     const toggle = page.getByRole("region", { name: "Item details" }).getByRole("switch", { name: "Show person names" });
     await expect(toggle).not.toBeChecked();
     const save = page.getByRole("group", { name: "Snipe-IT" }).getByRole("button", { name: "Save" });
+    // A reload right after the click cuts the write off under load: the hub has answered before the page is loaded again.
+    const saveAndWait = () => Promise.all([page.waitForResponse((r) => r.request().method() === "PUT" && new URL(r.url()).pathname.endsWith("/settings")), save.click()]);
     try {
       await toggle.check({ force: true });
       await page.getByRole("navigation", { name: "Breadcrumb" }).getByRole("link", { name: "Integrations" }).click();
       const ask = page.getByRole("alertdialog", { name: "Leave without saving?" });
       await expect(ask).toBeVisible();
       await ask.getByRole("button", { name: "Keep editing" }).click();
-      await save.click();
+      await saveAndWait();
       await page.reload();
       await expect(toggle).toBeChecked();
     } finally {
@@ -61,7 +63,7 @@ test.describe("integration settings pages (#388)", () => {
         await expect(toggle).toBeVisible();
         if (await toggle.isChecked()) {
           await toggle.uncheck({ force: true });
-          await save.click();
+          await saveAndWait();
           await page.reload();
           await expect(toggle).not.toBeChecked();
         }
