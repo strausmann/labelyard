@@ -11,8 +11,9 @@ whole.
 from __future__ import annotations
 
 import itertools
-import time
 
+import app.sheets.free_rects as free_rects_module
+import pytest
 from app.sheets.free_rects import Rect, free_rects
 from hypothesis import given, settings
 from hypothesis import strategies as st
@@ -196,12 +197,29 @@ def _staircase(count: int) -> list[Rect]:
     return [Rect(500 + 250 * i, 600 + 812 * i, 12000, 100) for i in range(count)]
 
 
-def test_the_staircase_of_the_audit_is_cut_in_bounded_time() -> None:
-    """R31-1: 16 zones of a type plus 16 of its preset took about 30 s per band, quadratic in the
-    rectangles found. The staircase of 32 now returns well within a second."""
+def test_the_staircase_of_the_audit_does_not_compare_every_pair(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """R31-1: 16 zones of a type plus 16 of its preset took about 30 s per band, because every
+    rectangle found was compared with every other one. Counts the reads of the rectangles found
+    instead of timing the call: a wall-clock bound failed on a loaded runner with coverage."""
+    # Building and sorting the result reads each rectangle a few dozen times at most. Comparing
+    # every pair of candidates (all runs of slabs, far more than the result) reads millions.
+    budget = 10_000
+    reads = 0
+
+    class CountingRect(Rect):
+        __slots__ = ()
+
+        def __getattribute__(self, name: str) -> object:
+            nonlocal reads
+            if name in ("x", "y", "w", "h"):
+                reads += 1
+                assert reads <= budget, "the rectangles found are compared with each other"
+            return super().__getattribute__(name)
+
+    monkeypatch.setattr(free_rects_module, "Rect", CountingRect)
     band = Rect(1000, 500, 19000, 27500)  # the top band of a sheet whose grid starts at 280 mm
-    started = time.perf_counter()
     found = free_rects(band, _staircase(32), min_depth=300, horizontal=True)
-    elapsed = time.perf_counter() - started
-    assert found  # still a real cutting
-    assert elapsed < 2.0, f"{elapsed:.2f} s"
+
+    assert len(found) > 50  # still a real cutting
