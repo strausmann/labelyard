@@ -228,6 +228,13 @@ describe("the sheet, the numbers and the printer", () => {
     expect(await ready()).toHaveAccessibleName("Print 40 labels onto L4731REV-0004");
   });
 
+  it("says what printing does with the numbers in the words of before the press, and ties that to the button", async () => {
+    await openJob();
+    const button = await ready();
+    // Nothing is held yet: the sentence speaks of what printing will do.
+    await waitFor(() => expect(button).toHaveAccessibleDescription(/^Printing holds these numbers for the job\./));
+  });
+
   it("starts with the type of the ASN sheet used last, not with the first type of the list", async () => {
     const other = { ...SHEET_TYPE, key: "A-FIRST", product_codes: ["A-FIRST"], allow_qr: true };
     await openJob({
@@ -332,6 +339,9 @@ describe("Paperless down", () => {
   it("Paperless down shows the calm message and disables Start", async () => {
     await openJob({ preview: undefined, extra: { "POST /api/v1/asn/preview": () => asnError(502, "integration_lookup_failed", "Paperless did not answer.") } });
     expect(await screen.findByText(/^Free numbers are always checked live against Paperless, so nothing can be printed right now\. Nothing was reserved\./)).toBeVisible();
+    expect(screen.getByText(/the print button comes back by itself\.$/)).toBeVisible();
+    // With no numbers on the page there is nothing that "these numbers" could mean, and nothing is held.
+    expect(screen.queryByText(/holds these numbers/)).toBeNull();
     expect(screen.getAllByText("Paperless did not answer.").length).toBeGreaterThan(0);
     expect(await start()).toBeDisabled();
     expect(await screen.findByText("Not available while Paperless does not answer.")).toBeVisible();
@@ -534,7 +544,8 @@ describe("starting the job", () => {
       const { calls } = await openJob({ extra: { "POST /api/v1/asn/jobs": async () => (await gate, jobOut()) } });
       await userEvent.click(await ready(), { advanceTimers: vi.advanceTimersByTime });
       await vi.advanceTimersByTimeAsync(7000);
-      expect(await screen.findByText(/Do not press Start again/)).toBeVisible();
+      // No button is called "Start": the text speaks of the button the person pressed.
+      expect(await screen.findByText(/Do not press the button again/)).toBeVisible();
       expect(posts(calls, "/api/v1/asn/jobs")).toHaveLength(1);
       release(null);
     } finally {

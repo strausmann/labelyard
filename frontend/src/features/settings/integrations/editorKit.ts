@@ -49,6 +49,23 @@ export function useFocusFirstError(panel: RefObject<HTMLElement | null>, refusal
   }, [panel, refusal]);
 }
 
+/** The box of the notes below: the page's scroll padding holds a bar of one line, and on a phone this bar can be two. */
+export const NOTE_BOX = "max-lg:*:scroll-mb-12";
+
+/**
+ * A note about a save that did not go through (no answer, changed by someone else, removed) stands at the end of the form, and
+ * Save is pressed in the bar that stays over it: on a phone the note would be written where nobody sees it. The returned ref
+ * goes on the box that holds these notes (with `NOTE_BOX`); each new `note` brings the last of them into view, clear of the bar.
+ */
+export function useShowNote(note: unknown): RefObject<HTMLDivElement | null> {
+  const notes = useRef<HTMLDivElement | null>(null);
+  useEffect(() => {
+    if (!note) return;
+    notes.current?.lastElementChild?.scrollIntoView?.({ block: "nearest" });
+  }, [note]);
+  return notes;
+}
+
 /**
  * An editor opens at the end of a long list. It scrolls into view, and its first field takes the focus, so a person who
  * pressed Edit at the top is where the form is, and a keyboard or screen reader user is in it.

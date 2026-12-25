@@ -14,7 +14,7 @@ import { PANEL, SECONDARY_BUTTON } from "../../ui";
 import { useCreateSeries, useProbeConnection, useUpdateSeries } from "../api";
 import { ConflictNote, LostAnswer } from "./ConnectionEditor";
 import { EditorBar, ProbeLine, type ProbeResult } from "./EditorBar";
-import { revealPanel, useEditorEntry, useFocusFirstError, type EditorHandle, type EditorState, type Saved } from "./editorKit";
+import { NOTE_BOX, revealPanel, useEditorEntry, useFocusFirstError, useShowNote, type EditorHandle, type EditorState, type Saved } from "./editorKit";
 import { EditorField, NotSaved, TextChange } from "./fields";
 import { hubText } from "./hubText";
 import { answerLost, changedMeanwhile, conflictKey, readSeriesNow, type Meanwhile } from "./saveCheck";
@@ -55,6 +55,7 @@ export function SeriesEditor({ connection, row, handle, onState, onSaved, onCanc
   const [conflict, setConflict] = useState<Meanwhile[] | null>(null);
   const seen = useRef<string | null>(null);
   const [gone, setGone] = useState(false);
+  const notes = useShowNote(outcome ?? conflict ?? gone);
   const create = useCreateSeries(connection.id);
   const update = useUpdateSeries(connection.id);
   const probe = useProbeConnection();
@@ -246,12 +247,11 @@ export function SeriesEditor({ connection, row, handle, onState, onSaved, onCanc
               <>
                 {t`Numbers that were already printed from this series have to stay inside the range.`}
                 {outside ? (
-                  <>
-                    {" "}
+                  <span className="block">
                     <Link to="/asn" className={LINK_LINE}>
                       {t`Open the ASN numbers`}
                     </Link>
-                  </>
+                  </span>
                 ) : null}
               </>
             ) : undefined
@@ -259,13 +259,15 @@ export function SeriesEditor({ connection, row, handle, onState, onSaved, onCanc
         />
         <EditorField label={t`Digits`} value={draft.padding} onChange={(padding) => set({ padding })} mono inputMode="numeric" error={errors.padding} hint={t`Zero padding, 3 to 10.`} />
         {row && shapeChanged(draft, initial) ? <TextChange /> : null}
-        {gone ? (
-          <Callout tone="bad" alert title={t`This series was removed`}>
-            {t`Someone else deleted this series while you were editing it, so your entries cannot be saved. Cancel to close the form.`}
-          </Callout>
-        ) : null}
-        {conflict ? <ConflictNote found={conflict} kind="series" /> : null}
-        {outcome ? <LostAnswer outcome={outcome} /> : null}
+        <div ref={notes} className={`flex flex-col gap-4 empty:hidden ${NOTE_BOX}`}>
+          {gone ? (
+            <Callout tone="bad" alert title={t`This series was removed`}>
+              {t`Someone else deleted this series while you were editing it, so your entries cannot be saved. Cancel to close the form.`}
+            </Callout>
+          ) : null}
+          {conflict ? <ConflictNote found={conflict} kind="series" /> : null}
+          {outcome ? <LostAnswer outcome={outcome} /> : null}
+        </div>
         {line ? (
           <p role="alert" className="text-ink">
             {line}

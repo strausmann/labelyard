@@ -110,8 +110,19 @@ describe("a save whose answer was lost", () => {
       [`GET /api/v1/asn/connections/${SECOND}/series`]: () => rows,
     });
     await newSeries();
-    await click("Save");
-    expect(await screen.findByText("The list does not show this entry, so it was not saved. Your entries are kept: save again.")).toBeVisible();
+    // Save is pressed in the sticky bar; the note stands at the end of the form, under that bar on a phone.
+    const before = Element.prototype.scrollIntoView;
+    const broughtIntoView: Element[] = [];
+    Element.prototype.scrollIntoView = function (this: Element) {
+      broughtIntoView.push(this);
+    };
+    try {
+      await click("Save");
+      expect(await screen.findByText("The list does not show this entry, so it was not saved. Your entries are kept: save again.")).toBeVisible();
+      await waitFor(() => expect(broughtIntoView).toContain(screen.getByRole("alert")));
+    } finally {
+      Element.prototype.scrollIntoView = before;
+    }
     expect(screen.getByRole("textbox", { name: "Name" })).toHaveValue("Archive");
     expect(screen.getByRole("textbox", { name: "Numbers to" })).toHaveValue("100999");
     // The first answer was lost after all: it was saved. The second Save finds it and sends no copy.
@@ -806,10 +817,10 @@ describe("the series table in German", () => {
     await open({}, TWO, "de");
     const table = within(await screen.findByRole("table", { name: /Family Paperless/ }));
     expect(table.getByText("keine")).toBeVisible();
-    // From 1280 on the label column takes what the fixed ones leave and holds the longest usual text on one line (12.25 rem at least,
-    // the browser run in e2e/asn-series.spec.ts measures it); a gap stands between the columns.
+    // From 1280 on the label column holds its text on one line whatever its length, and the actions of that row give way (the
+    // browser run in e2e/asn-series.spec.ts measures it); a gap stands between the columns.
     const row = table.getAllByRole("row")[1]!;
-    expect(row.className).toContain("xl:grid-cols-[6rem_3.5rem_7.75rem_2.75rem_minmax(12.25rem,1fr)_7.75rem]");
+    expect(row.className).toContain("xl:grid-cols-[6rem_3.5rem_7.75rem_2.75rem_minmax(max-content,1fr)_minmax(min-content,max-content)]");
     expect(row.className).toContain("md:gap-x-2");
     expect(within(row).getByText("ASN00107").className).toContain("xl:whitespace-nowrap");
   });

@@ -208,6 +208,7 @@ export function SelectField({
   hideLabel,
   wideList,
   disabledIds,
+  wrapValue,
 }: {
   label: string;
   value: string;
@@ -225,6 +226,8 @@ export function SelectField({
   wideList?: boolean;
   /** Options that are listed but cannot be chosen (a stored value that is shown, never offered again). */
   disabledIds?: readonly string[];
+  /** The chosen value wraps onto a second line and the field grows with it, for a value whose end matters (a size). */
+  wrapValue?: boolean;
 }) {
   // The list is placed against the visible area (see useListRoom): React Aria alone measures against the page and would
   // run the list under the on-screen keyboard or the tab bar.
@@ -248,11 +251,11 @@ export function SelectField({
       <Label className={hideLabel ? "sr-only" : LABEL}>{label}</Label>
       <Button
         ref={trigger}
-        className={`press flex h-11 w-full items-center justify-between gap-2 rounded-r2 border border-line-strong bg-sunken px-3 text-left text-ink data-[disabled]:opacity-60 data-[invalid]:border-bad ${FOCUS}`}
+        className={`press flex ${wrapValue ? "min-h-11 py-1.5" : "h-11"} w-full items-center justify-between gap-2 rounded-r2 border border-line-strong bg-sunken px-3 text-left text-ink data-[disabled]:opacity-60 data-[invalid]:border-bad ${FOCUS}`}
       >
         {/* One line, cut at the end: a long value (a 64-character key) must not outgrow the 44 px button. The list shows it in full. */}
-        {/* The title keeps the full text reachable when the value is cut. */}
-        <span title={options.find((o) => o.id === value)?.label} className="min-w-0 truncate">
+        {/* The title keeps the full text reachable when the value is cut. A field with `wrapValue` wraps instead. */}
+        <span title={options.find((o) => o.id === value)?.label} className={wrapValue ? "min-w-0 break-words" : "min-w-0 truncate"}>
           {/* The label only: an option's description line belongs to the list, not to the field. */}
           <SelectValue>{({ selectedText, isPlaceholder, defaultChildren }) => (isPlaceholder ? (placeholder ?? defaultChildren) : selectedText)}</SelectValue>
         </span>

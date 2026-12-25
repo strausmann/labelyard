@@ -656,7 +656,7 @@ msgstr "{count, plural, one {Korrigiere die Eingabe oben.} other {Korrigiere die
 
 #: src/features/settings/integrations/PaperlessConnections.tsx
 msgid "{count, plural, one {It still has # series. Delete its series first, then the connection.} other {It still has # series. Delete its series first, then the connection.}}"
-msgstr "{count, plural, one {Zu ihr gehört noch # Serie. Lösche zuerst ihre Serien, dann die Verbindung.} other {Zu ihr gehören noch # Serien. Lösche zuerst ihre Serien, dann die Verbindung.}}"
+msgstr "{count, plural, one {Zu ihr gehört noch # Serie. Lösche zuerst diese Serie, dann die Verbindung.} other {Zu ihr gehören noch # Serien. Lösche zuerst ihre Serien, dann die Verbindung.}}"
 
 #: src/features/lookup/LocationPage.tsx
 msgid "{count, plural, one {Print # label} other {Print # labels}}"
@@ -4772,8 +4772,8 @@ msgid "Free labels"
 msgstr "Freie Etiketten"
 
 #: src/features/asn/AsnJobPage.tsx
-msgid "Free numbers are always checked live against Paperless, so nothing can be printed right now. Nothing was reserved. This page asks again every 20 seconds and Start comes back by itself."
-msgstr "Freie Nummern werden immer live bei Paperless geprüft, deshalb lässt sich jetzt nichts drucken. Es wurde nichts reserviert. Die Seite fragt alle 20 Sekunden noch einmal, und Start kommt von allein zurück."
+msgid "Free numbers are always checked live against Paperless, so nothing can be printed right now. Nothing was reserved. This page asks again every 20 seconds, and the print button comes back by itself."
+msgstr "Freie Nummern werden immer live bei Paperless geprüft, deshalb lässt sich jetzt nichts drucken. Es wurde nichts reserviert. Die Seite fragt alle 20 Sekunden noch einmal, und der Drucken-Knopf geht von allein wieder an."
 
 #: src/features/asn/SeriesPicker.tsx
 msgid "Free numbers are read from Paperless live and only inside this range."
@@ -9095,6 +9095,10 @@ msgstr "Druckt"
 msgid "Printing and marking cells need a print or admin key."
 msgstr "Zum Drucken und Markieren von Zellen braucht es einen Druck- oder Admin-Schlüssel."
 
+#: src/features/asn/AsnJobPage.tsx
+msgid "Printing holds these numbers for the job. They count as printed, not yet scanned, once the page is out. If nothing was printed they are free again; if a page may have been printed they stay held, and you settle them on the numbers page."
+msgstr "Beim Drucken werden diese Nummern für den Auftrag reserviert. Sobald die Seite ausgegeben ist, gelten sie als gedruckt, aber noch nicht gescannt. Wurde nichts gedruckt, werden sie wieder frei. Wurde möglicherweise eine Seite gedruckt, bleiben sie gesperrt, und du entscheidest auf der Nummernseite, wie es weitergeht."
+
 #: src/features/inbox/InboxLine.tsx
 msgid "Printing images arrives with the compatible endpoint."
 msgstr "Das Drucken von Bildern kommt mit dem passenden Endpunkt."
@@ -12389,8 +12393,8 @@ msgid "The last 200 records of level warning or higher, newest first. They are k
 msgstr "Die letzten 200 Einträge der Stufe Warnung oder höher, neueste zuerst. Sie liegen im Arbeitsspeicher und beginnen mit dem Container neu."
 
 #: src/features/asn/AsnJobPage.tsx
-msgid "The last start of this series got no answer, so its job may exist. Another press prints a second sheet with other numbers."
-msgstr "Der letzte Start dieser Serie wurde nicht beantwortet, sein Auftrag kann also existieren. Ein weiterer Druck gibt einen zweiten Bogen mit anderen Nummern aus."
+msgid "The last print of this series got no answer, so its job may exist. Another press prints a second sheet with other numbers."
+msgstr "Auf den letzten Druck dieser Serie kam keine Antwort, der Auftrag kann also angelegt sein. Ein weiterer Druck gibt einen zweiten Bogen mit anderen Nummern aus."
 
 #: src/features/inbox/InboxSheetSection.tsx
 msgid "The layout “{layout}” is not available on sheet type {typeName}."
@@ -12611,8 +12615,8 @@ msgid "The numbers changed"
 msgstr "Die Nummern haben sich geändert"
 
 #: src/features/asn/AsnJobPage.tsx
-msgid "The numbers changed while you pressed Start. The new ones are shown now: look at them, then press Start again."
-msgstr "Die Nummern haben sich geändert, während du auf Start gedrückt hast. Die neuen werden jetzt angezeigt: Sieh sie dir an und drücke dann noch einmal auf Start."
+msgid "The numbers changed as you pressed the button. The new ones are shown now: check them, then press it again."
+msgstr "Die Nummern haben sich beim Drücken geändert. Jetzt stehen die neuen da: Sieh sie dir an und drücke dann noch einmal."
 
 #: src/features/asn/AsnNumbersPage.tsx
 msgid "The numbers could not be read."
@@ -13589,10 +13593,6 @@ msgstr "Diese Etiketten brauchen {pages} Seiten, und höchstens {max} Seiten las
 msgid "These labels were sent to the printer, but nobody confirmed the result. Say what became of each one."
 msgstr "Diese Etiketten gingen an den Drucker, aber niemand hat das Ergebnis bestätigt. Gib an, was aus jedem geworden ist."
 
-#: src/features/asn/AsnJobPage.tsx
-msgid "These numbers are held for this job. They count as printed, not yet scanned, once the page is out. If nothing was printed they are free again; if a page may have been printed they stay held, and you settle them on the numbers page."
-msgstr "Diese Nummern sind für diesen Auftrag reserviert. Sobald die Seite ausgegeben ist, gelten sie als gedruckt, aber noch nicht gescannt. Wurde nichts gedruckt, werden sie wieder frei. Wurde möglicherweise eine Seite gedruckt, bleiben sie gesperrt, und du entscheidest auf der Nummernseite, wie es weitergeht."
-
 #: src/features/calibration/SuggestionCard.tsx
 msgid "These readings are not from a check print, so they cannot change the sheet type."
 msgstr "Diese Messwerte stammen nicht von einem Kontrolldruck und können den Bogentyp deshalb nicht ändern."
@@ -14046,8 +14046,8 @@ msgstr "Diese Aktualisierung ist zu alt. Aktualisiere erneut, um die aktuellen D
 
 #. placeholder {0}: what.connection.name
 #: src/features/settings/integrations/PaperlessConnections.tsx
-msgid "This removes the series “{name}” (numbers {from}–{to}) from {0}. Labels that were printed keep their text. Nothing changes in Paperless."
-msgstr "Das entfernt die Serie „{name}“ (Nummern {from}–{to}) aus {0}. Gedruckte Etiketten behalten ihren Text. In Paperless ändert sich nichts."
+msgid "This removes the series “{name}” (numbers {from}–{to}) from the connection “{0}”. Labels that were printed keep their text. Nothing changes in Paperless."
+msgstr "Das entfernt die Serie „{name}“ (Nummern {from}–{to}) aus der Verbindung „{0}“. Gedruckte Etiketten behalten ihren Text. In Paperless ändert sich nichts."
 
 #: src/features/settings/rules/RuleEditor.tsx
 msgid "This rule says"
@@ -14178,8 +14178,8 @@ msgid "This sheet type leaves room for {codes} of the 4 page codes on this print
 msgstr "Dieser Bogentyp lässt auf diesem Drucker Platz für {codes} der 4 Seitencodes."
 
 #: src/features/asn/AsnJobPage.tsx
-msgid "This takes a moment: the hub asks Paperless and reserves the numbers. Do not press Start again."
-msgstr "Das dauert einen Moment: Der Hub fragt Paperless und reserviert die Nummern. Drücke nicht noch einmal auf Start."
+msgid "This takes a moment: the hub asks Paperless and reserves the numbers. Do not press the button again."
+msgstr "Das dauert einen Moment: Der Hub fragt Paperless und reserviert die Nummern. Bitte nicht noch einmal drücken."
 
 #. placeholder {0}: contentLabel(contentType)
 #. placeholder {0}: contentLabel(value)
@@ -15277,8 +15277,8 @@ msgid "You typed {typed}. Readings snap to 0.1 mm, so it is saved as {savedAs} m
 msgstr "Du hast {typed} eingegeben. Messwerte werden auf 0,1 mm gerundet, gespeichert wird also {savedAs} mm."
 
 #: src/features/asn/PrefixConfirmDialog.tsx
-msgid "Your answer prints nothing. After you confirm, press Start again."
-msgstr "Deine Antwort druckt nichts. Drücke nach der Bestätigung noch einmal auf Start."
+msgid "Your answer prints nothing. After you confirm, press the print button again."
+msgstr "Deine Antwort druckt nichts. Drücke nach der Bestätigung noch einmal auf den Drucken-Knopf."
 
 #: src/features/settings/GrocyLabelSettings.tsx
 msgid "Your earlier settings were moved."

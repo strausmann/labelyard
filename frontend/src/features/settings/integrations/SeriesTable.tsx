@@ -11,11 +11,13 @@ const FOCUS = "data-[focus-visible]:outline-3 data-[focus-visible]:outline-offse
 
 /**
  * The columns of a wide row: name, marker, range, digits, "Looks like", the two actions. A narrow row is a card with a label per
- * value. Every row is a grid of its own, so no track may take its size from its content (`minmax(0, …fr)`, fixed widths):
- * otherwise the columns of one row would not stand under the headings of another.
+ * value. Every row is a grid of its own, so no track before "Looks like" may take its size from its content (`minmax(0, …fr)`,
+ * fixed widths): otherwise the columns of one row would not stand under the headings of another. From 1280 on the last two
+ * do: "Looks like" starts at the same place in every row and the actions end at the row's edge, so a long text takes room
+ * from the actions of its own row only, which then stand one above the other.
  */
 const WIDE =
-  "md:grid md:grid-cols-[minmax(5rem,1.2fr)_minmax(3.5rem,0.6fr)_minmax(8rem,1.2fr)_3rem_minmax(8rem,2fr)_8rem] md:items-center md:gap-x-2 md:px-2 xl:grid-cols-[6rem_3.5rem_7.75rem_2.75rem_minmax(12.25rem,1fr)_7.75rem]";
+  "md:grid md:grid-cols-[minmax(5rem,1.2fr)_minmax(3.5rem,0.6fr)_minmax(8rem,1.2fr)_3rem_minmax(8rem,2fr)_8rem] md:items-center md:gap-x-2 md:px-2 xl:grid-cols-[6rem_3.5rem_7.75rem_2.75rem_minmax(max-content,1fr)_minmax(min-content,max-content)]";
 
 /** One value of a row: on a phone its label stands before it (decoration, the column header says it for a screen reader). */
 function Cell({ label, children, numeric }: { label: string; children: ReactNode; numeric?: boolean }) {
@@ -82,7 +84,9 @@ export function SeriesTable({
                   a text that is wider than its column wraps inside it and never runs into the buttons. */}
               <code className="font-mono md:text-small md:[overflow-wrap:anywhere] xl:whitespace-nowrap">{row.example}</code>
             </Cell>
-            <div role="cell" className="flex flex-wrap items-center gap-2 max-md:pt-2 md:flex-nowrap md:justify-end">
+            {/* The two actions share a line where their words fit; German ones are wider and stand one above the other, never
+                running into "Looks like". */}
+            <div role="cell" className="flex flex-wrap items-center gap-x-2 max-md:pt-2 md:justify-end">
               <Button aria-label={t`Edit ${row.name}`} onPress={() => onEdit(row)} className={SECONDARY_BUTTON}>
                 {t`Edit`}
               </Button>

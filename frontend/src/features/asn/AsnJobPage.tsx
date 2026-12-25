@@ -229,7 +229,7 @@ function JobForm({ series, initial }: { series: Series; initial: string | null }
   /** The numbers changed between the press and the decision: nothing is sent, and the page already shows the new ones. */
   const numbersMoved = () => {
     answered.current = true;
-    setRefusal({ text: t`The numbers changed while you pressed Start. The new ones are shown now: look at them, then press Start again.`, stale: true });
+    setRefusal({ text: t`The numbers changed as you pressed the button. The new ones are shown now: check them, then press it again.`, stale: true });
   };
 
   const press = () => {
@@ -333,7 +333,7 @@ function JobForm({ series, initial }: { series: Series; initial: string | null }
       {failure}
       {down ? (
         <Callout tone="warn" alert title={t`Paperless did not answer.`}>
-          <p>{t`Free numbers are always checked live against Paperless, so nothing can be printed right now. Nothing was reserved. This page asks again every 20 seconds and Start comes back by itself.`}</p>
+          <p>{t`Free numbers are always checked live against Paperless, so nothing can be printed right now. Nothing was reserved. This page asks again every 20 seconds, and the print button comes back by itself.`}</p>
           <Button
             className={`${SECONDARY_BUTTON} mt-2`}
             onPress={() => {
@@ -427,6 +427,7 @@ function JobForm({ series, initial }: { series: Series; initial: string | null }
                     label={t`Sheet type`}
                     value={type?.key ?? ""}
                     wideList
+                    wrapValue
                     // The field shows the name and the size; the count per sheet is the line under it in the list, so a long catalogue name
                     // never cuts it off ("189 per sh…").
                     options={offered.map((x) => ({
@@ -557,23 +558,25 @@ function JobForm({ series, initial }: { series: Series; initial: string | null }
               <AsnSheetMap geometry={type.geometry} state={map} label={mode === "use_up" && startedSheet ? startedSheet.code : t`New sheet`} />
             ) : null}
             <div className={ACTION_BAR_PHONE_CLASS}>
-              <Button isDisabled={!canStart} onPressStart={() => (shownAtPress.current = signature(request, ready))} onPress={press} aria-describedby="asn-start-note" className={START_BUTTON}>
+              <Button isDisabled={!canStart} onPressStart={() => (shownAtPress.current = signature(request, ready))} onPress={press} {...(ready ? { "aria-describedby": "asn-start-note" } : {})} className={START_BUTTON}>
                 {start.isPending ? t`Starting…` : startText}
               </Button>
               {slow ? (
                 <p role="status" className="mt-2 text-small text-ink-2">
-                  {t`This takes a moment: the hub asks Paperless and reserves the numbers. Do not press Start again.`}
+                  {t`This takes a moment: the hub asks Paperless and reserves the numbers. Do not press the button again.`}
                 </p>
               ) : null}
             </div>
-            <p id="asn-start-note" className="text-small text-ink-2">
-              {t`These numbers are held for this job. They count as printed, not yet scanned, once the page is out. If nothing was printed they are free again; if a page may have been printed they stay held, and you settle them on the numbers page.`}
-            </p>
+            {ready ? (
+              <p id="asn-start-note" className="text-small text-ink-2">
+                {t`Printing holds these numbers for the job. They count as printed, not yet scanned, once the page is out. If nothing was printed they are free again; if a page may have been printed they stay held, and you settle them on the numbers page.`}
+              </p>
+            ) : null}
           </section>
         </aside>
       </div>
       <ModalDialog title={t`Print another sheet?`} alert isOpen={asking !== null} onClose={() => setAsking(null)}>
-        <p>{t`The last start of this series got no answer, so its job may exist. Another press prints a second sheet with other numbers.`}</p>
+        <p>{t`The last print of this series got no answer, so its job may exist. Another press prints a second sheet with other numbers.`}</p>
         <QuestionButtons danger={t`Print another sheet`} onDanger={askedYes} safe={t`Do not print`} onSafe={() => setAsking(null)} />
       </ModalDialog>
       {connection && prefix.check ? <PrefixConfirmDialog connection={connection.id} prefix={prefix.check.configured} isOpen={confirming} onClose={() => setConfirming(false)} /> : null}

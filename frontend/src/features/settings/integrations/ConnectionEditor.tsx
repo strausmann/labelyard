@@ -27,7 +27,7 @@ import { sameUrl, useSettingsDraft } from "../draft";
 import { SettingField } from "../SettingField";
 import { addressMoved, slugOf } from "./connectionDraft";
 import { EditorBar, ProbeLine, type ProbeResult } from "./EditorBar";
-import { revealPanel, useEditorEntry, useFocusFirstError, type EditorHandle, type EditorState, type Saved } from "./editorKit";
+import { NOTE_BOX, revealPanel, useEditorEntry, useFocusFirstError, useShowNote, type EditorHandle, type EditorState, type Saved } from "./editorKit";
 import { EditorField, NotSaved, TextChange } from "./fields";
 import { hubText } from "./hubText";
 import { answerLost, changedMeanwhile, conflictKey, readConnectionNow, type Meanwhile } from "./saveCheck";
@@ -145,6 +145,7 @@ function ConnectionForm({ detail, connections, onDelete, handle, onState, onSave
   const [conflict, setConflict] = useState<Meanwhile[] | null>(null);
   const seen = useRef<string | null>(null);
   const [gone, setGone] = useState(false);
+  const notes = useShowNote(outcome ?? conflict ?? gone);
   const create = useCreateConnection();
   const patch = usePatchConnection(detail?.id ?? "");
   const probe = useProbeConnection();
@@ -370,13 +371,15 @@ function ConnectionForm({ detail, connections, onDelete, handle, onState, onSave
           <EditorField label={copy.stale} value={draft.staleDays} onChange={(staleDays) => set({ staleDays })} inputMode="numeric" error={errors.stale_days} />
         </div>
         {prefixChanged ? <TextChange /> : null}
-        {gone ? (
-          <Callout tone="bad" alert title={t`This connection was removed`}>
-            {t`Someone else deleted this connection while you were editing it, so your entries cannot be saved. Cancel to close the form.`}
-          </Callout>
-        ) : null}
-        {conflict ? <ConflictNote found={conflict} kind="connection" /> : null}
-        {outcome ? <LostAnswer outcome={outcome} onTest={canTest && !probe.isPending ? () => void runTest() : undefined} /> : null}
+        <div ref={notes} className={`flex flex-col gap-5 empty:hidden ${NOTE_BOX}`}>
+          {gone ? (
+            <Callout tone="bad" alert title={t`This connection was removed`}>
+              {t`Someone else deleted this connection while you were editing it, so your entries cannot be saved. Cancel to close the form.`}
+            </Callout>
+          ) : null}
+          {conflict ? <ConflictNote found={conflict} kind="connection" /> : null}
+          {outcome ? <LostAnswer outcome={outcome} onTest={canTest && !probe.isPending ? () => void runTest() : undefined} /> : null}
+        </div>
         {line ? (
           <p role="alert" className="text-ink">
             {line}
@@ -472,6 +475,7 @@ export function DefaultConnectionEditor({ views, handle, onState, onSaved, onCan
   const [outcome, setOutcome] = useState<Outcome | null>(null);
   const client = useQueryClient();
   const [conflict, setConflict] = useState<{ found: Meanwhile[]; action: "save" | "test" } | null>(null);
+  const notes = useShowNote(outcome ?? conflict);
   const seen = useRef<string | null>(null);
   // What the form was opened with: the base of the comparison with a fresh read.
   const opened: Record<string, unknown> = Object.fromEntries(openedViews.map((v) => [v.key, v.value]));
@@ -631,8 +635,10 @@ export function DefaultConnectionEditor({ views, handle, onState, onSaved, onCan
           {field(STALE_KEY, copy.stale)}
         </div>
         {draft.isDirty(PREFIX_KEY) ? <TextChange /> : null}
-        {conflict ? <ConflictNote found={conflict.found} kind="connection" action={conflict.action} /> : null}
-        {outcome ? <LostAnswer outcome={outcome} onTest={canTest && !test.isPending ? () => void runTest() : undefined} /> : null}
+        <div ref={notes} className={`flex flex-col gap-5 empty:hidden ${NOTE_BOX}`}>
+          {conflict ? <ConflictNote found={conflict.found} kind="connection" action={conflict.action} /> : null}
+          {outcome ? <LostAnswer outcome={outcome} onTest={canTest && !test.isPending ? () => void runTest() : undefined} /> : null}
+        </div>
         {failure && refused === 0 && !secretRefused ? (
           <p role="alert" className="text-ink">
             {asnError(failure, t`Saving failed.`)}

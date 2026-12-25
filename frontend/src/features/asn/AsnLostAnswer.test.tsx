@@ -199,6 +199,7 @@ describe("a press meets a preview that is read again", () => {
     await new Promise((r) => setTimeout(r, 300));
     expect(posts(calls, "/api/v1/asn/jobs")).toHaveLength(0);
     expect(await screen.findByText("The numbers changed")).toBeVisible();
+    expect(screen.getByText(/as you pressed the button\. .* then press it again\.$/)).toBeVisible();
   });
 
   it("the same read again between pointer-down and release changes nothing: the job goes with the numbers that were shown", async () => {
@@ -249,7 +250,7 @@ describe("the question after a lost answer meets numbers that changed", () => {
       extra: { "POST /api/v1/asn/preview": () => (++reads === 1 ? preview() : preview({ free: free([[108, 108], [112, 112], [118, 121]], 461), numbers: [108, 112, 118, 119, 120, 121, ...Array.from({ length: 44 }, (_, i) => 461 + i)] })) },
     });
     await userEvent.click(await ready());
-    await screen.findByRole("alertdialog");
+    expect(await screen.findByRole("alertdialog")).toHaveTextContent("The last print of this series got no answer, so its job may exist.");
     await act(async () => void (await queryClient.invalidateQueries({ queryKey: ["asn", "preview"] })));
     await waitFor(() => expect(posts(calls, "/api/v1/asn/preview")).toHaveLength(2));
     await userEvent.click(screen.getByRole("button", { name: "Print another sheet" }));
