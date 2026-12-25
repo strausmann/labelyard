@@ -15,10 +15,13 @@ import os
 from pathlib import Path
 from typing import Any
 
+import pytest
 from app.integrations.kept.answer import variant_answer
 from app.integrations.kept.styles import KeptStyle, Medium, medium_for_tape
 from app.schemas.label_data import KeptFacts
 from app.schemas.label_layout import LabelOrientation
+
+pytestmark = pytest.mark.repo_guard
 
 FIXTURE = (
     Path(__file__).resolve().parents[4] / "frontend/src/features/lookup/keptDirections.fixture.json"
