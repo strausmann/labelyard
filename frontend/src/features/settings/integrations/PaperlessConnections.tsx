@@ -380,7 +380,7 @@ function DeleteDialog({ what, unsaved, onClose, onDeleted }: { what: Deleting; u
     const to = i18n.number(what.row.range_to);
     return (
       <ModalDialog title={t`Delete the series “${name}”?`} alert isOpen onClose={onClose}>
-        <p>{t`This removes the series “${name}” (numbers ${from}–${to}) from ${what.connection.name}. Labels that were printed keep their text. Nothing changes in Paperless.`}</p>
+        <p>{t`This removes the series “${name}” (numbers ${from}–${to}) from the connection “${what.connection.name}”. Labels that were printed keep their text. Nothing changes in Paperless.`}</p>
         {unsaved ? <p className="font-bold">{t`The changes you typed in its form go with it.`}</p> : null}
         {error ? <p role="alert">{asnError(error)}</p> : null}
         <QuestionButtons danger={t`Delete series`} onDanger={() => void confirm()} safe={t`Keep series`} onSafe={onClose} disabled={busy} />

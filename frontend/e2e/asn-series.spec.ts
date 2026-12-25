@@ -91,6 +91,23 @@ test.describe("Paperless connections and series", () => {
     expect(overflow, `no cell holds more than it shows (${template}, room ${editBox!.x - (textBox!.x + textBox!.width)})`).toEqual([]);
     const shots = process.env.E2E_SHOTS_DIR;
     if (shots) await business.screenshot({ path: `${shots}/series-table-widest-1280-light.png` });
+    // German words on the buttons are wider than the English ones: the text must not run under them there either.
+    try {
+      await page.evaluate(() => localStorage.setItem("lph.lang", "de"));
+      await open(page);
+      const german = business.getByRole("table").getByRole("row").filter({ hasText: "Widest" });
+      const germanText = german.locator("code").last();
+      const [code, button] = [await germanText.boundingBox(), await german.getByRole("button", { name: /bearbeiten|^Widest/i }).first().boundingBox()];
+      expect(code && button && button.x - (code.x + code.width), "German: there is room between the text and the button").toBeGreaterThanOrEqual(8);
+      expect(await germanText.evaluate((e) => e.getClientRects().length), "German: the longest label text is one line").toBe(1);
+      // Only the row that needs the room stacks its actions: an ordinary row keeps both on one line.
+      const actions = business.getByRole("table").getByRole("row").filter({ hasText: "Shared" }).getByRole("button");
+      const [edit, remove] = [await actions.first().boundingBox(), await actions.last().boundingBox()];
+      expect(edit && remove && Math.abs(edit.y + edit.height / 2 - (remove.y + remove.height / 2)), "German: an ordinary row has its actions side by side").toBeLessThanOrEqual(2);
+    } finally {
+      await page.evaluate(() => localStorage.setItem("lph.lang", "en"));
+    }
+    await open(page);
     await business.getByRole("button", { name: "Delete Widest" }).click();
     await page.getByRole("alertdialog", { name: "Delete the series “Widest”?" }).getByRole("button", { name: "Delete series" }).click();
     await expect(row).toHaveCount(0);
@@ -306,6 +323,30 @@ test.describe("Paperless connections and series", () => {
         return null;
       });
       expect(shining, `the page does not shine through between the bar and the tab bar (editor open: ${editorOpen})`).toBeNull();
+    }
+  });
+
+  test("the note of a lost answer is brought wholly above the bar on a phone", async ({ signedInPage: page }) => {
+    await page.route(/\/api\/v1\/asn\/connections\/[^/]+\/series\/[^/]+$/, (route) => (route.request().method() === "PATCH" ? route.abort("connectionreset") : route.fallback()));
+    // In German "Not saved" no longer fits beside the two buttons, and the bar is two lines high.
+    await open(page, { width: 390, height: 844 });
+    try {
+      await page.evaluate(() => localStorage.setItem("lph.lang", "de"));
+      await open(page, { width: 390, height: 844 });
+      await main(page).getByRole("button", { name: "Shared bearbeiten" }).click();
+      await main(page).getByRole("region", { name: "Serie „Shared“ bearbeiten" }).getByRole("textbox", { name: "Name" }).fill("Shared with family");
+      const save = main(page).getByRole("button", { name: "Speichern", exact: true });
+      await save.click();
+      const note = main(page).getByRole("alert").first();
+      await expect(note).toBeVisible();
+      await expect
+        .poll(async () => {
+          const [box, bar] = [await note.boundingBox(), await save.locator("xpath=..").boundingBox()];
+          return box && bar ? Math.round(box.y + box.height - bar.y) : null;
+        })
+        .toBeLessThanOrEqual(0);
+    } finally {
+      await page.evaluate(() => localStorage.setItem("lph.lang", "en"));
     }
   });
 

@@ -4772,8 +4772,8 @@ msgid "Free labels"
 msgstr "Free labels"
 
 #: src/features/asn/AsnJobPage.tsx
-msgid "Free numbers are always checked live against Paperless, so nothing can be printed right now. Nothing was reserved. This page asks again every 20 seconds and Start comes back by itself."
-msgstr "Free numbers are always checked live against Paperless, so nothing can be printed right now. Nothing was reserved. This page asks again every 20 seconds and Start comes back by itself."
+msgid "Free numbers are always checked live against Paperless, so nothing can be printed right now. Nothing was reserved. This page asks again every 20 seconds, and the print button comes back by itself."
+msgstr "Free numbers are always checked live against Paperless, so nothing can be printed right now. Nothing was reserved. This page asks again every 20 seconds, and the print button comes back by itself."
 
 #: src/features/asn/SeriesPicker.tsx
 msgid "Free numbers are read from Paperless live and only inside this range."
@@ -9095,6 +9095,10 @@ msgstr "Printing"
 msgid "Printing and marking cells need a print or admin key."
 msgstr "Printing and marking cells need a print or admin key."
 
+#: src/features/asn/AsnJobPage.tsx
+msgid "Printing holds these numbers for the job. They count as printed, not yet scanned, once the page is out. If nothing was printed they are free again; if a page may have been printed they stay held, and you settle them on the numbers page."
+msgstr "Printing holds these numbers for the job. They count as printed, not yet scanned, once the page is out. If nothing was printed they are free again; if a page may have been printed they stay held, and you settle them on the numbers page."
+
 #: src/features/inbox/InboxLine.tsx
 msgid "Printing images arrives with the compatible endpoint."
 msgstr "Printing images arrives with the compatible endpoint."
@@ -12389,8 +12393,8 @@ msgid "The last 200 records of level warning or higher, newest first. They are k
 msgstr "The last 200 records of level warning or higher, newest first. They are kept in memory and start over with the container."
 
 #: src/features/asn/AsnJobPage.tsx
-msgid "The last start of this series got no answer, so its job may exist. Another press prints a second sheet with other numbers."
-msgstr "The last start of this series got no answer, so its job may exist. Another press prints a second sheet with other numbers."
+msgid "The last print of this series got no answer, so its job may exist. Another press prints a second sheet with other numbers."
+msgstr "The last print of this series got no answer, so its job may exist. Another press prints a second sheet with other numbers."
 
 #: src/features/inbox/InboxSheetSection.tsx
 msgid "The layout “{layout}” is not available on sheet type {typeName}."
@@ -12611,8 +12615,8 @@ msgid "The numbers changed"
 msgstr "The numbers changed"
 
 #: src/features/asn/AsnJobPage.tsx
-msgid "The numbers changed while you pressed Start. The new ones are shown now: look at them, then press Start again."
-msgstr "The numbers changed while you pressed Start. The new ones are shown now: look at them, then press Start again."
+msgid "The numbers changed as you pressed the button. The new ones are shown now: check them, then press it again."
+msgstr "The numbers changed as you pressed the button. The new ones are shown now: check them, then press it again."
 
 #: src/features/asn/AsnNumbersPage.tsx
 msgid "The numbers could not be read."
@@ -13589,10 +13593,6 @@ msgstr "These labels need {pages} pages, and at most {max} pages can be previewe
 msgid "These labels were sent to the printer, but nobody confirmed the result. Say what became of each one."
 msgstr "These labels were sent to the printer, but nobody confirmed the result. Say what became of each one."
 
-#: src/features/asn/AsnJobPage.tsx
-msgid "These numbers are held for this job. They count as printed, not yet scanned, once the page is out. If nothing was printed they are free again; if a page may have been printed they stay held, and you settle them on the numbers page."
-msgstr "These numbers are held for this job. They count as printed, not yet scanned, once the page is out. If nothing was printed they are free again; if a page may have been printed they stay held, and you settle them on the numbers page."
-
 #: src/features/calibration/SuggestionCard.tsx
 msgid "These readings are not from a check print, so they cannot change the sheet type."
 msgstr "These readings are not from a check print, so they cannot change the sheet type."
@@ -14046,8 +14046,8 @@ msgstr "This refresh is too old. Refresh again to see the current data. Nothing 
 
 #. placeholder {0}: what.connection.name
 #: src/features/settings/integrations/PaperlessConnections.tsx
-msgid "This removes the series “{name}” (numbers {from}–{to}) from {0}. Labels that were printed keep their text. Nothing changes in Paperless."
-msgstr "This removes the series “{name}” (numbers {from}–{to}) from {0}. Labels that were printed keep their text. Nothing changes in Paperless."
+msgid "This removes the series “{name}” (numbers {from}–{to}) from the connection “{0}”. Labels that were printed keep their text. Nothing changes in Paperless."
+msgstr "This removes the series “{name}” (numbers {from}–{to}) from the connection “{0}”. Labels that were printed keep their text. Nothing changes in Paperless."
 
 #: src/features/settings/rules/RuleEditor.tsx
 msgid "This rule says"
@@ -14178,8 +14178,8 @@ msgid "This sheet type leaves room for {codes} of the 4 page codes on this print
 msgstr "This sheet type leaves room for {codes} of the 4 page codes on this printer."
 
 #: src/features/asn/AsnJobPage.tsx
-msgid "This takes a moment: the hub asks Paperless and reserves the numbers. Do not press Start again."
-msgstr "This takes a moment: the hub asks Paperless and reserves the numbers. Do not press Start again."
+msgid "This takes a moment: the hub asks Paperless and reserves the numbers. Do not press the button again."
+msgstr "This takes a moment: the hub asks Paperless and reserves the numbers. Do not press the button again."
 
 #. placeholder {0}: contentLabel(contentType)
 #. placeholder {0}: contentLabel(value)
@@ -15277,8 +15277,8 @@ msgid "You typed {typed}. Readings snap to 0.1 mm, so it is saved as {savedAs} m
 msgstr "You typed {typed}. Readings snap to 0.1 mm, so it is saved as {savedAs} mm."
 
 #: src/features/asn/PrefixConfirmDialog.tsx
-msgid "Your answer prints nothing. After you confirm, press Start again."
-msgstr "Your answer prints nothing. After you confirm, press Start again."
+msgid "Your answer prints nothing. After you confirm, press the print button again."
+msgstr "Your answer prints nothing. After you confirm, press the print button again."
 
 #: src/features/settings/GrocyLabelSettings.tsx
 msgid "Your earlier settings were moved."

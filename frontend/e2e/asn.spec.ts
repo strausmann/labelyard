@@ -204,7 +204,26 @@ test.describe("Paperless ASN pages", () => {
     }
   });
 
-  test("the numbers page: heading, filters and button read as one row on a desktop and stack on a phone", async ({ signedInPage: page }) => {
+  test("the chosen sheet type is shown whole on a phone, with its size, in both languages", async ({ signedInPage: page }) => {
+    await page.setViewportSize({ width: 390, height: 844 });
+    try {
+      for (const language of ["en", "de"] as const) {
+        await page.evaluate((l) => localStorage.setItem("lph.lang", l), language);
+        await page.goto("/asn/print");
+        const field = main(page).getByRole("button", { name: language === "en" ? /Sheet type/ : /Bogentyp/ });
+        await expect(field).toContainText(language === "en" ? "25.4 mm × 9.98 mm" : "25,4 mm × 9,98 mm");
+        // The value and every box around it hold their whole text: nothing is cut with an ellipsis.
+        const cut = await field.evaluate((button) =>
+          [button, ...button.querySelectorAll("span")].filter((el) => getComputedStyle(el).textOverflow === "ellipsis" && el.scrollWidth > el.clientWidth).map((el) => el.textContent),
+        );
+        expect(cut, `${language}: cut text in the sheet type field`).toEqual([]);
+      }
+    } finally {
+      await page.evaluate(() => localStorage.setItem("lph.lang", "en"));
+    }
+  });
+
+  test("the numbers page: heading, filters and button read as one row on a desktop and stack on a phone",async ({ signedInPage: page }) => {
     const centre = async (locator: Locator) => {
       const box = (await locator.boundingBox())!;
       return box.y + box.height / 2;

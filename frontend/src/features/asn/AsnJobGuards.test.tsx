@@ -253,7 +253,7 @@ describe("the prefix question says what happens next", () => {
   it("the dialog tells that the answer prints nothing and Start has to be pressed again", async () => {
     await openJob({ prefix: match({ state: "cannot_be_checked", expected: null }) });
     await userEvent.click(await screen.findByRole("button", { name: "Confirm the prefix…" }));
-    expect(await screen.findByText(/Your answer prints nothing\. After you confirm, press Start again\./)).toBeVisible();
+    expect(await screen.findByText(/Your answer prints nothing\. After you confirm, press the print button again\./)).toBeVisible();
   });
 });
 

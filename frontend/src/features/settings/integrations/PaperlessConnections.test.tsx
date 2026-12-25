@@ -454,6 +454,8 @@ describe("the series editor", () => {
     expect(await editor.findByText(/would leave numbers of this series outside it/)).toBeVisible();
     expect(editor.getByText(/Release the ones you can on the numbers page first/)).toBeVisible();
     expect(editor.getByRole("link", { name: "Open the ASN numbers" })).toHaveAttribute("href", "/asn");
+    // The link has a line of its own: inside the sentence its touch height would pull the lines of the hint apart.
+    expect(editor.getByRole("link", { name: "Open the ASN numbers" }).parentElement).toHaveClass("block");
   });
 
   it("sends only what changed and closes with the saved series in the list", async () => {
@@ -616,7 +618,8 @@ describe("deleting", () => {
     await click("Delete Shared", await family());
     const ask = await screen.findByRole("alertdialog", { name: "Delete the series “Shared”?" });
     expect(ask).toHaveTextContent("20,000–29,999");
-    expect(ask).toHaveTextContent("Family Paperless");
+    // A connection can carry the name "Paperless": the text says that the series leaves the connection, not the program.
+    expect(ask).toHaveTextContent("from the connection “Family Paperless”.");
     expect(ask).toHaveTextContent(/Labels that were printed keep their text\. Nothing changes in Paperless\./);
     await userEvent.click(within(ask).getByRole("button", { name: "Keep series" }));
     await waitFor(() => expect(screen.queryByRole("alertdialog")).toBeNull());

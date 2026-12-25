@@ -37,7 +37,7 @@ export function PrefixConfirmDialog({ connection, prefix, isOpen, onClose }: { c
       <p className="text-small text-ink-2">
         {t`Open the settings of Paperless, or the variable PAPERLESS_CONSUMER_ASN_BARCODE_PREFIX of its container, and compare. Paperless reads a label only when it starts with its own prefix.`}
       </p>
-      <p className="text-small text-ink-2">{t`Your answer prints nothing. After you confirm, press Start again.`}</p>
+      <p className="text-small text-ink-2">{t`Your answer prints nothing. After you confirm, press the print button again.`}</p>
       {error ? (
         <p role="alert" className="text-small font-bold text-bad">
           {error}
