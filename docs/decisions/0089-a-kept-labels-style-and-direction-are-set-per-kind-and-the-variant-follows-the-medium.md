@@ -23,6 +23,7 @@ SPDX-License-Identifier: AGPL-3.0-or-later
 7. A line parked after the update stores the resolved style and direction. A repeated delivery after the kind's style changed is a new line, not a merge into the old one.
 8. The printed code is the folded short code grouped 3 + 3 with an ASCII hyphen (`7KQ-4MZ`); Kept's U+2011 hyphen has no glyph on the printer fonts.
 9. On the QL 62 mm roll a Kept label prints across only, in every style, Classic included. `along` stays a valid stored direction (tape, QL 29); on QL 62 the choice is off with its reason, and a stored `along` prints the style's automatic form with a direction note. It never fails a print and the stored value is not changed. This is a second exception to rule 5.
+10. The Tower always stands across: on every roll and tape that has a Tower form (QL 62, QL 29, P-touch 18 and 24 mm), a stored `along` draws the Tower with a direction note, never another style. The chosen style wins over a stored direction it cannot take. Sheet cells are unchanged (only `across` turns a cell).
 
 ## Context
 

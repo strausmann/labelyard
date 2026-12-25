@@ -62,12 +62,12 @@ Der Kurzcode wird in zwei Dreiergruppen mit einem gewöhnlichen Bindestrich gedr
 
 ### Richtung: nebeneinander oder gestapelt
 
-Die Richtung bestimmt, wo der QR-Code sitzt. **Längs** setzt ihn links neben den Text (nebeneinander), **Quer** über den Text (gestapelt). **Automatisch** ist der Standard und heißt „so, wie es das Medium selbst vorsieht“: auf einer QL-62-Rolle das kompakte Etikett aus rc.2 (nebeneinander), auf jedem anderen Medium längs. Nur ein ausdrückliches **Quer** zeichnet auf der QL-62-Rolle die gestapelten Formen. Der Turm ist von Natur aus gestapelt; Automatisch zeichnet ihn auf Rolle und auf Band ab 18 mm gestapelt; auf Band von 12 mm und schmaler hat er keine Form, dort wird der Kept-Stil gezeichnet.
+Die Richtung bestimmt, wo der QR-Code sitzt. **Längs** setzt ihn links neben den Text (nebeneinander), **Quer** über den Text (gestapelt). **Automatisch** ist der Standard und heißt „so, wie es das Medium selbst vorsieht“: auf einer QL-62-Rolle das kompakte Etikett aus rc.2 (nebeneinander), auf jedem anderen Medium längs. Nur ein ausdrückliches **Quer** zeichnet auf der QL-62-Rolle die gestapelten Formen. Der Turm ist von Natur aus gestapelt: Auf Rolle und auf Band ab 18 mm druckt er quer, egal welche Richtung gespeichert ist (ein gespeichertes **Längs** bleibt erhalten, und der Hub sagt, warum es nicht gilt); auf Band von 12 mm und schmaler hat er keine Form, dort wird der Kept-Stil gezeichnet.
 
 | Medium | Was die Richtung bewirkt |
 |---|---|
 | **QL-62-Rolle** | Ein Kept-Etikett druckt hier nur quer, in jedem Stil. Automatisch: das kompakte Etikett, nebeneinander, wie in rc.2. Quer: gestapelt, 62 mm breit, so lang, wie der Inhalt braucht. Längs ist gesperrt: „Die 62-mm-Rolle druckt Kept-Etiketten nur quer.“ Ein gespeichertes Längs druckt wie Automatisch. |
-| **QL-29-Rolle** | Nur längs; quer gibt es nur für den Turm. |
+| **QL-29-Rolle** | Jeder Stil außer dem Turm druckt nur längs; der Turm druckt nur quer. |
 | **QL-102-Rolle** | Keine Kept-Varianten: Klassisch druckt sein gespeichertes rc.2-Etikett (Inhaltstyp, Voreinstellung und Richtung); jeder andere Stil druckt das schlichte Etikett mit drei Zeilen, und die Richtung ändert es nicht. Die Rollen QL 38, 50 und 54 mm lehnen ein Kept-Etikett wie bisher ab. |
 | **P-touch 24 und 18 mm** | Längs: ein Streifen. Quer: gestapelt, der QR-Code über die Bandbreite, darunter der Text. |
 | **P-touch 12 mm und schmaler** | Nur längs. Quer ist gesperrt: „Dieses Band ist zu schmal für ein quer gedrucktes Etikett.“ |
