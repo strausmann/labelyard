@@ -68,12 +68,57 @@ def test_a_removed_page_renderer_is_named_and_put_back(put_back: None) -> None:
     assert page_jobs._RENDERERS["test_page"] is held
 
 
-def test_what_a_first_import_registers_is_not_a_change(put_back: None) -> None:
+def test_what_the_import_of_app_main_registers_is_not_a_change(put_back: None) -> None:
+    import app.main  # noqa: F401 - the import that registers the renderers
+    from app.page_render.test_page import render_test_page
+
     page_jobs._RENDERERS.pop("test_page", None)
     before = snapshot_registries()
-    page_jobs.register_page_renderer("test_page", lambda _p: b"")
+    page_jobs.register_page_renderer("test_page", render_test_page)
 
     assert changed_registries(before) == []
+
+
+@pytest.mark.parametrize(
+    "name", ["_RENDERERS", "_HANDLERS", "_RECOVERY_CHECKS", "_MEDIA_SOURCE_LISTENERS"]
+)
+def test_an_added_page_entry_is_named_and_removed(put_back: None, name: str) -> None:
+    registry = getattr(page_jobs, name)
+    registry.pop("probe_page", None)
+    before = snapshot_registries()
+    registry["probe_page"] = object()
+
+    assert changed_registries(before) == [f"page_jobs.{name}"]
+
+    assert "probe_page" not in registry
+
+
+#: Invented names and values: nothing here reads or prints a variable of the real environment.
+_ADDED, _CHANGED, _REMOVED = ("GUARD_PROBE_ADDED", "GUARD_PROBE_CHANGED", "GUARD_PROBE_REMOVED")
+
+
+def test_a_changed_environment_is_named_without_values_and_put_back(
+    put_back: None, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setenv(_CHANGED, "old-value")
+    monkeypatch.setenv(_REMOVED, "kept-value")
+    monkeypatch.delenv(_ADDED, raising=False)
+    before = snapshot_registries()
+    os.environ[_ADDED] = "added-value"
+    os.environ[_CHANGED] = "new-value"
+    del os.environ[_REMOVED]
+
+    assert changed_registries(before) == [f"os.environ ({_ADDED}, {_CHANGED}, {_REMOVED})"]
+
+    added = _ADDED in os.environ
+    assert added is False
+    assert (os.environ[_CHANGED], os.environ[_REMOVED]) == ("old-value", "kept-value")
+
+
+def test_a_snapshot_never_shows_the_environment(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setenv(_ADDED, "value-that-must-not-be-shown")
+    shown = "value-that-must-not-be-shown" in repr(snapshot_registries())
+    assert shown is False
 
 
 def test_every_test_runs_under_the_guard(request: pytest.FixtureRequest) -> None:
@@ -121,4 +166,43 @@ def test_the_guard_fails_the_test_that_emptied_the_registry(tmp_path: pathlib.Pa
 
     assert result.returncode == 1, result.stdout + result.stderr
     assert "test_culprit.py::test_culprit left process-wide registries changed" in result.stdout
+    assert "2 passed, 1 error" in result.stdout
+
+
+def test_the_guard_names_the_variable_a_test_left_behind(tmp_path: pathlib.Path) -> None:
+    """End to end: the culprit is named, the value is not, and the next test does not see it."""
+    (tmp_path / "test_culprit.py").write_text(
+        "import os\n"
+        "def test_culprit():\n"
+        "    os.environ['GUARD_PROBE_LEAK'] = 'value-' + 'not-to-be-shown'\n"
+        "def test_neighbour():\n"
+        "    present = 'GUARD_PROBE_LEAK' in os.environ\n"
+        "    assert present is False\n"
+    )
+    result = subprocess.run(
+        [
+            sys.executable,
+            "-m",
+            "pytest",
+            "-q",
+            "-p",
+            "tests.helpers.registry_guard",
+            "-p",
+            "no:cacheprovider",
+            "-c",
+            "/dev/null",
+            "--rootdir",
+            str(tmp_path),
+            str(tmp_path),
+        ],
+        capture_output=True,
+        text=True,
+        timeout=120,
+        check=False,
+        env={**os.environ, "PYTHONPATH": str(pathlib.Path(__file__).parents[2])},
+    )
+
+    assert result.returncode == 1, result.stdout + result.stderr
+    assert "os.environ (GUARD_PROBE_LEAK)" in result.stdout
+    assert "not-to-be-shown" not in result.stdout.split("left process-wide")[-1]
     assert "2 passed, 1 error" in result.stdout
