@@ -318,7 +318,7 @@ function Answer({ query, onNavigate, integrations, idBase, activeIndex = -1, onA
                     {label}
                   </span>
                 ) : (
-                  <Link to="/integrations/$app" params={{ app: g.app }} search={{ q: typed }} onClick={onNavigate} className="inline-flex min-h-11 items-center text-link underline underline-offset-2">
+                  <Link to="/integrations/$app" params={{ app: g.app }} search={{ q: typed, ...(data.exact.some((e) => e.app === g.app) ? { exact: true } : {}) }} onClick={onNavigate} className="inline-flex min-h-11 items-center text-link underline underline-offset-2">
                     {label}
                   </Link>
                 )}

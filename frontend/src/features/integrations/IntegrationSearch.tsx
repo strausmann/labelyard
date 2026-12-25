@@ -14,6 +14,7 @@ import { resolveInput } from "../lookup/labelUrl";
 import { looksLikeId } from "../search/idShape";
 import { SEARCH_MIN_CHARS, searchTextOf, useIntegrationSearch, useSearchText } from "../search/api";
 import { PANEL, SECONDARY_BUTTON, SECTION_HEADING } from "../ui";
+import { isLowerBound } from "./listApi";
 import { SearchHitRow } from "./SearchHitRow";
 
 export { looksLikeId };
@@ -22,8 +23,12 @@ const SKELETON_ROWS = 3;
 
 export interface IntegrationSearchProps {
   app: LookupApp;
-  /** Seeds the field and runs the search (the aggregate's "Show all N" opens the page with the query). */
+  /** Seeds the field (the `q` of the address, for an app without a list). */
   initialQuery?: string;
+  /** Where the rest of a long result goes: the list of the page takes the text. */
+  onShowAll?: (text: string) => void;
+  /** False when the page was opened for its list: the list takes the focus then. */
+  focusOnArrival?: boolean;
   /** The line under the field, in this app's words (what an ID looks like there). */
   hint?: string;
   /** False for an app that cannot list its items: there is nothing to search, any text is an ID. */
@@ -31,7 +36,7 @@ export interface IntegrationSearchProps {
 }
 
 /** The one field of an integration page: type a name and see hits, type an ID and open it. */
-export function IntegrationSearch({ app, initialQuery = "", hint, searchable = true }: IntegrationSearchProps) {
+export function IntegrationSearch({ app, initialQuery = "", hint, searchable = true, onShowAll, focusOnArrival = true }: IntegrationSearchProps) {
   const { t } = useLingui();
   const min = SEARCH_MIN_CHARS;
   const rest = useRef<HTMLDivElement>(null);
@@ -69,10 +74,17 @@ export function IntegrationSearch({ app, initialQuery = "", hint, searchable = t
   const activeName = items[current]?.name ?? "";
   const position = current + 1;
   const count = items.length;
+  // The listing answers 50 at a time and this field shows the first answer only: say so, and how many there are.
+  const total = search.data?.total ?? 0;
+  const cut = fresh && total > count;
+  const atLeast = isLowerBound(app, total > count);
+  const all = atLeast ? `${total}+` : String(total);
 
   useEffect(() => {
     // A keyboard is expected on a desktop; on a phone it would cover the page the moment it opens.
-    if (window.matchMedia?.("(pointer: fine)").matches ?? true) input.current?.focus();
+    if (focusOnArrival && (window.matchMedia?.("(pointer: fine)").matches ?? true)) input.current?.focus();
+    // Only on arrival: a later change of the address must not pull the focus away.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [app]);
 
   useEffect(() => {
@@ -230,7 +242,7 @@ export function IntegrationSearch({ app, initialQuery = "", hint, searchable = t
           <div className="flex flex-wrap items-baseline justify-between gap-x-4 gap-y-1">
             <h3 className={SECTION_HEADING}>{t`Results`}</h3>
             <span role="status" className="text-small text-ink-2">
-              {stale ? t`Searching…` : plural(search.data.total, { one: `# result for “${text}”`, other: `# results for “${text}”` })}
+              {stale ? t`Searching…` : atLeast ? t`${all} results for “${text}”` : plural(search.data.total, { one: `# result for “${text}”`, other: `# results for “${text}”` })}
             </span>
           </div>
           {showList ? (
@@ -248,7 +260,23 @@ export function IntegrationSearch({ app, initialQuery = "", hint, searchable = t
               ))}
             </ul>
           ) : null}
-          {search.data.truncated ? <p className="text-small text-ink-2">{t`Only the newest items were searched. To open an older one, enter its ID.`}</p> : null}
+          {showList && cut ? (
+            <div className="flex flex-wrap items-center gap-x-3 text-small text-ink-2">
+              <span>{plural(count, { one: "Only the first # is shown here.", other: "Only the first # are shown here." })}</span>
+              {onShowAll ? (
+                <Button
+                  onPress={() => {
+                    onShowAll(text);
+                    onChange("");
+                  }}
+                  className="press inline-flex min-h-11 cursor-pointer items-center text-link underline underline-offset-2 data-[focus-visible]:outline-3 data-[focus-visible]:outline-offset-1 data-[focus-visible]:outline-link"
+                >
+                  {t`Show all ${all} in the list below`}
+                </Button>
+              ) : null}
+            </div>
+          ) : null}
+          {search.data.truncated ?<p className="text-small text-ink-2">{t`Only the newest items were searched. To open an older one, enter its ID.`}</p> : null}
           {showList ? (
             <p className="hidden gap-4 text-small text-ink-2 sm:flex">
               <span>{t`↑ ↓ to move`}</span>

@@ -494,6 +494,10 @@ msgstr "{activeName}, {position} of {count}"
 msgid "{ahead, plural, one {# job from another computer ahead} other {# jobs from other computers ahead}}"
 msgstr "{ahead, plural, one {# job from another computer ahead} other {# jobs from other computers ahead}}"
 
+#: src/features/integrations/IntegrationSearch.tsx
+msgid "{all} results for “{text}”"
+msgstr "{all} results for “{text}”"
+
 #: src/features/settings/rules/RuleTester.tsx
 msgid "{all}: yes."
 msgstr "{all}: yes."
@@ -657,6 +661,10 @@ msgstr "{count, plural, one {Fix the entry above.} other {Fix the # entries abov
 #: src/features/settings/integrations/PaperlessConnections.tsx
 msgid "{count, plural, one {It still has # series. Delete its series first, then the connection.} other {It still has # series. Delete its series first, then the connection.}}"
 msgstr "{count, plural, one {It still has # series. Delete its series first, then the connection.} other {It still has # series. Delete its series first, then the connection.}}"
+
+#: src/features/integrations/IntegrationSearch.tsx
+msgid "{count, plural, one {Only the first # is shown here.} other {Only the first # are shown here.}}"
+msgstr "{count, plural, one {Only the first # is shown here.} other {Only the first # are shown here.}}"
 
 #: src/features/lookup/LocationPage.tsx
 msgid "{count, plural, one {Print # label} other {Print # labels}}"
@@ -1345,6 +1353,14 @@ msgstr "{total, plural, one {# number from sheet {only}.} other {# numbers from 
 #: src/features/integrations/ItemList.tsx
 msgid "{total} in all"
 msgstr "{total} in all"
+
+#: src/features/integrations/ItemList.tsx
+msgid "{total}+ in all"
+msgstr "{total}+ in all"
+
+#: src/features/integrations/ItemList.tsx
+msgid "{total}+ matches"
+msgstr "{total}+ matches"
 
 #: src/features/inbox/InboxPage.tsx
 msgid "{totalLabels, plural, one {# label} other {# labels}}"
@@ -10776,6 +10792,10 @@ msgctxt "action"
 msgid "Show all {0} packages"
 msgstr "Show all {0} packages"
 
+#: src/features/integrations/IntegrationSearch.tsx
+msgid "Show all {all} in the list below"
+msgstr "Show all {all} in the list below"
+
 #: src/features/search/AllResults.tsx
 #: src/features/settings/IppPrinterFields.tsx
 msgid "Show all {count}"
@@ -13936,6 +13956,10 @@ msgstr "This line keeps its old layout."
 #: src/features/inbox/InboxLine.tsx
 msgid "This line was parked without the item's Kept details and cannot look them up again, so it prints its generic label. Park it again from Kept to choose a style."
 msgstr "This line was parked without the item's Kept details and cannot look them up again, so it prints its generic label. Park it again from Kept to choose a style."
+
+#: src/features/integrations/ItemList.tsx
+msgid "This list can include the exact match, which the search showed apart."
+msgstr "This list can include the exact match, which the search showed apart."
 
 #: src/features/sheets/errors.ts
 msgid "This list is out of date: a number is taken, or the cells of the sheet changed since you looked. Look at the new list and print again."

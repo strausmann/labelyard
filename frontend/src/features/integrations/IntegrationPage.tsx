@@ -5,8 +5,8 @@ import { i18n, type MessageDescriptor } from "@lingui/core";
 import { msg } from "@lingui/core/macro";
 import { useLingui } from "@lingui/react";
 import { useLingui as useMacroLingui } from "@lingui/react/macro";
-import { getRouteApi, Link } from "@tanstack/react-router";
-import { useState } from "react";
+import { getRouteApi, Link, useNavigate } from "@tanstack/react-router";
+import { useCallback, useState } from "react";
 import { Button } from "react-aria-components";
 import { NotFoundPage } from "../../pages/placeholders";
 import { StatusBadge } from "../../shell/StatusBadge";
@@ -26,10 +26,10 @@ const integrationRoute = getRouteApi("/integrations/$app");
 
 export function IntegrationPage() {
   const { app } = integrationRoute.useParams();
-  const { q } = integrationRoute.useSearch();
+  const { q, exact } = integrationRoute.useSearch();
   const gate = useLookupAppGate();
   if (gate.status !== "ready") return <GateNotice status={gate.status} retry={gate.retry} />;
-  return gate.isLookupApp(app) ? <Start app={app} {...(q ? { query: q } : {})} /> : <NotFoundPage />;
+  return gate.isLookupApp(app) ? <Start key={app} app={app} query={q} exact={exact ?? false} /> : <NotFoundPage />;
 }
 
 /** The line under the search field: what the field takes besides a name, in the app's words. */
@@ -63,8 +63,16 @@ const wordsOf = (table: Partial<Record<string, MessageDescriptor>>, app: string)
   return found ? i18n._(found) : undefined;
 };
 
-function Start({ app, query }: { app: LookupApp; query?: string }) {
+function Start({ app, query, exact }: { app: LookupApp; query: string | undefined; exact: boolean }) {
   const { t } = useMacroLingui();
+  const navigate = useNavigate();
+  // The list's filter lives in the address like the filters of the other lists: replaced, no history entry per key.
+  const onQuery = useCallback(
+    (q: string | undefined) => void navigate({ to: "/integrations/$app", params: { app }, search: { q }, replace: true, resetScroll: false }),
+    [navigate, app],
+  );
+  const [jump, setJump] = useState<{ text: string; n: number }>();
+  const showAll = useCallback((text: string) => setJump((last) => ({ text, n: (last?.n ?? 0) + 1 })), []);
   const appName = useAppName()(app);
   const admin = useIsAdmin();
   const state = useIntegrationStates().find((i) => i.app === app);
@@ -95,7 +103,17 @@ function Start({ app, query }: { app: LookupApp; query?: string }) {
         <>
           <div className="grid gap-4 lg:grid-cols-[minmax(0,1.4fr)_minmax(0,1fr)]">
             <section className={`${PANEL} flex flex-col gap-4`}>
-              <IntegrationSearch key={query ?? ""} app={app} {...(query ? { initialQuery: query } : {})} searchable={state?.searchable ?? false} {...(state?.searchable && wordsOf(HINT, app) ? { hint: wordsOf(HINT, app)! } : {})} />
+              {/* An app with a list takes `q` there; one without takes it into this field. */}
+              <IntegrationSearch
+                key={state?.searchable ? "" : (query ?? "")}
+                app={app}
+                searchable={state?.searchable ?? false}
+                {...(state?.searchable
+                  ? { onShowAll: showAll, focusOnArrival: query === undefined, ...(wordsOf(HINT, app) ? { hint: wordsOf(HINT, app)! } : {}) }
+                  : query
+                    ? { initialQuery: query }
+                    : {})}
+              />
               <div>
                 <Link to="/scan" className={`${SECONDARY_BUTTON} w-full sm:w-auto`}>
                   {wordsOf(SCAN_LABEL, app) ?? t`Scan`}
@@ -104,7 +122,7 @@ function Start({ app, query }: { app: LookupApp; query?: string }) {
             </section>
             <Recent app={app} />
           </div>
-          {state?.searchable ? <ItemList key={app} app={app} /> : null}
+          {state?.searchable ? <ItemList app={app} q={query} exact={exact} onQuery={onQuery} jump={jump} /> : null}
         </>
       ) : (
         <section className={`${PANEL} flex flex-col items-start gap-3 ${SECTION_WIDTH}`}>

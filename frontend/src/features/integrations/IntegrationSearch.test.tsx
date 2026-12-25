@@ -328,6 +328,28 @@ describe("IntegrationSearch", () => {
     expect(screen.queryByRole("list", { name: "Snipe-IT results" })).toBeNull();
   });
 
+  it("says when it shows only the first hits of many, without a list to lead to", async () => {
+    await renderSearch({ routes: { "GET /api/v1/lookup/snipeit": () => page(HITS, 120) } });
+    await userEvent.type(field(), "Dell");
+    await hits();
+    expect(screen.getByText("Only the first 3 are shown here.")).toBeVisible();
+    expect(screen.queryByRole("button", { name: /Show all/ })).toBeNull();
+  });
+
+  it("says nothing about a cut when every hit is shown", async () => {
+    await renderSearch();
+    await userEvent.type(field(), "Dell");
+    await hits();
+    expect(screen.queryByText(/Only the first/)).toBeNull();
+  });
+
+  it("an app that does not count its matches says a lower bound", async () => {
+    await renderSearch({ app: "kept", routes: { "GET /api/v1/lookup/kept": () => page(HITS, 4) } });
+    await userEvent.type(field(), "Dell");
+    await screen.findByRole("list", { name: "Kept results" });
+    expect(screen.getByText("4+ results for “Dell”")).toBeVisible();
+  });
+
   it("says when the search read only the newest items", async () => {
     await renderSearch({ routes: { "GET /api/v1/lookup/snipeit": () => ({ ...page(HITS), truncated: true }) } });
     await userEvent.type(field(), "Dell");

@@ -306,7 +306,13 @@ describe("search across integrations in the top bar", () => {
     expect(within(box).getByText(/open/)).toBeVisible();
   });
 
-  it("Show all N opens the integration page with the query in the field", async () => {
+  it("Show all N tells the page when an exact match of that integration stands apart", async () => {
+    const exact = { app: "spoolman", ...hit("7", "PETG Teal 2.85 mm", { kind: "spool" }) };
+    await renderAll({ routes: { [SEARCH]: answer([SPOOLMAN], [exact]) } });
+    expect(await screen.findByRole("link", { name: "Show all 12" })).toHaveAttribute("href", "/integrations/spoolman?q=teal&exact=true");
+  });
+
+  it("Show all N opens the integration page with the query in the list's filter", async () => {
     mockApi({ [SEARCH]: answer([SPOOLMAN]), "GET /api/v1/lookup/spoolman": SPOOL_PAGE, "GET /api/v1/printers": [] });
     const { router } = await renderApp({ path: "/" });
     await userEvent.type(topField(), "teal{Enter}");
@@ -314,9 +320,10 @@ describe("search across integrations in the top bar", () => {
     expect(router.state.location.pathname).toBe("/integrations/spoolman");
     expect(router.state.location.search).toEqual({ q: "teal" });
     expect(screen.queryByRole("dialog")).toBeNull();
-    expect(await screen.findByRole("searchbox", { name: "Search or enter an ID" })).toHaveValue("teal");
-    // The page runs the search of the integration for that text, as if it had been typed there.
-    expect(await screen.findByRole("list", { name: "Spoolman results" })).toBeVisible();
+    // The list of the page holds the text and pages through every match; the search field above stays empty.
+    expect(await screen.findByRole("searchbox", { name: "Filter this list" })).toHaveValue("teal");
+    expect(screen.getByRole("searchbox", { name: "Search or enter an ID" })).toHaveValue("");
+    expect(await screen.findByRole("list", { name: "All spools" })).toBeVisible();
   });
 
   it("the arrow keys move over the hits and Enter opens the focused one", async () => {
