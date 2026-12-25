@@ -65,9 +65,11 @@ async def test_the_ptouch_backend_says_its_send_began_only_from_the_send(
 ) -> None:
     from app.printer_backends.ptouch_backend import PTouchBackend
     from app.printer_backends.snmp_helper import PreflightStatus
+    from app.printer_models.registry import ModelRegistry
     from app.services.status_block import MediaType
     from PIL import Image
 
+    ModelRegistry.ensure_discovered()  # the drivers, loaded as the app's lifespan loads them
     reading, release = asyncio.Event(), asyncio.Event()
 
     async def blocked_preflight(*_a: object, **_k: object) -> PreflightStatus:

@@ -10,11 +10,15 @@ from app.printer_backends.mock_backend import MockPrinterBackend
 
 @pytest.fixture(autouse=True)
 def reset_registry():
+    """An empty, undiscovered registry for the test; what was there comes back afterwards."""
+    saved = dict(BackendRegistry._factories)
+    saved_discovered = BackendRegistry._discovered
     BackendRegistry._factories.clear()
     BackendRegistry._discovered = False
     yield
     BackendRegistry._factories.clear()
-    BackendRegistry._discovered = False
+    BackendRegistry._factories.update(saved)
+    BackendRegistry._discovered = saved_discovered
 
 
 def test_register_and_find_by_backend_id() -> None:
