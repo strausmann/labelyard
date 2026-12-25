@@ -494,6 +494,10 @@ msgstr "{activeName}, {position} von {count}"
 msgid "{ahead, plural, one {# job from another computer ahead} other {# jobs from other computers ahead}}"
 msgstr "{ahead, plural, one {# Auftrag von einem anderen Rechner davor} other {# Aufträge von anderen Rechnern davor}}"
 
+#: src/features/integrations/IntegrationSearch.tsx
+msgid "{all} results for “{text}”"
+msgstr "{all} Ergebnisse für „{text}“"
+
 #: src/features/settings/rules/RuleTester.tsx
 msgid "{all}: yes."
 msgstr "{all}: ja."
@@ -657,6 +661,10 @@ msgstr "{count, plural, one {Korrigiere die Eingabe oben.} other {Korrigiere die
 #: src/features/settings/integrations/PaperlessConnections.tsx
 msgid "{count, plural, one {It still has # series. Delete its series first, then the connection.} other {It still has # series. Delete its series first, then the connection.}}"
 msgstr "{count, plural, one {Zu ihr gehört noch # Serie. Lösche zuerst diese Serie, dann die Verbindung.} other {Zu ihr gehören noch # Serien. Lösche zuerst ihre Serien, dann die Verbindung.}}"
+
+#: src/features/integrations/IntegrationSearch.tsx
+msgid "{count, plural, one {Only the first # is shown here.} other {Only the first # are shown here.}}"
+msgstr "{count, plural, one {Hier steht nur der erste #.} other {Hier stehen nur die ersten #.}}"
 
 #: src/features/lookup/LocationPage.tsx
 msgid "{count, plural, one {Print # label} other {Print # labels}}"
@@ -1345,6 +1353,14 @@ msgstr "{total, plural, one {# Nummer von Bogen {only}.} other {# Nummern von Bo
 #: src/features/integrations/ItemList.tsx
 msgid "{total} in all"
 msgstr "{total} insgesamt"
+
+#: src/features/integrations/ItemList.tsx
+msgid "{total}+ in all"
+msgstr "{total}+ insgesamt"
+
+#: src/features/integrations/ItemList.tsx
+msgid "{total}+ matches"
+msgstr "{total}+ Treffer"
 
 #: src/features/inbox/InboxPage.tsx
 msgid "{totalLabels, plural, one {# label} other {# labels}}"
@@ -10776,6 +10792,10 @@ msgctxt "action"
 msgid "Show all {0} packages"
 msgstr "Alle {0} Pakete anzeigen"
 
+#: src/features/integrations/IntegrationSearch.tsx
+msgid "Show all {all} in the list below"
+msgstr "Alle {all} unten in der Liste anzeigen"
+
 #: src/features/search/AllResults.tsx
 #: src/features/settings/IppPrinterFields.tsx
 msgid "Show all {count}"
@@ -13936,6 +13956,10 @@ msgstr "Diese Zeile behält ihr altes Layout."
 #: src/features/inbox/InboxLine.tsx
 msgid "This line was parked without the item's Kept details and cannot look them up again, so it prints its generic label. Park it again from Kept to choose a style."
 msgstr "Diese Zeile wurde ohne die Kept-Angaben des Artikels abgelegt und kann sie nicht erneut nachschlagen, deshalb druckt sie ihr allgemeines Etikett. Lege sie noch einmal aus Kept ab, um einen Stil zu wählen."
+
+#: src/features/integrations/ItemList.tsx
+msgid "This list can include the exact match, which the search showed apart."
+msgstr "Diese Liste kann auch den genauen Treffer enthalten, den die Suche getrennt gezeigt hat."
 
 #: src/features/sheets/errors.ts
 msgid "This list is out of date: a number is taken, or the cells of the sheet changed since you looked. Look at the new list and print again."

@@ -27,7 +27,7 @@ Eine App, die nicht eingerichtet ist, hat keine Gruppe. Eine fehlgeschlagene Gru
 
 Die meisten Apps melden, wie viele Einträge passen. Kept zählt nicht, deshalb zeigt seine Gruppe die Zahl mit einem Plus, zum Beispiel „6+“: Es sind mindestens so viele. Auch eine Suche, die Kept nicht rechtzeitig beenden konnte, zeigt das Plus.
 
-„Alle anzeigen“ öffnet die eigene Liste der App mit demselben Text. Sie blättert durch alle Treffer, damit nichts stillschweigend abgeschnitten wird. Der Eintrag, der oben steht, ist dort ebenfalls aufgeführt; die Liste kann deshalb einen mehr enthalten als die Zahl in der Gruppe. Die Liste nimmt auch einen leeren Text und zeigt dann alle Einträge, die neuesten zuerst.
+„Alle anzeigen“ öffnet die Seite der App mit deinem Text in **Diese Liste filtern**. Die Liste lädt 50 Treffer auf einmal, **Mehr anzeigen** holt die nächsten, bis zum letzten. Der Eintrag, der oben steht, ist dort ebenfalls aufgeführt; die Liste kann deshalb einen mehr enthalten als die Zahl in der Gruppe, und die Seite sagt das. Bei Kept behält die Zahl ihr Plus, solange es noch etwas zu laden gibt. Die Liste nimmt auch einen leeren Text und zeigt dann alle Einträge, die neuesten zuerst.
 
 Der Text, nach dem du suchst, wird nie in die Protokolle des Hubs geschrieben.
 
@@ -39,7 +39,7 @@ Die Suche über alle Integrationen steht in einem Dialog mit eigenem Feld und ei
 - **Zahlen:** Die Zeile unter dem Feld sagt, was gefunden wurde, zum Beispiel „7 Ergebnisse in 5 Integrationen“ oder „1 genauer Treffer · 3 weitere Ergebnisse“. Eine App, die nicht geantwortet hat, zählt nicht als beantwortet: „5 Ergebnisse in 4 von 5 Integrationen“. Die Teiltreffer einer langsamen App werden mitgezählt, als Untergrenze mit Plus. Eine Zahl mit Plus ist eine Untergrenze.
 - **Genauer Treffer:** Ein Eintrag, den eine ID benennt, steht zuerst, mit der App, aus der er stammt, und nicht noch einmal in seiner Gruppe. Zwei genaue Treffer werden beide gezeigt.
 - **Eine App, die nicht geantwortet hat,** bekommt einen ruhigen Hinweis mit **\<App\> erneut durchsuchen** (scheitert auch der zweite Versuch, steht dort „antwortet weiterhin nicht“; der Knopf und **Alle N anzeigen** warten, solange die Liste auf dem Bildschirm zu einem älteren Text gehört), und ihre Gruppe sagt, dass diesmal nicht gesucht wurde und dass das nicht „keine Ergebnisse“ heißt. Hat keine App geantwortet, sagt der Kasten das und bietet **Einstellungen › Integrationen öffnen** an.
-- **Alle N anzeigen** öffnet die Seite dieser App mit deinem Text im Feld und führt die Suche dort aus. Kept zeigt „Alle 6+ anzeigen“.
+- **Alle N anzeigen** öffnet die Seite dieser App mit deinem Text in **Diese Liste filtern** und springt zur Liste. Am Rechner steht der Cursor im Filter; auf dem Telefon öffnet sich keine Tastatur von selbst. Kept zeigt „Alle 6+ anzeigen“. Der Filter steht in der Adresse der Seite; wer von einem Eintrag zurückkommt, sieht dieselbe Liste.
 - **Sammeln:** Jeder Treffer hat **In den Druck-Eingang**, wie auf der App-Seite.
 - Namen werden in jeder App gesucht, die ihre Einträge auflisten kann. Für eine ID und für Apps, die keine Einträge auflisten können, bietet der Kasten zusätzlich einen direkten Abruf an; ein Text ohne Leerzeichen, der eine Ziffer enthält, gilt als mögliche ID.
 
@@ -51,6 +51,7 @@ Als ID nimmt das Feld: einen gedruckten Etikettenlink, einen Standort wie `loc:1
 
 Jeder Treffer zeigt sein Bild, seinen Namen, die Art des Eintrags und das, woran du ihn erkennst: Nummer, Modell und Seriennummer, dann Zustand und Ort. Ein Treffer ohne Bild zeigt einen ruhigen Platzhalter. Was die App nicht sendet, wird nicht gezeigt; Namen von Personen erscheinen nur, wenn der Schalter für Personennamen in den Einstellungen der App eingeschaltet ist.
 
+- **Viele Treffer:** Das Feld zeigt die ersten 50. Es sagt das, und **Alle … unten in der Liste anzeigen** setzt deinen Text in **Diese Liste filtern**, die durch alle Treffer blättert.
 - **Tastatur:** Der erste Treffer ist aktiv. **Pfeil hoch** und **runter** wechseln, **Enter** öffnet den aktiven Treffer, **Escape** schließt die Liste und ein zweites **Escape** leert das Feld.
 - **Öffnen oder sammeln:** Ein Klick auf die Zeile öffnet den Eintrag. **In den Druck-Eingang** rechts legt ihn in den [Druck-Eingang](/de/using/print-inbox/), ohne ihn zu öffnen.
 - **Schließen:** Die Liste schließt sich, wenn du das Feld verlässt, und kommt wieder, wenn du zurückkehrst. Die Schaltfläche **×** im Feld leert es und lässt den Cursor dort.

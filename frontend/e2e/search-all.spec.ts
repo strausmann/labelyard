@@ -64,9 +64,71 @@ test.describe("search across integrations", () => {
 
     await snipe.getByRole("link", { name: "Show all 6" }).click();
     await expect(page).toHaveURL(/\/integrations\/snipeit\?q=de$/);
+    // The text filters the page's list (which pages through every match); the search field above stays empty, and the
+    // dialog closing does not take the focus back from the filter.
+    const filter = page.getByRole("searchbox", { name: "Filter this list", exact: true });
+    await expect(filter).toHaveValue("de");
+    await expect(page.getByRole("searchbox", { name: "Search or enter an ID", exact: true })).toHaveValue("");
+    await expect(page.getByRole("list", { name: "All items" }).getByRole("listitem")).toHaveCount(6);
+    await expect(page.getByText("6 matches")).toBeVisible();
+    await expect(filter).toBeFocused();
+    await expect(page.getByRole("heading", { name: "All items" })).toBeInViewport();
+    await shot(page, "show-all-page-1280.png");
+  });
+
+  /** The Snipe-IT listing with `count` invented assets, paged like the hub (the fakes have only a handful). */
+  const manyAssets = (page: Page, count: number) =>
+    page.route(/\/api\/v1\/lookup\/snipeit\?/, async (route) => {
+      const url = new URL(route.request().url());
+      const number = Number(url.searchParams.get("page") ?? 1);
+      const size = Number(url.searchParams.get("page_size") ?? 50);
+      const items = Array.from({ length: count }, (_, index) => ({ id: `AT-${1001 + index}`, name: `Dell Latitude ${index + 1}`, detail: null, location: null, url: null }));
+      await route.fulfill({ json: { app: "snipeit", items: items.slice((number - 1) * size, number * size), page: number, page_size: size, total: count, truncated: false } });
+    });
+
+  test("on a phone, more than 50 matches are reachable to the last one, without a keyboard opening, and back leaves the page", async ({ signedInPage: page }) => {
+    await page.setViewportSize({ width: 390, height: 844 });
+    await page.emulateMedia({ reducedMotion: "reduce" });
+    // `pointer: fine` is what the page asks to know whether a keyboard would cover it.
+    await page.addInitScript(() => {
+      const real = window.matchMedia.bind(window);
+      window.matchMedia = (query) => (query === "(pointer: fine)" ? ({ ...real(query), matches: false } as MediaQueryList) : real(query));
+    });
+    await manyAssets(page, 60);
+    await page.goto("/");
+    await page.goto("/integrations/snipeit?q=Dell");
+    const heading = page.getByRole("heading", { name: "All items" });
+    await expect(heading).toBeFocused();
+    await expect(heading).toBeInViewport();
+    const rows = page.getByRole("list", { name: "All items" }).getByRole("listitem");
+    await expect(rows).toHaveCount(50);
+    await expect(page.getByText("60 matches")).toBeVisible();
+    await page.getByRole("button", { name: "Show more" }).click();
+    await expect(rows).toHaveCount(60);
+    await expect(page.getByRole("link", { name: "Dell Latitude 60", exact: true })).toBeVisible();
+    expect(await noSideScroll(page)).toBe(true);
+
+    await page.getByRole("searchbox", { name: "Filter this list", exact: true }).fill("Latitude");
+    await expect(page).toHaveURL(/\/integrations\/snipeit\?q=Latitude$/);
+    await page.goBack();
+    await expect(page).toHaveURL(/\/$/);
+  });
+
+  test("more than 50 typed matches say so and lead to the list below", async ({ signedInPage: page }) => {
+    await page.setViewportSize({ width: 1280, height: 800 });
+    await manyAssets(page, 120);
+    await page.goto("/integrations/snipeit");
     const field = page.getByRole("searchbox", { name: "Search or enter an ID", exact: true });
-    await expect(field).toHaveValue("de");
-    await expect(page.getByRole("list", { name: "Snipe-IT results" }).getByRole("listitem")).toHaveCount(6);
+    await field.fill("Dell");
+    await expect(page.getByText("Only the first 50 are shown here.")).toBeVisible();
+    await page.getByRole("button", { name: "Show all 120 in the list below" }).click();
+    await expect(field).toHaveValue("");
+    const filter = page.getByRole("searchbox", { name: "Filter this list", exact: true });
+    await expect(filter).toHaveValue("Dell");
+    await expect(filter).toBeFocused();
+    await expect(page.getByRole("heading", { name: "All items" })).toBeInViewport();
+    await expect(page.getByText("120 matches")).toBeVisible();
+    await expect(page).toHaveURL(/\?q=Dell$/);
   });
 
   test("the arrow keys move over the hits, Enter opens the focused one, and Enter on a plain name opens the first", async ({ signedInPage: page }) => {

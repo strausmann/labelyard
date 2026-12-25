@@ -47,6 +47,7 @@ import { GrocycodePage } from "../features/scan/GrocycodePage";
 import { ScanScreen } from "../features/scan/ScanScreen";
 import { SheetArchivePage } from "../features/archive/ArchivePage";
 import { parseArchiveSearch } from "../features/archive/search";
+import { SEARCH_MAX_CHARS } from "../features/search/api";
 import { parseSheetCode } from "../features/sheets/resolver";
 import { parseSheetsSearch } from "../features/sheets/search";
 import { SheetsPage } from "../features/sheets/SheetsPage";
@@ -159,6 +160,12 @@ const page = <P extends string>(path: P, component: () => React.JSX.Element) =>
   createRoute({ getParentRoute: () => rootRoute, path, component });
 
 const text = (value: unknown): string | undefined => (typeof value === "string" && value !== "" ? value : undefined);
+/** A search text from the address: `?q=42` typed by hand is read as a number. Cut to what the listing takes. */
+const queryText = (value: unknown): string | undefined => {
+  const raw = typeof value === "number" || typeof value === "boolean" ? String(value) : text(value);
+  const cut = [...(raw?.trim() ?? "")].slice(0, SEARCH_MAX_CHARS).join("");
+  return cut === "" ? undefined : cut;
+};
 const sheetTypeKey = (value: unknown): string | undefined => {
   const key = text(value);
   return key !== undefined && key.length <= 64 ? key : undefined;
@@ -246,12 +253,16 @@ const asnLabelRoute = createRoute({
   },
 });
 
-// An integration page can open with a search text (`?q=teal`, the "Show all" of the search across integrations).
+// An integration page can open with a search text (`?q=teal`, the "Show all" of the search across integrations): it
+// fills the filter of the page's list. `exact=true` says an exact match of the integration stood apart in that search.
 const integrationRoute = createRoute({
   getParentRoute: () => rootRoute,
   path: "/integrations/$app",
   component: IntegrationPage,
-  validateSearch: (search: Record<string, unknown>): { q?: string | undefined } => ({ q: text(search.q) }),
+  validateSearch: (search: Record<string, unknown>): { q?: string | undefined; exact?: boolean | undefined } => ({
+    q: queryText(search.q),
+    exact: search.exact === true || search.exact === "true" ? true : undefined,
+  }),
 });
 
 const jobsRoute = createRoute({

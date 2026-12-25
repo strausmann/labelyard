@@ -282,15 +282,7 @@ describe("sign out", () => {
 });
 
 describe("integration start page with a query", () => {
-  it("?q= seeds the search field and runs the search", async () => {
-    const { calls } = mockApi({ "GET /api/v1/lookup/snipeit": { app: "snipeit", items: [], page: 1, page_size: 25, total: 0, truncated: false } });
-    await renderApp({ path: "/integrations/snipeit?q=Dell" });
-    expect(screen.getByRole("searchbox", FIELD)).toHaveValue("Dell");
-    await screen.findByText(/No results for “Dell”/);
-    expect(calls.some((c) => c.path === "/api/v1/lookup/snipeit" && new URLSearchParams(c.search).get("q") === "Dell")).toBe(true);
-  });
-
-  it("a query that is not text is dropped", async () => {
+  it("an empty query is dropped", async () => {
     mockApi({});
     await renderApp({ path: "/integrations/snipeit?q=" });
     expect(screen.getByRole("searchbox", FIELD)).toHaveValue("");

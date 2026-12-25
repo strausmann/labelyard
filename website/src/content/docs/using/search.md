@@ -27,7 +27,7 @@ An app that is not set up has no group. A failed group can be retried on its own
 
 Most apps report how many items match. Kept does not count, so its group shows the number with a plus, for example "6+": there are at least that many. A search that Kept could not finish in time also shows the plus.
 
-"Show all" opens the app's own list with the same text. It pages through every match, so nothing is cut silently. The item shown on top is listed there too, so the list can hold one more than the number in the group. The list also takes an empty text and then shows all items, newest first.
+"Show all" opens the app's page with your text in **Filter this list**. The list loads 50 matches at a time and **Show more** brings the next ones, up to the last. The item shown on top is listed there too, so the list can hold one more than the number in the group; the page says so. For Kept the count keeps its plus while there is more to load. The list also takes an empty text and then shows all items, newest first.
 
 The text you search for is never written to the hub's logs.
 
@@ -39,7 +39,7 @@ The search across integrations lives in a dialog with its own field and a **Clos
 - **Counts:** the line under the field says what was found, for example "7 results in 5 integrations" or "1 exact match · 3 more results". An app that did not answer is not counted as answered: "5 results in 4 of 5 integrations". The partial hits of a slow app are counted, as a lower bound with a plus. A count with a plus is a lower bound.
 - **Exact match:** an item named by an ID is listed first, with the app it comes from, and not again in its group. Two exact matches are both listed.
 - **An app that did not answer** gets a calm notice with **Search \<app\> again** (it says "Still no answer" if the second try fails too; the button and **Show all** wait while the list on screen belongs to older text), and its group says "Not searched this time. This is not “no results”." If no app answered, the box says so and offers **Open Settings › Integrations**.
-- **Show all N** opens that app's page with your text in the field and runs the search there. Kept shows "Show all 6+".
+- **Show all N** opens that app's page with your text in **Filter this list** and goes to the list. On a desktop the cursor is in the filter; on a phone no keyboard opens by itself. Kept shows "Show all 6+". The filter is kept in the page address, so coming back from an item shows the same list.
 - **Collecting:** every hit has **Add to print inbox**, as on the app page.
 - Names are searched in every app that can list its items. For an ID, and for apps that cannot list items, the box also offers a direct lookup; a text without spaces that contains a digit is treated as a possible ID.
 
@@ -51,6 +51,7 @@ The field takes as an ID: a printed label link, a location such as `loc:12`, a n
 
 Each hit shows its picture, its name, what kind of item it is and what helps you recognise it: tag, model and serial number, then the state and the place. A hit without a picture shows a quiet placeholder. What the app does not send is not shown; the names of people appear only when the person-names switch in the app's settings is on.
 
+- **Many matches:** the field shows the first 50 hits. It says so, and **Show all … in the list below** puts your text into **Filter this list**, which pages through every match.
 - **Keyboard:** the first hit is active. **Arrow up** and **down** move, **Enter** opens the active hit, **Escape** closes the list and a second **Escape** empties the field.
 - **Open or collect:** a click on the row opens the item. **Add to print inbox** on the right puts the item into the [print inbox](/using/print-inbox/) without opening it.
 - **Closing:** the list closes when you leave the field and comes back when you return. The **×** button in the field empties it and keeps the cursor there.
