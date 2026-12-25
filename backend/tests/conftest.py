@@ -16,6 +16,8 @@ from collections.abc import Iterator
 import pytest
 import pytest_asyncio
 from app.compat import aiosqlite_stop_once
+from app.printer_backends import BackendRegistry
+from app.printer_models.registry import ModelRegistry
 from app.repositories.write_lock import install_statement_counter
 from sqlalchemy import Engine, event
 from sqlalchemy.ext.asyncio import async_sessionmaker, create_async_engine
@@ -24,6 +26,13 @@ from sqlmodel import SQLModel
 from tests.helpers import hang_dump
 from tests.helpers.fastapi_callable_cache import release_callable_caches
 from tests.helpers.mapper_statement_cache import release_mapper_caches
+
+# Imported here so that pytest registers them as hooks: every test leaves the process-wide
+# registries as it found them (tests/helpers/registry_guard.py).
+from tests.helpers.registry_guard import (  # noqa: F401
+    pytest_runtest_setup,
+    pytest_runtest_teardown,
+)
 
 # app.main and app.db.engine call get_settings() at import time, so the required
 # settings must exist before any test module is imported (a fixture is too late).
@@ -69,6 +78,10 @@ install_statement_counter(Engine)
 # The same for the aiosqlite workaround (omnilib/aiosqlite#403): on the ``Pool`` class, so every
 # engine a test builds has it, not only the app's (a test that hung the CI teardown had its own).
 aiosqlite_stop_once.install()
+# The drivers and backends are loaded once per process, the way the app's lifespan loads them,
+# so the registry guard compares against one state whatever ran first on a worker.
+ModelRegistry.ensure_discovered()
+BackendRegistry.ensure_discovered()
 
 
 @pytest.fixture(autouse=True)
