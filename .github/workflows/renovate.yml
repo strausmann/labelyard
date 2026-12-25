@@ -1,0 +1,138 @@
+# SPDX-FileCopyrightText: 2026 Björn Strausmann and Labelyard contributors
+# SPDX-License-Identifier: AGPL-3.0-or-later
+
+name: Renovate
+
+# Self-hosted Renovate: reads renovate.json from main and opens dependency pull
+# requests against main. Milestone branches get the updates through the
+# Milestone sync pull request. It merges an update by itself (automerge) once
+# every check is green, and only where the changed files have no code owner; see
+# CONTRIBUTING.md, "Dependency updates".
+#
+# Renovate acts as its own GitHub App (Renovate docs, "Running as a GitHub
+# App"), not as a user: the app is no bypass actor of the rulesets, so its pull
+# requests meet the code owner rule and the required checks like anyone else's.
+# Each run creates an installation token for this repository only
+# (actions/create-github-app-token) from the repository variable
+# RENOVATE_APP_CLIENT_ID (the app's client ID, not a secret) and the secret
+# RENOVATE_APP_PRIVATE_KEY. Pull requests opened with that token start the CI
+# workflows (GITHUB_TOKEN could not). Without the key and one of the two IDs the
+# run ends with a notice, not with an error.
+#
+# The action's input `app-id` is deprecated in favour of `client-id`. While the
+# variable is empty, the secret RENOVATE_APP_ID keeps the job working through the
+# second token step; once the variable is set, only the client ID is used, the
+# step with the app ID is skipped, and the secret can be deleted.
+
+on:
+  schedule:
+    - cron: '17 2 * * *'    # 02:17 UTC, before the nightly release at 04:00
+    - cron: '17 14 * * *'   # 14:17 UTC: merges what the checks of the night run cleared, and picks up security fixes
+  workflow_dispatch:
+    inputs:
+      log_level:
+        description: Renovate log level
+        type: choice
+        options: [info, debug]
+        default: info
+
+permissions:
+  contents: read
+
+concurrency:
+  group: renovate
+  cancel-in-progress: false
+
+jobs:
+  renovate:
+    name: Renovate
+    runs-on: ubuntu-24.04
+    timeout-minutes: 45
+    # The token only ever runs from the default branch.
+    if: github.ref == 'refs/heads/main'
+    # Renovate works with its own token; this job's GITHUB_TOKEN reads nothing.
+    permissions: {}
+    steps:
+      - name: Check the app credentials
+        id: app
+        env:
+          CLIENT_ID: ${{ vars.RENOVATE_APP_CLIENT_ID }}
+          APP_ID: ${{ secrets.RENOVATE_APP_ID }}
+          APP_KEY: ${{ secrets.RENOVATE_APP_PRIVATE_KEY }}
+        run: |
+          set -eu
+          mode=none
+          if [ -n "$APP_KEY" ]; then
+            if [ -n "$CLIENT_ID" ]; then mode=client; elif [ -n "$APP_ID" ]; then mode=legacy; fi
+          fi
+          echo "mode=$mode" >> "$GITHUB_OUTPUT"
+          if [ "$mode" = none ]; then
+            echo "::notice title=Renovate::The private key and the client ID (variable RENOVATE_APP_CLIENT_ID, or the secret RENOVATE_APP_ID) are not both set. Renovate did not run."
+            {
+              echo "### Renovate did not run"
+              echo
+              echo "The GitHub App is not configured; see the comment at the top of .github/workflows/renovate.yml."
+            } >> "$GITHUB_STEP_SUMMARY"
+          elif [ "$mode" = legacy ]; then
+            echo "::warning title=Renovate::The variable RENOVATE_APP_CLIENT_ID is not set; the deprecated app ID is used. Set the variable to the app's client ID."
+          fi
+
+      # The token is limited to this repository by leaving `owner` and
+      # `repositories` out: the action then takes GITHUB_REPOSITORY. Do not pass
+      # `owner` alone, or an empty `repositories`: the action then creates a token
+      # for ALL repositories of the installation. The token expires after an hour
+      # and is revoked when the job ends.
+      - name: Installation token of the Renovate app
+        id: token
+        if: steps.app.outputs.mode == 'client'
+        uses: actions/create-github-app-token@f418cff399f7aef4c2f0ad47e25ca7a6abbdd6fc # v3.4.0
+        with:
+          client-id: ${{ vars.RENOVATE_APP_CLIENT_ID }}
+          private-key: ${{ secrets.RENOVATE_APP_PRIVATE_KEY }}
+          permission-administration: read
+          permission-checks: write
+          permission-contents: write
+          permission-issues: write
+          permission-metadata: read
+          permission-pull-requests: write
+          permission-statuses: write
+          permission-vulnerability-alerts: read
+          permission-workflows: write
+
+      # The same token with the deprecated `app-id` input, only while the client ID is not set.
+      - name: Installation token of the Renovate app (app ID)
+        id: token-legacy
+        if: steps.app.outputs.mode == 'legacy'
+        uses: actions/create-github-app-token@f418cff399f7aef4c2f0ad47e25ca7a6abbdd6fc # v3.4.0
+        with:
+          app-id: ${{ secrets.RENOVATE_APP_ID }}
+          private-key: ${{ secrets.RENOVATE_APP_PRIVATE_KEY }}
+          permission-administration: read
+          permission-checks: write
+          permission-contents: write
+          permission-issues: write
+          permission-metadata: read
+          permission-pull-requests: write
+          permission-statuses: write
+          permission-vulnerability-alerts: read
+          permission-workflows: write
+
+      - name: Renovate
+        if: steps.app.outputs.mode != 'none'
+        uses: renovatebot/github-action@ebcbb513d07ead4d9c0c2139064301db05e84a3e # v46.3.15
+        with:
+          token: ${{ steps.token.outputs.token || steps.token-legacy.outputs.token }}
+          # The image that holds the token, pinned by version and digest
+          # (Renovate updates it, renovate.json).
+          renovate-image: ghcr.io/renovatebot/renovate:44.264.0@sha256:a5f6f69c9e9ef45379f644816a029e852174eeba071a360c59e7731437245a52
+        env:
+          RENOVATE_REPOSITORIES: ${{ github.repository }}
+          # renovate.json is in the repository; no onboarding pull request.
+          RENOVATE_ONBOARDING: 'false'
+          RENOVATE_REQUIRE_CONFIG: required
+          # The app's bot account, written out instead of detected: commits and
+          # pull requests carry this identity (GitHub's noreply form
+          # <user ID>+<login>@users.noreply.github.com).
+          RENOVATE_USERNAME: strausmann-renovate[bot]
+          RENOVATE_GIT_AUTHOR: strausmann-renovate[bot] <361120260+strausmann-renovate[bot]@users.noreply.github.com>
+          LOG_LEVEL: ${{ inputs.log_level || 'info' }}

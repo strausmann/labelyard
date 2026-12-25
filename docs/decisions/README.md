@@ -107,6 +107,7 @@ Each ADR follows the [Nygard format](https://cognitect.com/blog/2011/11/15/docum
 | [0089](0089-a-kept-labels-style-and-direction-are-set-per-kind-and-the-variant-follows-the-medium.md) | A Kept label's style and direction are set per kind and the variant follows the medium; the rc.2 label stays as the Classic style and every configured install migrates to it | Accepted |
 | [0090](0090-the-qr-of-a-kept-label-follows-the-medium.md) | The QR of a Kept label follows the medium: the address from 12 mm tape, QL rolls and sheet cells up, the bare short code on 9 and 6 mm tape; the web address is needed only where the address is printed | Accepted |
 | [0091](0091-a-kept-label-shows-the-full-place-path.md) | A Kept thing label shows the full place path (`UG › Büro`, no location, no "In"); a path that does not fit is cut at the front | Accepted |
+| [0092](0092-dependencies-are-updated-by-self-hosted-renovate.md) | Dependencies are updated by self-hosted Renovate | Accepted |
 
 The [decision register](register.md) lists the short `D<n>` labels cited in code.
 
