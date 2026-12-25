@@ -101,6 +101,19 @@ def test_majors_never_merge_by_themselves() -> None:
     assert CONFIG["lockFileMaintenance"]["automerge"] is False
 
 
+def test_capped_dependencies_never_merge_by_themselves() -> None:
+    pyproject = (REPO_ROOT / "backend" / "pyproject.toml").read_text(encoding="utf-8")
+    capped = set(re.findall(r'^\s*"([A-Za-z0-9_-]+)>=[0-9.]+,<', pyproject, re.MULTILINE))
+    assert capped
+    held = [
+        i
+        for i, r in enumerate(RULES)
+        if r.get("automerge") is False and capped <= set(r.get("matchPackageNames", []))
+    ]
+    assert held, f"no rule holds back {sorted(capped)}"
+    assert held[-1] > max(i for i, _ in _automerge_rules())
+
+
 def test_commit_types_give_the_right_release() -> None:
     """Ordinary updates release nothing; a security fix of a shipped dependency does."""
     default = next(i for i, r in enumerate(RULES) if r.get("matchFileNames") == ["**"])

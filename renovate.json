@@ -200,6 +200,11 @@
       "automerge": true
     },
     {
+      "description": "Capped in backend/pyproject.toml on purpose: a wider cap is checked by hand.",
+      "matchPackageNames": ["brother-ql-next", "reportlab"],
+      "automerge": false
+    },
+    {
       "description": "The package manager and the engine floor are merged by hand.",
       "matchDepTypes": ["engines", "packageManager"],
       "automerge": false
