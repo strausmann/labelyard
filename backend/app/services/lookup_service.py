@@ -20,7 +20,6 @@ from __future__ import annotations
 
 import asyncio
 import logging
-import re
 from collections.abc import Awaitable
 from typing import Final
 
@@ -150,10 +149,6 @@ def cap_hit_text(hit: LookupHit) -> LookupHit:
     )
 
 
-#: An id the way labels and lists write it: ``#12``, ``#AT-0188``.
-_HASH_ID = re.compile(r"\s*#([^#\s](?:.*\S)?)\s*")
-
-
 def typed_id(identifier: str) -> str:
     """``identifier`` as the integrations take it: ``#12`` is the item with the id 12.
 
@@ -161,8 +156,11 @@ def typed_id(identifier: str) -> str:
     else stays as typed, because an all-digit text may be a barcode and a leading zero is
     part of it.
     """
-    found = _HASH_ID.fullmatch(identifier)
-    return found[1] if found else identifier
+    text = identifier.strip()
+    bare = text[1:]
+    if not text.startswith("#") or not bare or bare[0] == "#" or bare[0].isspace():
+        return identifier
+    return bare
 
 
 class AppLookupService:
