@@ -21,7 +21,7 @@ SPDX-License-Identifier: AGPL-3.0-or-later
 4. At most 5 MiB are read, abandoned at the cap, with `Accept-Encoding: identity`. Only JPEG, PNG or WebP, declared type and first bytes agreeing; SVG and all else refused. The declared pixel size (cap 40 megapixels) is checked before decoding. Connect and read time out after 5 s, the fetch after 10 s.
 5. D90 — pictures are decoded one at a time on their own executor. At most 64 pictures and 64 MiB wait; over that the answer is `429 rate_limit_exceeded` with `Retry-After`, or the cached copy when there is one. A request deadline ends the waiting, not the running decode's slot.
 6. Pictures are cached on disk, bounded by a budget and a time to live (eviction is automatic), keyed to base address and credential. The hub drops an integration's pictures itself when its address or token changes; a manual purge needs admin scope.
-7. The answer is `Cache-Control: private, no-cache` with an `ETag`: the browser asks again every time and gets `304` when nothing changed.
+7. The answer is `Cache-Control: private, no-cache` with an `ETag`: the browser asks again every time and gets `304` when nothing changed. These requests take from a picture limit of their own, ten times the per-minute limit of the key, so a list of pictures never uses up the limit for printing and the rest of the API.
 8. The browser never receives an upstream address, path or token. Every failure has a fixed code and text; why a picture was refused stays internal (0068).
 
 ## Context
@@ -38,6 +38,7 @@ Hits and item pages need a picture to tell similar items apart. The pictures sit
 
 ## Consequences
 
+- One key can make the hub ask an app for up to ten times as many new pictures a minute as before; the four fetches per app and the decode queue still bound the work.
 - Every new picture costs one decode and one encode; a burst of uncached pictures is answered partly with "busy".
 - An app whose picture is on another host than its configured address shows none.
 - A self-hosted app on the same machine keeps working: loopback is no more than the admin configured.
