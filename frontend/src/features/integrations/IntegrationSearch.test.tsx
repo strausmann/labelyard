@@ -59,6 +59,7 @@ interface Options {
   initialQuery?: string;
   routes?: Record<string, unknown>;
   searchable?: boolean;
+  session?: typeof SIGNED_IN;
 }
 
 async function renderSearch(o: Options = {}) {
@@ -72,7 +73,7 @@ async function renderSearch(o: Options = {}) {
   const router = createRouter({ routeTree: root.addChildren([item]), history: createMemoryHistory({ initialEntries: ["/"] }) });
   const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
   client.setQueryData(INFO_KEY, INFO);
-  client.setQueryData(SESSION_KEY, SIGNED_IN);
+  client.setQueryData(SESSION_KEY, o.session ?? SIGNED_IN);
   render(
     <QueryClientProvider client={client}>
       <I18nProvider i18n={i18n}>
@@ -173,6 +174,29 @@ describe("IntegrationSearch", () => {
     await userEvent.click(screen.getByRole("button", { name: "Search again" }));
     expect((await hits()).length).toBe(3);
     expect(calls.length).toBeGreaterThan(before);
+  });
+
+  it.each([
+    ["the hub itself does not answer", () => Promise.reject(new TypeError("Failed to fetch")), "The server cannot be reached.", "Check your network, then search again."],
+    ["the app is not set up", () => respond(503, { error_code: "integration_not_configured" }), "Snipe-IT is not set up.", "Ask an admin to set it up."],
+    ["the hub fails on its own", () => respond(500, { error_code: "internal_error" }), "The search could not be completed.", "Try again in a moment."],
+  ])("names the real cause when %s", async (_name, answer, headline, way) => {
+    await renderSearch({ session: { ...SIGNED_IN, scope: "print" }, routes: { "GET /api/v1/lookup/snipeit": answer } });
+    await userEvent.type(field(), "Dell");
+    const alert = await screen.findByRole("alert", undefined, { timeout: 12_000 });
+    expect(alert).toHaveTextContent(headline);
+    expect(alert).toHaveTextContent(way);
+    expect(alert).not.toHaveTextContent("Snipe-IT could not be reached.");
+    expect(alert).not.toHaveTextContent("Check the connection in Settings");
+  });
+
+  it("sends only an admin to the settings when the app does not answer", async () => {
+    await renderSearch({ session: { ...SIGNED_IN, scope: "print" }, routes: { "GET /api/v1/lookup/snipeit": () => respond(502, { error_code: "integration_lookup_failed" }) } });
+    await userEvent.type(field(), "Dell");
+    const alert = await screen.findByRole("alert", undefined, { timeout: 12_000 });
+    expect(alert).toHaveTextContent("Snipe-IT could not be reached.");
+    expect(alert).toHaveTextContent("Ask an admin to check the connection.");
+    expect(alert).not.toHaveTextContent("in Settings");
   });
 
   it("the add button shows the words the app uses elsewhere and its name contains them", async () => {
@@ -350,10 +374,12 @@ describe("IntegrationSearch", () => {
     expect(screen.getByText("4+ results for “Dell”")).toBeVisible();
   });
 
-  it("says when the search read only the newest items", async () => {
+  it("says when the search read only a part of the items, without saying which part", async () => {
     await renderSearch({ routes: { "GET /api/v1/lookup/snipeit": () => ({ ...page(HITS), truncated: true }) } });
     await userEvent.type(field(), "Dell");
     await hits();
-    expect(screen.getByText(/Only the newest items were searched/)).toBeVisible();
+    // Grocy reads by name and Snipe-IT can read locations first: "the newest" would be untrue for them.
+    expect(screen.getByText("Only a part of the items was searched. To open one that is missing here, enter its ID.")).toBeVisible();
+    expect(screen.queryByText(/newest/)).toBeNull();
   });
 });

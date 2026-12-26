@@ -6,7 +6,9 @@ import { useLingui } from "@lingui/react/macro";
 import { Link, useNavigate } from "@tanstack/react-router";
 import { useEffect, useId, useRef, useState, type KeyboardEvent } from "react";
 import { Button } from "react-aria-components";
+import { ApiError } from "../../api/client";
 import { CloseIcon, SearchIcon } from "../../shell/icons";
+import { useIsAdmin } from "./api";
 import { useInboxErrorText } from "../inbox/errors";
 import { defaultContentTypeFor, useAppName, useUsesServerDefaults } from "../lookup/apps";
 import { useCart, type LookupApp } from "../lookup/cart";
@@ -33,6 +35,37 @@ export interface IntegrationSearchProps {
   hint?: string;
   /** False for an app that cannot list its items: there is nothing to search, any text is an ID. */
   searchable?: boolean;
+}
+
+/**
+ * Why the search has no answer. The hub that was not reached, an app that is not set up, an app that did not answer and a
+ * failure of the hub itself ask different things of the person; only the third is about the app's connection.
+ */
+function SearchFailure({ error, appName }: { error: unknown; appName: string }) {
+  const { t } = useLingui();
+  const admin = useIsAdmin();
+  const failure = error instanceof ApiError ? error : null;
+  const [headline, way] =
+    failure?.status === 0
+      ? [t`The server cannot be reached.`, t`Nothing was changed. Check your network, then search again.`]
+      : failure?.code === "integration_not_configured"
+        ? [t`${appName} is not set up.`, admin ? t`Set up the connection in Settings, then search again.` : t`Ask an admin to set it up.`]
+        : failure?.code === "integration_lookup_failed" || failure?.status === 502 || failure?.status === 504
+          ? [
+              t`${appName} could not be reached.`,
+              admin
+                ? t`The search did not get an answer. Nothing was changed. Check the connection in Settings, then search again.`
+                : t`The search did not get an answer. Nothing was changed. Ask an admin to check the connection.`,
+            ]
+          : [t`The search could not be completed.`, t`Nothing was changed. Try again in a moment.`];
+  return (
+    <div role="alert" className="flex gap-3 rounded-r2 border border-line-strong bg-sunken p-3">
+      <div className="flex flex-col gap-1">
+        <strong>{headline}</strong>
+        <span className="text-ink-2">{way}</span>
+      </div>
+    </div>
+  );
 }
 
 /** The one field of an integration page: type a name and see hits, type an ID and open it. */
@@ -205,12 +238,7 @@ export function IntegrationSearch({ app, initialQuery = "", hint, searchable = t
 
       {typed && search.isError ? (
         <div className="flex flex-col gap-3">
-          <div role="alert" className="flex gap-3 rounded-r2 border border-line-strong bg-sunken p-3">
-            <div className="flex flex-col gap-1">
-              <strong>{t`${appName} could not be reached.`}</strong>
-              <span className="text-ink-2">{t`The search did not get an answer. Nothing was changed. Check the connection in Settings, then search again.`}</span>
-            </div>
-          </div>
+          <SearchFailure error={search.error} appName={appName} />
           <div>
             <Button onPress={() => void search.refetch()} className={SECONDARY_BUTTON}>
               {t`Search again`}
@@ -276,7 +304,7 @@ export function IntegrationSearch({ app, initialQuery = "", hint, searchable = t
               ) : null}
             </div>
           ) : null}
-          {search.data.truncated ? <p className="text-small text-ink-2">{t`Only the newest items were searched. To open an older one, enter its ID.`}</p> : null}
+          {search.data.truncated ? <p className="text-small text-ink-2">{t`Only a part of the items was searched. To open one that is missing here, enter its ID.`}</p> : null}
           {showList ? (
             <p className="hidden gap-4 text-small text-ink-2 sm:flex">
               <span>{t`↑ ↓ to move`}</span>
