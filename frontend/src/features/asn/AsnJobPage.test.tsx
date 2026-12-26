@@ -780,6 +780,10 @@ describe("a read that failed is not a read that found nothing", () => {
     await openJob({ extra: { "GET /api/v1/printers": never } });
     expect(await screen.findByRole("button", { name: /Page printer/ })).toHaveTextContent("Reading the printers…");
     expect(screen.queryByText("No page printer is enabled")).toBeNull();
+    // The count is filled in: the preview must not ask for it when it is the printer that is missing.
+    // The sheet types arrive on their own: until then the panel waits for those.
+    expect(await screen.findByText("The numbers appear as soon as there is a page printer to print on.")).toBeVisible();
+    expect(screen.queryByText("Choose how many labels to print to see their numbers.")).toBeNull();
   });
 
   it("printers that could not be read say so and can be read again", async () => {

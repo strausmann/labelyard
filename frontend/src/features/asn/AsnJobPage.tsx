@@ -587,6 +587,7 @@ function JobForm({ series, initial }: { series: Series; initial: string | null }
                 error={previewError && previewError.code !== "integration_lookup_failed" ? errorText(previewError) : null}
                 incomplete={request === null}
                 noType={typeStatus !== "ready"}
+                noPrinter={printer === null}
                 mode={mode}
                 freeCells={startedSheet?.free_cells ?? 0}
                 checkedAt={previewQuery.dataUpdatedAt}
@@ -717,6 +718,7 @@ function PreviewBody({
   error,
   incomplete,
   noType,
+  noPrinter,
   mode,
   freeCells,
   checkedAt,
@@ -731,6 +733,7 @@ function PreviewBody({
   error: string | null;
   incomplete: boolean;
   noType: boolean;
+  noPrinter: boolean;
   mode: "new" | "use_up";
   freeCells: number;
   checkedAt: number;
@@ -755,6 +758,8 @@ function PreviewBody({
     );
   }
   if (noType) return <p className="text-ink-2">{t`The numbers appear as soon as there is a sheet type to print on.`}</p>;
+  // Without a printer there is nothing to ask for, whatever the count says: it is not the count that is missing.
+  if (noPrinter) return <p className="text-ink-2">{t`The numbers appear as soon as there is a page printer to print on.`}</p>;
   if (incomplete) return <p className="text-ink-2">{t`Choose how many labels to print to see their numbers.`}</p>;
   if (stalled) return <StillReading onAsk={onAsk} />;
   if (reading || loading || ready === null || entry === null) {

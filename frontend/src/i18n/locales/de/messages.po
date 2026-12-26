@@ -12722,6 +12722,10 @@ msgid "The number of rows"
 msgstr "Die Zeilenzahl"
 
 #: src/features/asn/AsnJobPage.tsx
+msgid "The numbers appear as soon as there is a page printer to print on."
+msgstr "Die Nummern erscheinen, sobald es einen Seitendrucker zum Drucken gibt."
+
+#: src/features/asn/AsnJobPage.tsx
 msgid "The numbers appear as soon as there is a sheet type to print on."
 msgstr "Die Nummern erscheinen, sobald es einen Bogentyp zum Bedrucken gibt."
 
