@@ -16,7 +16,7 @@ Suchergebnisse und Eintragsseiten zeigen ein Bild des Eintrags, wenn die App ein
 
 ## Im Browser
 
-Der Browser darf ein Bild behalten, fragt den Hub aber vor jeder Verwendung (`Cache-Control: private, no-cache`); solange das Bild gleich ist, kommt ein kurzes `304` zurück. Nach dem Abmelden werden Bilder also nicht mehr aus dem Browser-Cache gezeigt. In einem Browser, der mit einem API-Schlüssel angemeldet ist, zählt jede dieser Nachfragen zum Minutenlimit des Schlüssels; ein deswegen abgewiesenes Bild erscheint als Platzhalter, bis die Seite neu geöffnet wird.
+Der Browser darf ein Bild behalten, fragt den Hub aber vor jeder Verwendung (`Cache-Control: private, no-cache`); solange das Bild gleich ist, kommt ein kurzes `304` zurück. Nach dem Abmelden werden Bilder also nicht mehr aus dem Browser-Cache gezeigt. Für einen API-Schlüssel und für einen damit angemeldeten Browser haben Bilder ein eigenes Limit: das Zehnfache des [Minutenlimits](/de/admin/api-keys/#ratenlimits) des Schlüssels, als Standard also 600 pro Minute. Eine Liste anzuzeigen nimmt den übrigen Anfragen des Schlüssels und dem Drucken nichts weg. Über dem Bilder-Limit antwortet der Hub mit `429` `rate_limit_exceeded`, und das Bild erscheint als Platzhalter, bis die Seite neu geöffnet wird.
 
 Müssen viele große Bilder gleichzeitig verkleinert werden, macht der Hub eines nach dem anderen und lässt höchstens 64 (und 64 MiB Daten) warten. Darüber hinaus wird ein Bild, von dem er keine Kopie hat, mit `429 rate_limit_exceeded` und `Retry-After` beantwortet.
 

@@ -16,7 +16,7 @@ Search results and item pages show a picture of the item when the app has one. T
 
 ## In the browser
 
-The browser may keep a picture, but it asks the hub before every use (`Cache-Control: private, no-cache`); while the picture is the same, the answer is a short `304`. So after signing out, the pictures are not shown from the browser's cache any more. In a browser signed in with an API key, each of these checks counts towards the key's per-minute limit; a picture that is refused for that shows as a placeholder until the page is opened again.
+The browser may keep a picture, but it asks the hub before every use (`Cache-Control: private, no-cache`); while the picture is the same, the answer is a short `304`. So after signing out, the pictures are not shown from the browser's cache any more. For an API key, and for a browser signed in with one, pictures have a limit of their own: ten times the key's [per-minute limit](/admin/api-keys/#rate-limits), so 600 a minute by default. Showing a list takes nothing from the key's other requests or from printing. Above the picture limit the hub answers `429` `rate_limit_exceeded`, and the picture shows as a placeholder until the page is opened again.
 
 When many large pictures have to be shrunk at once, the hub does one at a time and lets at most 64 (and 64 MiB of data) wait. Beyond that a picture it has no copy of is answered `429 rate_limit_exceeded` with `Retry-After`.
 

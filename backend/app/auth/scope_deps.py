@@ -48,3 +48,6 @@ require_admin = require_scope("admin")
 require_read_stream = require_scope(
     "read", own_session=True
 )  # long-lived streams: no pinned DB session
+require_read_picture = require_scope(
+    "read", bucket="picture"
+)  # item pictures: the key's own, larger bucket

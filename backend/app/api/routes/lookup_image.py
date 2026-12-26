@@ -22,7 +22,7 @@ from pydantic import BaseModel
 
 from app.api.routes.lookup import AppLiteral
 from app.auth.dependencies import AuthContext
-from app.auth.scope_deps import require_admin, require_read
+from app.auth.scope_deps import require_admin, require_read_picture
 from app.images.errors import ImageBusy, ImageError
 from app.images.service import ImageService
 from app.schemas.print_request import LOOKUP_IDENTIFIER_MAX
@@ -30,7 +30,7 @@ from app.services.errors import IntegrationNotConfiguredError
 
 router = APIRouter(prefix="/api/v1/lookup", tags=["lookup"])
 
-ReadAuthDep = Annotated[AuthContext, Depends(require_read)]
+PictureAuthDep = Annotated[AuthContext, Depends(require_read_picture)]
 AdminAuthDep = Annotated[AuthContext, Depends(require_admin)]
 
 _ERROR_RESPONSES: dict[int | str, dict[str, object]] = {
@@ -39,8 +39,8 @@ _ERROR_RESPONSES: dict[int | str, dict[str, object]] = {
     422: {"description": "Unknown integration or size."},
     429: {
         "description": (
-            "Too many pictures are waiting to be decoded, or the key's per-minute limit "
-            "(`rate_limit_exceeded`), with Retry-After."
+            "Too many pictures are waiting to be decoded, or the key's picture limit, ten "
+            "times its per-minute limit (`rate_limit_exceeded`), with Retry-After."
         )
     },
     502: {"description": "The picture was refused or could not be fetched."},
@@ -88,7 +88,7 @@ async def item_image(
     app: AppLiteral,
     entity_id: Annotated[str, Path(max_length=LOOKUP_IDENTIFIER_MAX)],
     request: Request,
-    _auth: ReadAuthDep,
+    _auth: PictureAuthDep,
     size: Annotated[Literal["thumb", "detail"], Query(description="Long edge: 160 or 640 px")] = (
         "thumb"
     ),

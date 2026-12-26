@@ -15491,7 +15491,7 @@ export interface operations {
                 };
                 content?: never;
             };
-            /** @description Too many pictures are waiting to be decoded, or the key's per-minute limit (`rate_limit_exceeded`), with Retry-After. */
+            /** @description Too many pictures are waiting to be decoded, or the key's picture limit, ten times its per-minute limit (`rate_limit_exceeded`), with Retry-After. */
             429: {
                 headers: {
                     [name: string]: unknown;
