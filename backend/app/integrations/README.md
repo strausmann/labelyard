@@ -5,7 +5,7 @@ SPDX-License-Identifier: AGPL-3.0-or-later
 
 # Integration Plugins
 
-Lookup clients for external apps (Snipe-IT, Spoolman, Grocy,
+Clients for external apps (Snipe-IT, Spoolman, Grocy, Kept, Paperless-ngx,
 third-party) live here. Each plugin implements the `IntegrationPlugin`
 protocol from `base.py` and registers itself via setuptools
 entry-points.
