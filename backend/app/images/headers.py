@@ -69,8 +69,8 @@ MAX_WEBP_CHUNKS = 4096
 
 _PNG_SIGNATURE = b"\x89PNG\r\n\x1a\n"
 _PNG_COMPRESSED = (b"zTXt", b"iTXt", b"iCCP")
-_JPEG_FRAMES = frozenset({0xC0, 0xC1, 0xC2, 0xC3})
-"""Baseline, extended, progressive and lossless, all Huffman-coded. Arithmetic coding
+_JPEG_FRAMES = frozenset({0xC0, 0xC1, 0xC2})
+"""Baseline, extended and progressive, all Huffman-coded: what browsers show. Arithmetic coding
 decodes for seconds a scan out of no data at all (10 s for 50 scans at 40 megapixels)."""
 _JPEG_SEGMENTS = _JPEG_FRAMES | {0xC4, 0xDA, 0xDB, 0xDC, 0xDD, 0xFE, *range(0xE0, 0xF0)}
 """The only markers accepted, each with a length behind it (frames, DHT, SOS, DQT, DNL,

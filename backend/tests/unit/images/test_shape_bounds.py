@@ -95,10 +95,11 @@ def test_the_converted_source_is_released_before_scaling(
     assert released == [True]
 
 
-@pytest.mark.parametrize("marker", [0xC5, 0xC6, 0xC7, 0xC9, 0xCA, 0xCB, 0xCD, 0xCE, 0xCF])
-def test_an_arithmetic_or_hierarchical_jpeg_is_refused(marker: int) -> None:
-    """A 40 megapixel arithmetic JPEG
-    with 50 scans and no data decoded for 8 to 10 s. No camera or editor writes such files."""
+@pytest.mark.parametrize("marker", [0xC3, 0xC5, 0xC6, 0xC7, 0xC9, 0xCA, 0xCB, 0xCD, 0xCE, 0xCF])
+def test_a_jpeg_no_camera_writes_is_refused(marker: int) -> None:
+    """Arithmetic, lossless and hierarchical frames. A 40 megapixel arithmetic JPEG
+    with 50 scans and no data decoded for 8 to 10 s, and the scan budget does not count the
+    components of a lossless one. No browser shows them, no camera or editor writes them."""
     data = bytearray(_jpeg(8, 8))
     data[data.index(b"\xff\xc0") + 1] = marker
     assert _refused(bytes(data)) is ImageRefusedReason.DECODE_FAILED
@@ -110,7 +111,7 @@ def test_a_jpeg_with_an_arithmetic_conditioning_table_is_refused() -> None:
     assert _refused(with_table) is ImageRefusedReason.DECODE_FAILED
 
 
-@pytest.mark.parametrize("marker", [0xC0, 0xC1, 0xC2, 0xC3])
+@pytest.mark.parametrize("marker", [0xC0, 0xC1, 0xC2])
 def test_the_huffman_frames_pass(marker: int) -> None:
     data = bytearray(_jpeg(8, 8))
     data[data.index(b"\xff\xc0") + 1] = marker
