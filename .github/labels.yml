@@ -179,7 +179,7 @@
   description: "Hacktoberfest-eligible task"
 
 # ============================================================================
-# Dependabot ecosystem labels
+# Dependency update labels (set by Renovate, renovate.json)
 # ============================================================================
 - name: "dependencies"
   color: "0366d6"

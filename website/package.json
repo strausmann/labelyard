@@ -16,11 +16,11 @@
     "test": "node --test scripts/*.test.mjs"
   },
   "dependencies": {
-    "@astrojs/markdown-satteri": "0.5.0",
-    "@astrojs/starlight": "0.43.2",
+    "@astrojs/markdown-satteri": "0.5.1",
+    "@astrojs/starlight": "0.43.4",
     "@fontsource/atkinson-hyperlegible": "5.3.1",
     "@fontsource/atkinson-hyperlegible-mono": "5.3.1",
-    "astro": "7.5.0",
+    "astro": "7.5.3",
     "starlight-links-validator": "0.27.2",
     "starlight-openapi": "0.27.2"
   },

@@ -340,7 +340,7 @@ The hub's catalog holds these sheet types; a fresh installation starts without a
 - **Printer protocols**: `nbuchwitz/ptouch` (PT-Series), `LunarEclipse363/brother_ql_next` (QL-Series, the maintained fork of `pklaus/brother_ql`), `pysnmp` for status polling; an own IPP client over `httpx` for page printers ([ADR 0050](docs/decisions/0050-ipp-page-printers-backend-kind.md)), with `reportlab` drawing the PDF pages
 - **Web UI** (built into the backend image from `frontend/`): React + TypeScript, Vite, PWA (manifest + service worker + camera scanning) — [ADR 0048](docs/decisions/0048-react-typescript-web-ui.md)
 - **Container**: Docker (multi-stage, one image), GHCR + Docker Hub publishing, multi-arch (amd64 + arm64)
-- **CI/CD**: GitHub Actions, semantic-release, Dependabot
+- **CI/CD**: GitHub Actions, semantic-release, Renovate
 
 ## Container images and tags
 
