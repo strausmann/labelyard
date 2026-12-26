@@ -73,10 +73,13 @@ export function PrefixRows({ entry, state, onConfirm }: { entry: SeriesEntry; st
             ? t`Paperless reads a prefix that Labelyard cannot print. Change the prefix in Paperless; it cannot be confirmed here.`
             : t`Paperless expects ${expected}, but the labels of this connection start with ${configured}. Change the prefix in the settings. Nothing can be printed until it matches.`}
         </span>
+        <Button className={`${SECONDARY_BUTTON} h-9 self-start`} onPress={() => void query.refetch()}>
+          {t`Check again`}
+        </Button>
       </div>
     );
   } else if (check.confirmed) {
-    badge = <StatusBadge state="ok" label={t`Confirmed by you`} />;
+    badge = <StatusBadge state="ok" label={t`Confirmed`} />;
   } else {
     badge = (
       <>

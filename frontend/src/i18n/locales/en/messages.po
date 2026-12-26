@@ -3485,8 +3485,8 @@ msgid "confirmed"
 msgstr "confirmed"
 
 #: src/features/asn/PrefixRows.tsx
-msgid "Confirmed by you"
-msgstr "Confirmed by you"
+msgid "Confirmed"
+msgstr "Confirmed"
 
 #: src/features/overview/OverviewPage.tsx
 msgid "Connect an app"

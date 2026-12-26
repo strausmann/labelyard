@@ -252,7 +252,11 @@ export const useAsnPreview = (request: AsnPreviewIn | null, options: { paused?: 
     },
   });
 
-/** `GET .../prefix-check`: one live read of Paperless per call; never polled, the age is computed from `checked_at`. */
+/**
+ * `GET .../prefix-check`: one live read of Paperless per call; never polled, the age is computed from `checked_at`. A prefix
+ * that matches stays. A mismatch is what the person goes off to repair, often in Paperless itself: it is read again when the
+ * tab or the page comes back, so Start follows the repair without a reload.
+ */
 export const usePrefixCheck = (connection: string | null) =>
   useQuery({
     queryKey: prefixKey(connection ?? ""),
@@ -260,7 +264,8 @@ export const usePrefixCheck = (connection: string | null) =>
     enabled: connection !== null,
     retry: false,
     staleTime: Infinity,
-    refetchOnWindowFocus: false,
+    refetchOnWindowFocus: (query) => (query.state.data?.state === "mismatch" ? "always" : false),
+    refetchOnMount: (query) => (query.state.data?.state === "mismatch" ? "always" : true),
   });
 
 export function useConfirmPrefix(connection: string) {

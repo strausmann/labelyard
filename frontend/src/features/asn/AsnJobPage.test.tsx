@@ -3,7 +3,7 @@
 
 import { readFileSync, readdirSync } from "node:fs";
 import { resolve } from "node:path";
-import { screen, waitFor, within } from "@testing-library/react";
+import { act, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { renderApp, widenAppWaits } from "../../test-utils";
@@ -428,7 +428,9 @@ describe("the prefix", () => {
     const dialog = await screen.findByRole("dialog", { name: "Confirm the barcode prefix" });
     await userEvent.click(within(dialog).getByRole("button", { name: "Yes, the prefix is ASN" }));
     await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
-    expect(await screen.findByText("Confirmed by you")).toBeVisible();
+    // The confirmation belongs to the connection and may be another person's: the badge claims nothing about who reads it.
+    expect(await screen.findByText("Confirmed")).toBeVisible();
+    expect(screen.queryByText(/by you/)).toBeNull();
     // The prefix it showed goes with the confirmation, so a prefix that changed meanwhile is refused.
     expect(body(posts(calls, `/api/v1/asn/connections/${DEFAULT}/prefix-confirmation`)[0])).toEqual({ prefix: "ASN" });
   });
@@ -474,13 +476,63 @@ describe("the prefix", () => {
     await openJob({ prefix: match({ state: "mismatch", expected: "DOC", mismatch_kind: "different" }) });
     expect(await screen.findByText("Does not match Paperless")).toBeVisible();
     expect(screen.getByText(/Paperless expects DOC, but the labels of this connection start with ASN/)).toBeVisible();
+    // Only with the numbers on screen does "Start is off" say something about the prefix: before, it is off anyway.
+    await numbersText();
     expect(await start()).toBeDisabled();
   });
 
   it("a prefix Labelyard cannot print is said apart", async () => {
     await openJob({ prefix: match({ state: "mismatch", expected: null, mismatch_kind: "not_writable" }) });
     expect(await screen.findByText(/Paperless reads a prefix that Labelyard cannot print/)).toBeVisible();
+    await numbersText();
     expect(await start()).toBeDisabled();
+  });
+
+  /** A Paperless whose prefix is wrong on the first look and right on every later one, as after a repair there. */
+  const repaired = () => {
+    let asked = 0;
+    return {
+      extra: {
+        [`GET /api/v1/asn/connections/${DEFAULT}/prefix-check`]: () =>
+          ++asked === 1 ? match({ state: "mismatch", expected: null, mismatch_kind: "not_writable" }) : match(),
+      },
+    };
+  };
+  const prefixReads = (calls: { path: string }[]) => calls.filter((c) => c.path.endsWith("/prefix-check")).length;
+
+  it("a mismatch is checked again when the tab comes back, and Start follows without a reload", async () => {
+    const { calls } = await openJob(repaired());
+    expect(await screen.findByText("Does not match Paperless")).toBeVisible();
+    await act(async () => void window.dispatchEvent(new Event("visibilitychange")));
+    expect(await screen.findByText("Matches Paperless")).toBeVisible();
+    expect(await ready()).toBeEnabled();
+    expect(prefixReads(calls)).toBe(2);
+  });
+
+  it("a mismatch offers Check again", async () => {
+    const { calls } = await openJob(repaired());
+    expect(await screen.findByText("Does not match Paperless")).toBeVisible();
+    await userEvent.click(screen.getByRole("button", { name: "Check again" }));
+    expect(await screen.findByText("Matches Paperless")).toBeVisible();
+    expect(await ready()).toBeEnabled();
+    expect(prefixReads(calls)).toBe(2);
+  });
+
+  it("a mismatch is checked again when the person leaves the page and comes back to it", async () => {
+    const { calls, router } = await openJob(repaired());
+    expect(await screen.findByText("Does not match Paperless")).toBeVisible();
+    await act(() => router.navigate({ to: "/asn" }));
+    await act(() => router.navigate({ to: "/asn/print" }));
+    expect(await screen.findByText("Matches Paperless")).toBeVisible();
+    expect(prefixReads(calls)).toBe(2);
+  });
+
+  it("a prefix that matched is not read again when the tab comes back", async () => {
+    const { calls } = await openJob();
+    expect(await screen.findByText("Matches Paperless")).toBeVisible();
+    await act(async () => void window.dispatchEvent(new Event("visibilitychange")));
+    await ready();
+    expect(prefixReads(calls)).toBe(1);
   });
 });
 

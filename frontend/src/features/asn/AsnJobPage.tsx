@@ -579,7 +579,8 @@ function JobForm({ series, initial }: { series: Series; initial: string | null }
         <p>{t`The last print of this series got no answer, so its job may exist. Another press prints a second sheet with other numbers.`}</p>
         <QuestionButtons danger={t`Print another sheet`} onDanger={askedYes} safe={t`Do not print`} onSafe={() => setAsking(null)} />
       </ModalDialog>
-      {connection && prefix.check ? <PrefixConfirmDialog connection={connection.id} prefix={prefix.check.configured} isOpen={confirming} onClose={() => setConfirming(false)} /> : null}
+      {/* A mismatch has nothing to confirm, and the dialog must not be a second reader of it: a mismatch is read again on every new reader. */}
+      {connection && prefix.check && prefix.check.state !== "mismatch" ? <PrefixConfirmDialog connection={connection.id} prefix={prefix.check.configured} isOpen={confirming} onClose={() => setConfirming(false)} /> : null}
     </div>
   );
 }
