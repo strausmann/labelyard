@@ -51,6 +51,8 @@ interface Selection {
   ids: ReadonlyMap<string, string>;
   /** Something was selected and the list changed under it: said once, until the next tick. */
   cleared: boolean;
+  /** The "Select all N" request that may still replace this selection. Any later choice drops it, so its answer is ignored. */
+  awaiting?: symbol;
 }
 
 /**
@@ -127,12 +129,16 @@ function Loaded({ code, data, setup, pressKeys, stale, page, setPage, includeSub
   const { location, items, sublocations, total, truncated } = data;
   const view = `${page}:${includeSublocations}`;
   const [selection, setSelection] = useState<Selection>({ view, ids: new Map(), cleared: false });
+  // The state of the last "Select all N" press. A tick or another list ends it: it reads as idle again.
+  const [everything, setEverything] = useState<{ request: symbol; state: "loading" | "failed" } | null>(null);
+  const allState = everything?.state ?? "idle";
   // Another page or switch is another list: what was ticked is dropped (and said so), so no id the person no longer
   // sees is ever added or printed. Adjusted while rendering, not in an effect, so there is no frame with the old ticks.
   let current = selection;
   if (selection.view !== view) {
     current = { view, ids: new Map(), cleared: selection.ids.size > 0 };
     setSelection(current);
+    setEverything(null);
   }
 
   // One guard for Add and Print: a press while another is sending does nothing. It is a ref, not state, so two presses
@@ -151,10 +157,6 @@ function Loaded({ code, data, setup, pressKeys, stale, page, setPage, includeSub
     sending.current = false;
     setBusy(null);
   };
-
-  // The state of "Select all N" belongs to the list it was pressed on: on another page or switch it reads as idle.
-  const [everything, setEverything] = useState<{ view: string; state: "loading" | "failed" } | null>(null);
-  const allState = everything?.view === view ? everything.state : "idle";
 
   const ids = stale ? new Map<string, string>() : current.ids;
   const shownTicked = items.filter((item) => ids.has(item.id)).length;
@@ -208,16 +210,18 @@ function Loaded({ code, data, setup, pressKeys, stale, page, setPage, includeSub
   const pageOnly = allShown && more && !canSelectAll;
 
   const selectEverything = () => {
-    const started = view;
-    setEverything({ view: started, state: "loading" });
+    const request = Symbol("select all");
+    setSelection({ ...current, awaiting: request });
+    setEverything({ request, state: "loading" });
     fetchLocationAssets(code, { page: 1, size: total, includeSublocations }).then(
       (all) => {
-        // The answer belongs to the list it was asked for. It is stored under that view, so on another page or switch
-        // (the check above) it is dropped at the next render and selects nothing there.
-        setSelection({ view: started, ids: new Map(all.items.map((hit) => [hit.id, hit.name])), cleared: false });
-        setEverything((now) => (now?.view === started ? null : now));
+        // Only while the selection is still the one it was pressed on: a row unticked, a selection cleared or another
+        // page or switch in the meantime is the newer choice, and the answer must not tick those assets again.
+        const ids = new Map(all.items.map((hit) => [hit.id, hit.name]));
+        setSelection((now) => (now.awaiting === request ? { view: now.view, ids, cleared: false } : now));
+        setEverything((now) => (now?.request === request ? null : now));
       },
-      () => setEverything((now) => (now?.view === started ? { view: started, state: "failed" } : now)),
+      () => setEverything((now) => (now?.request === request ? { request, state: "failed" } : now)),
     );
   };
 
