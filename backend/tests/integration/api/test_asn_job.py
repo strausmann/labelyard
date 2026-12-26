@@ -53,6 +53,7 @@ from tests.integration.api.asn_support import (
 )
 from tests.integration.api.test_asn_sheets import _asn_sheet
 from tests.integration.api.test_page_job_retry import REJECTED, _until_job
+from tests.integration.api.test_sheet_cap import _caps
 from tests.integration.api.test_sheet_print_api import _body, _cells, _used
 from tests.integration.api.test_sheet_types_api import _factory
 
@@ -233,6 +234,23 @@ async def test_new_sheet_is_created_with_asn_flag_and_its_id_cell(router: Any) -
         (page,) = response.json()["pages"]
         assert page["id_cell"] is not None
         assert any(c.source == "hub" and c.cell_no == page["id_cell"] for c in await _cells())
+
+
+async def test_an_asn_sheet_counts_for_the_key_and_a_refusal_takes_no_number(router: Any) -> None:
+    """#473: the share of one key holds on the ASN path too; the refused job reserves nothing."""
+    async with job_rig(router) as env:
+        await _caps(env.rig, hub=2)  # share: 1
+        first = await env.preview_numbers(count=3)
+        assert (await env.job(first)).status_code == 202
+        await _until_states(dict.fromkeys(first, "printed"))
+
+        second = await env.preview_numbers(count=3)
+        refused = await env.job(second)
+
+        assert refused.status_code == 409, refused.text
+        assert code_of(refused) == "sheet_key_limit_reached"
+        assert len(await _sheets()) == 1
+        assert await env.preview_numbers(count=3) == second
 
 
 async def test_the_page_carries_the_connection_and_the_series_for_its_retry(router: Any) -> None:
