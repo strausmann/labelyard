@@ -3,10 +3,10 @@
 
 import { copyFileSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { resolve } from "node:path";
-import { expect, test, type Browser, type BrowserContext, type Page } from "@playwright/test";
+import { expect, test, type Browser, type BrowserContext, type Locator, type Page } from "@playwright/test";
 import { SHOTS } from "./env";
 import { signInWith } from "./fixtures";
-import { seedInbox } from "./inbox-seed";
+import { clearInbox, seedInbox } from "./inbox-seed";
 
 /**
  * Renders the screenshots of the README into `docs/screenshots/` and those of the website (run by `pnpm screenshots`,
@@ -22,16 +22,23 @@ import { seedInbox } from "./inbox-seed";
  *   jobs            jobs
  *   sheets          sheets
  *   phone-menu      (phone only, no website shot) the menu open as admin
- *   phone-search    (phone only, no website shot) the search dialog with a sheet code typed
+ *   phone-search    (phone only, no website shot) the search dialog across the integrations
  *   sheet-archive   sheet-archive
  *   sheet-code      (desktop only, no website shot) a type's sheet code: its position in the margin and where it fits per printer (#246)
  *   calibration     calibration
  *   calibration-guide  (phone only) the reading guide of step 2, opened
- *   print-dialog    print-dialog
+ *   print-dialog    print-dialog (the item page with details and picture; the phone too)
+ *   item-details    (phone only, no website shot) the item page scrolled to the details
+ *   search-all      search-all (desktop only): one search across the integrations
+ *   search-one      search-one (desktop only): the search in one integration
+ *   location        location (desktop only): a Snipe-IT location with assets ticked
  *   cart-sheet      cart-sheet (the print inbox onto a sheet; the file name stays)
  *   cart-check      cart-check (the print inbox with a line the hub cannot draw)
  *   grocy-labels    grocy-labels
  *   web-address     (desktop only, no website shot) the integrations with the Public web address callout and the Snipe-IT card (#247)
+ *   paperless-settings  paperless-settings (desktop only): the connections and their series
+ *   asn-print       asn-print (desktop only): the ASN job page
+ *   asn-numbers     asn-numbers (desktop only): the numbers of a series
  *   notifications   notifications
  *   spool-label     (desktop only, no website shot) the spool label of a Spoolman item on the QL with 62 mm tape
  *   spool-list      (desktop only, no website shot) the Spoolman page's spool list with two spools ticked and the preview (#383)
@@ -62,6 +69,8 @@ type Lang = "en" | "de";
 const TEXT = {
   en: {
     connected: /^Connected/,
+    checking: /^Checking/,
+    editConnection: /^Edit .*connection/,
     menu: "Menu",
     search: "Search",
     overview: "Overview",
@@ -70,8 +79,9 @@ const TEXT = {
     calibrationPage: /^Calibration page of /,
     guide: "How to read the calibration page",
     crossingFigure: "How to read one crossing",
-    item: "Snipe-IT item" as string | undefined,
+    allSearch: (q: string) => `Search all integrations for ${q}`,
     preview: "Label preview",
+    printStart: /^Print \d+ labels? onto/,
     ontoSheet: "Print onto a sheet",
     ontoSheetButton: /^Print 9 of 9 labels onto L4736-0001$/,
     selectAll: "Select all lines",
@@ -84,6 +94,8 @@ const TEXT = {
   },
   de: {
     connected: /^Verbunden/,
+    checking: /^Wird geprüft/,
+    editConnection: /^Verbindung .*bearbeiten/,
     menu: "Menü",
     search: "Suchen",
     overview: "Übersicht",
@@ -92,8 +104,9 @@ const TEXT = {
     calibrationPage: /^Kalibrierseite für /,
     guide: "So liest du die Kalibrierseite ab",
     crossingFigure: "So liest du eine Kreuzung ab",
-    item: undefined, // the heading names the item in German word order; the preview below proves the page
+    allSearch: (q: string) => `Alle Integrationen nach ${q} durchsuchen`,
     preview: "Etikettenvorschau",
+    printStart: /^\d+ Etiketten? auf .+ drucken$/,
     ontoSheet: "Auf einen Bogen drucken",
     ontoSheetButton: /^9 von 9 Etiketten auf L4736-0001 drucken$/,
     selectAll: "Alle Zeilen auswählen",
@@ -160,6 +173,31 @@ async function fillInbox(page: Page) {
   );
 }
 
+/**
+ * The attention lists sort by the moment this browser first saw a condition, in steps of ten seconds, then severity, then
+ * id. The hub gives the seeded printers new random ids on every run, so that moment is pinned one step apart: by printer
+ * name, then the sheets. The pinned instants are ahead of the frozen clock, so these rows read "just now" however long
+ * the run takes. Entries that appear later (the print inbox) keep their own moment.
+ */
+async function pinFirstSeen(page: Page, text: Text) {
+  await page.goto("/");
+  await settle(page, text);
+  const printers = (await (await page.request.get("/api/v1/printers")).json()) as Array<{ id: string; name: string }>;
+  const ranked = [...printers].sort((a, b) => a.name.localeCompare(b.name)).map((p) => `printer:${p.id}:`);
+  await page.evaluate(
+    ({ ranked, base }) => {
+      const state = JSON.parse(localStorage.getItem("lph.notifications") ?? "null") as { firstSeen: Record<string, string> } | null;
+      if (!state) throw new Error("no notification state to pin");
+      for (const entry of Object.keys(state.firstSeen)) {
+        const rank = ranked.findIndex((prefix) => entry.startsWith(prefix));
+        state.firstSeen[entry] = new Date(base + 600_000 - (rank < 0 ? ranked.length : rank) * 10_000).toISOString();
+      }
+      localStorage.setItem("lph.notifications", JSON.stringify(state));
+    },
+    { ranked, base: CLOCK.getTime() },
+  );
+}
+
 /** The hub's QL is not polled, so its 62 mm tape is served from here (the fixtures have no tape reading for it). */
 async function serveQlTape(page: Page): Promise<string> {
   const printer = await id(page, "Office QL-820NWB");
@@ -189,6 +227,28 @@ async function fillCheckInbox(page: Page) {
     ],
     KEY(),
   );
+}
+
+/** Waits until every picture inside `scope` has loaded; a half-loaded thumbnail would be photographed as an empty box. */
+async function picturesIn(scope: Locator) {
+  await expect.poll(() => scope.locator("img").evaluateAll((all) => all.every((img) => (img as HTMLImageElement).complete && (img as HTMLImageElement).naturalWidth > 0))).toBe(true);
+}
+
+/** Opens the search across the integrations with `query`: from the top bar on a desktop, with the magnifier on a phone. */
+async function searchAll(page: Page, text: Text, query: string, from: "top-bar" | "magnifier") {
+  if (from === "magnifier") await page.locator("header").getByRole("button", { name: text.search, exact: true }).click();
+  else {
+    // The shell first settles (live connection, bell counted): text typed before that can be lost to a late render,
+    // and the suggestion list then never opens.
+    await settle(page, text);
+    await page.getByRole("combobox", { name: text.search, exact: true }).fill(query);
+    await page.getByRole("option", { name: text.allSearch(query) }).click({ timeout: 20_000 });
+  }
+  const dialog = page.getByRole("dialog", { name: text.search });
+  if (from === "magnifier") await dialog.getByRole("combobox", { name: text.search }).fill(query);
+  // All three integrations that have the word have answered before the camera looks.
+  for (const name of ["Grocy", "Spoolman", "Kept"]) await expect(dialog.getByRole("region", { name, exact: true }).getByRole("listitem").first()).toBeVisible();
+  await picturesIn(dialog);
 }
 
 const VIEWS: View[] = [
@@ -250,18 +310,14 @@ const VIEWS: View[] = [
     },
   },
   {
-    // The search dialog the magnifier opens on a phone, with a sheet type typed: the field and its results.
+    // The search the magnifier opens on a phone: hits from several integrations.
     name: "phone-search",
     phone: true,
     only: "phone",
     open: async (page, text) => {
       await page.goto("/sheets");
       await expect(page.getByRole("link", { name: "L4736-0001" })).toBeVisible();
-      await page.locator("header").getByRole("button", { name: text.search, exact: true }).click();
-      const dialog = page.getByRole("dialog", { name: text.search });
-      await expect(dialog).toBeVisible();
-      await dialog.getByRole("combobox", { name: text.search }).fill("L4736");
-      await expect(dialog.getByRole("option").first()).toBeVisible();
+      await searchAll(page, text, "il", "magnifier");
     },
   },
   {
@@ -315,14 +371,71 @@ const VIEWS: View[] = [
     },
   },
   {
+    // The item page of an invented Snipe-IT asset: picture, preview, print controls and details (the person's name is
+    // hidden, which is the default).
     name: "print-dialog",
-    phone: false,
+    phone: true,
     open: async (page, text) => {
-      await page.goto("/asset/42");
-      await expect(page.getByRole("heading", { level: 1, name: text.item })).toBeVisible();
+      await page.goto("/asset/AT-0001");
+      await expect(page.getByRole("heading", { level: 1, name: "Dell Latitude 7440" })).toBeVisible();
       const preview = page.getByRole("img", { name: text.preview });
       await expect(preview).toBeVisible();
-      await expect.poll(() => preview.evaluate((img: HTMLImageElement) => img.complete && img.naturalWidth > 0)).toBe(true);
+      await expect(page.getByText("SN00001").first()).toBeVisible();
+      await picturesIn(page.getByRole("main"));
+    },
+  },
+  {
+    // The same item page on a phone, scrolled to the facts read from Snipe-IT.
+    name: "item-details",
+    phone: true,
+    only: "phone",
+    open: async (page, text) => {
+      await page.goto("/asset/AT-0001");
+      const heading = page.getByRole("heading", { level: 2, name: "Details from Snipe-IT" });
+      await expect(heading).toBeVisible();
+      // The preview and the print controls above push the details down when they arrive: they come first, then the scroll.
+      await expect(page.getByRole("img", { name: text.preview })).toBeVisible();
+      await expect(page.getByText("SN00001").first()).toBeVisible();
+      await expect(page.getByRole("main").locator("select")).toHaveCount(2);
+      await picturesIn(page.getByRole("main"));
+      // Below the sticky top bar.
+      await heading.evaluate((el) => window.scrollTo(0, el.getBoundingClientRect().top + window.scrollY - 92));
+    },
+  },
+  {
+    // #343: one word, hits grouped by integration.
+    name: "search-all",
+    phone: false,
+    only: "desktop",
+    open: async (page, text) => {
+      await page.goto("/");
+      await searchAll(page, text, "il", "top-bar");
+    },
+  },
+  {
+    // The search field of one integration, with the hits under it.
+    name: "search-one",
+    phone: false,
+    only: "desktop",
+    open: async (page) => {
+      await page.goto("/integrations/snipeit");
+      await page.getByRole("searchbox").first().fill("Dell");
+      const hits = page.getByRole("main").getByRole("list").first();
+      await expect(hits.getByRole("listitem")).toHaveCount(4);
+      await picturesIn(hits);
+    },
+  },
+  {
+    // #236: the page a scanned location label opens, two of the assets ticked.
+    name: "location",
+    phone: false,
+    only: "desktop",
+    open: async (page) => {
+      await page.goto("/loc/DE-HAM-01");
+      await expect(page.getByRole("heading", { level: 1 })).toContainText("DE-HAM-01");
+      for (const asset of ["Dell Latitude 7440", "Dell Precision 5680"]) await page.getByRole("checkbox", { name: new RegExp(asset) }).check();
+      await expect(page.getByTestId("print-line")).toContainText("12 mm");
+      await picturesIn(page.getByRole("main"));
     },
   },
   {
@@ -373,12 +486,65 @@ const VIEWS: View[] = [
     only: "desktop",
     site: false,
     open: async (page) => {
+      // The hub's Snipe-IT address is a reserved name that answers nothing: the state is served from here as reachable,
+      // like `serveQlTape` does for the tape.
+      await page.route(/\/api\/v1\/settings\/integrations\/status/, async (route) => {
+        const response = await route.fetch();
+        const body = (await response.json()) as Array<Record<string, unknown>>;
+        await route.fulfill({ response, json: body.map((s) => (s.name === "snipeit" ? { ...s, state: "connected", http_status: 200 } : s)) });
+      });
       await page.goto("/settings/integrations/snipeit/connection");
       const card = page.getByRole("group", { name: "Snipe-IT" });
       await expect(card.getByRole("textbox", { name: "Public web address" })).toHaveValue("https://assets.example.invalid");
       await expect(card.getByText("Links shown")).toBeVisible();
-      // Bring the card below the sticky top bar.
-      await card.evaluate((el) => window.scrollTo(0, el.getBoundingClientRect().top + window.scrollY - 88));
+      await expect(page.getByRole("main").getByText("Connected", { exact: true })).toBeVisible();
+    },
+  },
+  {
+    // Settings > Integrations > Paperless: two connections, each with its series.
+    name: "paperless-settings",
+    phone: false,
+    only: "desktop",
+    open: async (page, text) => {
+      await page.goto("/settings/integrations/paperless/connection");
+      const main = page.getByRole("main");
+      await expect(main.getByText("Invoices").first()).toBeVisible();
+      await expect(main.getByText("Shared").first()).toBeVisible();
+      await expect(main.getByText(text.connected).first()).toBeVisible({ timeout: 30_000 });
+      await expect(main.getByText(text.checking)).toHaveCount(0, { timeout: 30_000 });
+      // Both connections with their series in one picture: the first card starts below the top bar.
+      await main.getByRole("button", { name: text.editConnection }).first().evaluate((el) => window.scrollTo(0, el.getBoundingClientRect().top + window.scrollY - 100));
+    },
+  },
+  {
+    // The ASN job: the series, the numbers that will be printed and the sheet they go onto.
+    name: "asn-print",
+    phone: false,
+    only: "desktop",
+    open: async (page, text) => {
+      await page.goto("/asn/print");
+      const main = page.getByRole("main");
+      await expect(main.getByText(/00107/).first()).toBeVisible();
+      await expect(main.getByRole("button", { name: text.printStart })).toBeEnabled({ timeout: 30_000 });
+    },
+  },
+  {
+    // The numbers of the series: assigned, printed and not scanned, free gaps, lost.
+    name: "asn-numbers",
+    phone: false,
+    only: "desktop",
+    open: async (page) => {
+      // The hub counts the age of a number from its own clock, which is not frozen: the age is served as the 41 days
+      // between the seeded print date and the frozen instant of the pictures.
+      await page.route(/\/api\/v1\/asn\/numbers\?/, async (route) => {
+        const response = await route.fetch();
+        const body = (await response.json()) as { stale: Array<Record<string, unknown>> | null };
+        await route.fulfill({ response, json: { ...body, stale: body.stale?.map((n) => ({ ...n, days: 41 })) ?? null } });
+      });
+      await page.goto("/asn");
+      const main = page.getByRole("main");
+      await expect(main.getByText(/00461/).first()).toBeVisible();
+      await expect(main.getByText(/ASN00056/).first()).toBeVisible();
     },
   },
   {
@@ -437,9 +603,9 @@ const VIEWS: View[] = [
       await page.goto("/");
       const printer = await serveQlTape(page);
       await page.evaluate((p) => localStorage.setItem("lph.printer", p), printer);
-      await page.goto("/spool/12");
+      await page.goto("/spool/31");
       const preview = page.getByRole("img", { name: text.preview });
-      await expect.poll(() => preview.evaluate((img: HTMLImageElement) => img.complete && img.naturalWidth)).toBe(1277);
+      await expect.poll(() => preview.evaluate((img: HTMLImageElement) => img.complete && img.naturalWidth)).toBe(1279);
     },
   },
   {
@@ -482,17 +648,22 @@ async function newContext(browser: Browser, scheme: Scheme, size: Size, lang: La
 /** Signs in, sets the UI language and photographs the views of `size` in one browser context. */
 async function shoot(browser: Browser, scheme: Scheme, size: Size, lang: Lang, save: (view: View, png: Buffer) => void) {
   const context = await newContext(browser, scheme, size, lang);
+  // A selector that matches nothing fails after half a minute, not at the end of the whole run.
+  context.setDefaultTimeout(30_000);
   try {
     const page = await context.newPage();
     await page.goto("/");
     await signInWith(page, KEY());
+    // The hub is shared by all runs: each starts with an empty print inbox, so the light and dark pictures of a view match.
+    await clearInbox(page.request, KEY());
     await expect(page.getByRole("navigation").first()).toBeVisible();
     await page.evaluate((l) => localStorage.setItem("lph.lang", l), lang);
+    await pinFirstSeen(page, TEXT[lang]);
     for (const view of VIEWS.filter((v) => (size === DESKTOP ? v.only !== "phone" : v.phone && v.only !== "desktop"))) {
       if (lang !== "en" && view.site === false) continue;
       await view.open(page, TEXT[lang]);
       await settle(page, TEXT[lang]);
-      save(view, await page.screenshot());
+      save(view, await page.screenshot({ animations: "disabled" }));
     }
   } finally {
     await context.close();
@@ -505,7 +676,7 @@ const sitePng = (view: View, lang: Lang, scheme: Scheme) =>
 for (const scheme of ["light", "dark"] as const) {
   for (const size of [DESKTOP, PHONE]) {
     test(`README screenshots, ${scheme}${size.name}`, async ({ browser }) => {
-      test.setTimeout(180_000);
+      test.setTimeout(420_000);
       mkdirSync(SITE_PNG, { recursive: true });
       await shoot(browser, scheme, size, "en", (view, png) => {
         const readme = resolve(OUT, `${view.name}-${scheme}${size.name}.png`);
@@ -516,7 +687,7 @@ for (const scheme of ["light", "dark"] as const) {
     });
   }
   test(`website screenshots in German, ${scheme}`, async ({ browser }) => {
-    test.setTimeout(180_000);
+    test.setTimeout(420_000);
     mkdirSync(SITE_PNG, { recursive: true });
     await shoot(browser, scheme, DESKTOP, "de", (view, png) => writeFileSync(sitePng(view, "de", scheme), png));
   });

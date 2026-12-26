@@ -3,6 +3,8 @@ title: Paperless-ngx
 description: Paperless-ngx verbinden und ASN-Etiketten für deine Dokumente drucken, mit Nummern, die noch nicht in Gebrauch sind.
 ---
 
+import Screenshot from "../../../../components/Screenshot.astro";
+
 Labelyard liest Paperless-ngx für genau eines: die Archivseriennummern (ASN), die Dokumente schon tragen. So bekommt ein neues ASN-Etikett nie eine Nummer, die in Gebrauch ist. Labelyard liest nur. Es schreibt nie nach Paperless und liest weder Inhalt, Titel, Korrespondent noch Schlagwörter eines Dokuments.
 
 Für Dokumente nimmst du die [ASN-Seiten](/de/using/asn-labels/): Verbinde Paperless, leg eine Serie an und drucke dann einen Bogen mit nummerierten Etiketten. Die Seiten wählen freie Nummern und merken sich jede gedruckte. Für Paperless-ngx hat Labelyard kein Such-Plugin: Es gibt keine Suche und keine Eintragsseite für Dokumente.
@@ -49,6 +51,8 @@ Eine Serie lässt sich löschen, wenn alle ihre Nummern freigegeben sind. Labely
 ### Die Einstellungsseite
 
 **Einstellungen > Integrationen > Paperless** ist für Admins. Sie zeigt jede Verbindung in einem eigenen Feld: den Namen, das Präfix, den Zustand und darunter die Serien der Verbindung.
+
+<Screenshot shot="paperless-settings" lang="de" alt="Die Paperless-Einstellungen: zwei Verbindungen, jede mit ihrem Präfix und ihren Serien." />
 
 - **Zustand.** Das Abzeichen zeigt Verbunden, Nicht erreichbar, Zugriff verweigert oder Verbindungsfehler. Solange Labelyard noch kein Ergebnis hat, steht dort **Wird geprüft**, und die Seite fragt von selbst noch einmal. **Verbindung testen** unten testet jede Verbindung. Ist ein Formular offen, testet es die Verbindung dieses Formulars mit den Werten, die du getippt hast.
 - **Hinweise.** Ein Hinweis im Feld sagt, wenn das Token womöglich nicht jedes Dokument sieht und wenn eine andere Verbindung auf dasselbe Paperless zeigt. Drucken bleibt möglich.

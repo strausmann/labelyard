@@ -95,10 +95,10 @@ describe("a key without the print scope", () => {
   it("the sidebar offers the numbers page to a print key, never to a read key", async () => {
     mockApi(asnRoutes());
     const read = await renderApp({ path: "/", info: ASN_INFO, session: READ });
-    expect(screen.queryByRole("link", { name: "Paperless ASN" })).toBeNull();
+    expect(screen.queryByRole("link", { name: "Paperless" })).toBeNull();
     read.unmount();
     mockApi(asnRoutes());
     await renderApp({ path: "/", info: ASN_INFO, session: { ...SIGNED_IN, scope: "print" } });
-    expect((await screen.findAllByRole("link", { name: "Paperless ASN" })).length).toBeGreaterThan(0);
+    expect((await screen.findAllByRole("link", { name: "Paperless" })).length).toBeGreaterThan(0);
   });
 });

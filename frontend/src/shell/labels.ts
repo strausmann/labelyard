@@ -14,7 +14,8 @@ export function useNavLabels() {
     sheets: t`Sheets`,
     "sheet-archive": t`Sheet archive`,
     calibration: t`Calibration`,
-    asn: t`Paperless ASN`,
+    // A product name, so it is not translated, like the other integrations.
+    asn: "Paperless",
     settings: t`Settings`,
     scan: t`Scan`,
   };

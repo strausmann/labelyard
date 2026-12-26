@@ -21,8 +21,8 @@ pytestmark = pytest.mark.repo_guard
 
 REPO = Path(__file__).resolve().parents[4]
 PAGES = {
-    "en": REPO / "website/src/content/docs/using/asn-labels.md",
-    "de": REPO / "website/src/content/docs/de/using/asn-labels.md",
+    "en": REPO / "website/src/content/docs/using/asn-labels.mdx",
+    "de": REPO / "website/src/content/docs/de/using/asn-labels.mdx",
 }
 
 

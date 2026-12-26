@@ -17,7 +17,7 @@ typed list exist once: :func:`compute_numbers`.
    then answers ``reading``; the read goes on and the repeat joins it or takes its cache.
 3. A summary reads one range after the other, and one summary after the other (``turn``).
 
-**What lost and release answer for each state** (the one table; ``using/asn-labels.md`` repeats it
+**What lost and release answer for each state** (the one table; ``using/asn-labels.mdx`` repeats it
 for people and ``test_asn_numbers.STATE_TABLE`` pins it):
 
 =========  ================================================  ====================================

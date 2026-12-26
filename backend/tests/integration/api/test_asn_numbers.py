@@ -7,7 +7,7 @@
 two actions on one number, mark lost and the confirmed release. Paperless is a fake that holds a
 set of numbers and answers the filters of the read client; every host, token and number is
 invented. What lost and release answer for each of the five states is one table
-(``STATE_TABLE``); the same table is in ADR 0082's neighbour page ``using/asn-labels.md``.
+(``STATE_TABLE``); the same table is in ADR 0082's neighbour page ``using/asn-labels.mdx``.
 """
 
 from __future__ import annotations
@@ -722,7 +722,7 @@ async def test_paperless_down_is_502_fixed_text_and_nothing_changes(
 
 # ---------------------------------------------------------------------- the two actions
 #: (state, action) -> (status, error code or "", state afterwards). One row for each of the five
-#: states and each action; the page ``using/asn-labels.md`` and ADR 0082 give the reasons.
+#: states and each action; the page ``using/asn-labels.mdx`` and ADR 0082 give the reasons.
 STATE_TABLE = {
     ("pending", "lost"): (409, "asn_number_state_conflict", "pending"),
     ("pending", "release"): (409, "asn_number_state_conflict", "pending"),

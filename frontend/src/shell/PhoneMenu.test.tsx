@@ -47,7 +47,7 @@ describe("PhoneMenu", () => {
     expect(expected).toEqual(["overview", "printers", "jobs", "sheets", "sheet-archive", "calibration", "asn"]);
     const labelOf: Record<string, string> = {
       overview: "Overview", printers: "Printers", jobs: "Jobs", sheets: "Sheets", "sheet-archive": "Sheet archive",
-      calibration: "Calibration", asn: "Paperless ASN",
+      calibration: "Calibration", asn: "Paperless",
     };
     // An entry the sidebar gains needs its label here: a missing one fails instead of being skipped.
     for (const id of expected) {

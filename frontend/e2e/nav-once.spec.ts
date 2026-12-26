@@ -42,7 +42,7 @@ test.describe.serial("navigation layout: each entry once, one sidebar scroller (
     await page.goto("/");
     await signInWith(page, mainKey());
     await expect(page.getByRole("navigation", { name: /^(Main|Tabs)$/ }).first()).toBeVisible();
-    SIDEBAR = [...SIDEBAR_BEFORE, ...(await lookupIntegrations(page)).map((a) => a.label), ...((await asnOffered(page)) ? ["Paperless ASN"] : []), "Settings"];
+    SIDEBAR = [...SIDEBAR_BEFORE, ...(await lookupIntegrations(page)).map((a) => a.label), ...((await asnOffered(page)) ? ["Paperless"] : []), "Settings"];
     // The page printer makes the item page long: the sheet preview sits under the label.
     const printers = (await (await page.request.get("/api/v1/printers")).json()) as Array<{ id: string; name: string }>;
     const id = printers.find((p) => p.name === "Office page printer")!.id;

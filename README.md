@@ -108,14 +108,45 @@ Every print job, filtered by state (queued, printing, done, failed, cancelled). 
   </picture>
 </p>
 
+### Search across integrations
+
+One search asks every connected app at once. The hits come grouped by app, an item named by its ID comes first, and every hit can go straight into the print inbox.
+
+<p>
+  <picture>
+    <source media="(prefers-color-scheme: dark)" srcset="docs/screenshots/search-all-dark.png">
+    <img src="docs/screenshots/search-all-light.png" alt="The search dialog with hits from Grocy, Spoolman and Kept, one group per app.">
+  </picture>
+</p>
+
+The page of each integration has its own search field: type a name, or enter or scan an ID to open the item.
+
+<p>
+  <picture>
+    <source media="(prefers-color-scheme: dark)" srcset="docs/screenshots/search-one-dark.png">
+    <img src="docs/screenshots/search-one-light.png" alt="The Snipe-IT page with four hits under its search field, each with a button for the print inbox.">
+  </picture>
+</p>
+
 ### Printing one item
 
-An item from an integration (here Snipe-IT): a preview of the label, the printer, the layout and the number of copies. **Print now** prints at once, **Add to print inbox** collects it for later.
+The item page, opened by a scan or a search hit (here a Snipe-IT asset): the picture, a preview of the label, the printer, the layout, the number of copies and the details read from the app. The name of a person stays hidden unless an admin allows it. **Print now** prints at once, **Add to print inbox** collects it for later.
 
 <p>
   <picture>
     <source media="(prefers-color-scheme: dark)" srcset="docs/screenshots/print-dialog-dark.png">
-    <img src="docs/screenshots/print-dialog-light.png" alt="Printing one item: preview, printer, layout and copies.">
+    <img src="docs/screenshots/print-dialog-light.png" alt="The item page of an asset: picture, label preview, print controls and details.">
+  </picture>
+</p>
+
+### Assets at a location
+
+A scanned Snipe-IT location label opens the location with its assets and sub-locations. Tick the assets and print their labels in one go, or print the label of the location itself.
+
+<p>
+  <picture>
+    <source media="(prefers-color-scheme: dark)" srcset="docs/screenshots/location-dark.png">
+    <img src="docs/screenshots/location-light.png" alt="A Snipe-IT location page with two of its three assets ticked for printing.">
   </picture>
 </p>
 
@@ -244,13 +275,46 @@ The Spoolman page lists every spool, newest first, and finds them by vendor, fil
   </picture>
 </p>
 
+### ASN labels for Paperless-ngx
+
+Labelyard prints archive serial number (ASN) labels for [Paperless-ngx](https://labelyard.app/integrations/paperless/) onto label sheets. It reads from Paperless which numbers documents already carry and never writes to it. A series keeps its own range of numbers; a job fills free gaps first or continues after the highest number.
+
+<p>
+  <picture>
+    <source media="(prefers-color-scheme: dark)" srcset="docs/screenshots/asn-print-dark.png">
+    <img src="docs/screenshots/asn-print-light.png" alt="The ASN print page: the series to choose, the numbers that will be printed and the sheet they go onto.">
+  </picture>
+</p>
+
+The **ASN numbers** page shows which numbers are assigned, printed but not scanned, free or lost.
+
+<p>
+  <picture>
+    <source media="(prefers-color-scheme: dark)" srcset="docs/screenshots/asn-numbers-dark.png">
+    <img src="docs/screenshots/asn-numbers-light.png" alt="The ASN numbers page with its counts, a bar of the numbers and the list of numbers not scanned yet.">
+  </picture>
+</p>
+
+Under **Settings > Integrations > Paperless** each connection has its prefix, its token and its series.
+
+<p>
+  <picture>
+    <source media="(prefers-color-scheme: dark)" srcset="docs/screenshots/paperless-settings-dark.png">
+    <img src="docs/screenshots/paperless-settings-light.png" alt="The Paperless settings: two connections, each with its prefix and its series.">
+  </picture>
+</p>
+
 ### On a phone
 
 The same pages adapt to a phone held next to the printer. **Menu** at the top left opens every area, calibration, the settings and the integrations included. The magnifier at the top opens the search.
 
 | Overview | Printer details | Sheets | Menu | Search |
 |:---:|:---:|:---:|:---:|:---:|
-| <picture><source media="(prefers-color-scheme: dark)" srcset="docs/screenshots/overview-dark-phone.png"><img src="docs/screenshots/overview-light-phone.png" alt="The overview on a phone." width="240"></picture> | <picture><source media="(prefers-color-scheme: dark)" srcset="docs/screenshots/printer-detail-dark-phone.png"><img src="docs/screenshots/printer-detail-light-phone.png" alt="One printer on a phone." width="240"></picture> | <picture><source media="(prefers-color-scheme: dark)" srcset="docs/screenshots/sheets-dark-phone.png"><img src="docs/screenshots/sheets-light-phone.png" alt="The sheets on a phone." width="240"></picture> | <picture><source media="(prefers-color-scheme: dark)" srcset="docs/screenshots/phone-menu-dark-phone.png"><img src="docs/screenshots/phone-menu-light-phone.png" alt="The phone menu with every area of the hub." width="240"></picture> | <picture><source media="(prefers-color-scheme: dark)" srcset="docs/screenshots/phone-search-dark-phone.png"><img src="docs/screenshots/phone-search-light-phone.png" alt="The search dialog on a phone, with a sheet type typed." width="240"></picture> |
+| <picture><source media="(prefers-color-scheme: dark)" srcset="docs/screenshots/overview-dark-phone.png"><img src="docs/screenshots/overview-light-phone.png" alt="The overview on a phone." width="240"></picture> | <picture><source media="(prefers-color-scheme: dark)" srcset="docs/screenshots/printer-detail-dark-phone.png"><img src="docs/screenshots/printer-detail-light-phone.png" alt="One printer on a phone." width="240"></picture> | <picture><source media="(prefers-color-scheme: dark)" srcset="docs/screenshots/sheets-dark-phone.png"><img src="docs/screenshots/sheets-light-phone.png" alt="The sheets on a phone." width="240"></picture> | <picture><source media="(prefers-color-scheme: dark)" srcset="docs/screenshots/phone-menu-dark-phone.png"><img src="docs/screenshots/phone-menu-light-phone.png" alt="The menu on a phone, with the areas of the hub in groups." width="240"></picture> | <picture><source media="(prefers-color-scheme: dark)" srcset="docs/screenshots/phone-search-dark-phone.png"><img src="docs/screenshots/phone-search-light-phone.png" alt="The search dialog on a phone, with hits from several integrations." width="240"></picture> |
+
+| Item page | Item details |
+|:---:|:---:|
+| <picture><source media="(prefers-color-scheme: dark)" srcset="docs/screenshots/print-dialog-dark-phone.png"><img src="docs/screenshots/print-dialog-light-phone.png" alt="The item page on a phone: picture, label preview and print controls." width="240"></picture> | <picture><source media="(prefers-color-scheme: dark)" srcset="docs/screenshots/item-details-dark-phone.png"><img src="docs/screenshots/item-details-light-phone.png" alt="The details of the asset on a phone, the assignee hidden." width="240"></picture> |
 
 ## Roadmap
 

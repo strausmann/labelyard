@@ -65,7 +65,7 @@ from starlette.types import ASGIApp
 
 from tests.helpers.modules import rebind
 
-E2E_ADMIN_KEY_NAME = "e2e admin key"
+E2E_ADMIN_KEY_NAME = "Workshop tablet"
 E2E_FAILED_JOB_TITLE = "Failed cable label"
 E2E_FAILED_JOB_ERROR = "Printer reported: cover open"
 
@@ -300,7 +300,12 @@ class _FakeSnipeIt(_ImageTargetMixin, _FakeIntegration):
     _WEB = "https://snipeit.example.invalid"
 
     async def lookup(self, asset_tag: str) -> Any:
-        return await self._label(asset_tag)
+        """One of the invented assets answers with its name, any other tag with a generic one."""
+        label = await self._label(asset_tag)
+        found = {a[0]: a for a in _ASSETS}.get(asset_tag)
+        if found is None:
+            return label
+        return label.model_copy(update={"title": f"{found[1]}{_LOOKUP_SUFFIX}"})
 
     def could_be_a_word(self, identifier: str) -> bool:
         """Like the real plugin: a tag-shaped text may be a word; digits, ``loc:`` not."""
@@ -1224,7 +1229,11 @@ async def _seed_asn() -> None:
     from tests.helpers.asn import tagged_sheet
 
     box = secret_box_from_settings(get_settings())
-    aged = datetime.now(UTC) - timedelta(days=41)
+    # With ``E2E_FIXTURE_TIME`` (the screenshots) the age counts from that instant, so a page that
+    # shows a date of these numbers shows the same one on every run.
+    pinned = os.environ.get("E2E_FIXTURE_TIME")
+    now = datetime.fromisoformat(pinned) if pinned else datetime.now(UTC)
+    aged = now - timedelta(days=41)
     async with async_session() as session:
         second = PaperlessConnection(  # type: ignore[call-arg]
             slug="second",
@@ -1257,7 +1266,7 @@ async def _seed_asn() -> None:
         )
         session.add_all([mine, shared, invoices])
         await session.commit()
-        await tagged_sheet(session, TAPE_L4731, marked=149)
+        await tagged_sheet(session, TAPE_L4731, marked=149, actor="sam")
         async with write_transaction(session):
             for number in range(246, 461):
                 index = number - 246
@@ -1597,7 +1606,7 @@ async def _seed_page_printer_and_sheets(uri: str, transport_factory: Any) -> Non
             version=None,
             used_cells=marks(used, purpose),
             note=None,
-            actor="e2e",
+            actor="sam",
         )
 
     def item(n: int) -> str:
@@ -1610,7 +1619,7 @@ async def _seed_page_printer_and_sheets(uri: str, transport_factory: Any) -> Non
         await _mk_sheet(session, TAPE_L4736, range(1, 49), item)
         # 3. L4736-0003: discarded.
         discarded = await _mk_sheet(session, TAPE_L4736, range(1, 4), item)
-        await sheet_service.discard_sheet(session, discarded.code, actor="e2e")
+        await sheet_service.discard_sheet(session, discarded.code, actor="sam")
         # 4. L4731-0001: the 189-cell edge sheet, 120 used, every purpose 120 characters long.
         await _mk_sheet(
             session,
@@ -1655,7 +1664,7 @@ async def _seed_page_printer_and_sheets(uri: str, transport_factory: Any) -> Non
                 corner_radius=None,
                 shape="rectangle",
             ),
-            actor="e2e",
+            actor="sam",
         )
 
 
