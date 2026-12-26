@@ -5,7 +5,7 @@ SPDX-License-Identifier: AGPL-3.0-or-later
 
 # 0087 — Kept deliveries are routed by a Kept rule source
 
-- **Status:** Accepted
+- **Status:** Superseded by 0102
 - **Date:** 2026-12-16
 - **Deciders:** maintainer
 - **Decision labels:** D78

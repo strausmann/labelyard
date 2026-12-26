@@ -5,7 +5,7 @@ SPDX-License-Identifier: AGPL-3.0-or-later
 
 # 0081 — Kept is a read-only integration
 
-- **Status:** Accepted
+- **Status:** Superseded by 0100
 - **Date:** 2026-12-15
 - **Deciders:** maintainer
 - **Decision labels:** D72
