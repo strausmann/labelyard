@@ -108,6 +108,13 @@ A guard test (`backend/tests/unit/test_decision_register.py`) fails if a `D<n>` 
 | D94 | Told to stop, the hub refuses new prints, gives a print in flight until 5 s after the signal and finishes within Docker's stop time (#151) | 2026-12-26 | Accepted | [0103](0103-the-hub-stops-in-a-fixed-order-within-dockers-stop-time.md) |
 | D95 | An ASN job prints only when Paperless reports the connection's barcode prefix, or a person confirmed it while it cannot be read (#151) | 2026-12-26 | Accepted | [0104](0104-an-asn-job-prints-only-with-a-matching-or-confirmed-barcode-prefix.md) |
 | D96 | An ASN page and its retry print exactly the numbers and texts a person saw, or nothing (#151) | 2026-12-26 | Accepted | [0105](0105-an-asn-page-prints-exactly-the-labels-a-person-saw.md) |
+| D97 | The visibility of the Paperless token is checked by the connection test and shown as a warning, never a refusal: accepted risk that the numbers of hidden documents count as free (#151) | 2026-12-23 | Accepted | — |
+| D98 | A Snipe-IT `loc:<value>` of digits is the location id; any other code matches the location name exactly (`code` or `code - title`, any case); several matches or a search too large to read are refused, never guessed (#236) | 2026-12-15 | Accepted | — |
+| D99 | A stacked (across) Kept label on the 62 mm roll grows up to 200 mm, more text than that is cut and the QR code is never shrunk; other across labels keep 50 mm (#551) | 2026-12-17 | Accepted | — |
+| D100 | The `parse5` alert inside Scalar's `standalone.js` stays open until a Scalar release fixes it | 2026-12-25 | Accepted | — |
+| D101 | A pull request runs only the heavy CI jobs of the areas it touches; an unknown path, a failed change detection, pushes to `main` and `milestone/**` and milestone pull requests run everything; the repository guards always run (#510) | 2026-12-10 | Accepted | — |
+| D102 | Tests are type-checked in CI as a blocking gate with a relaxed profile: only the annotation, bare-generic and returned-`Any` checks of `strict` are off (#542) | 2026-12-15 | Accepted | — |
+| D103 | A bug is closed in the milestone it is in, never moved to a later one; only features move | 2026-12-26 | Accepted | — |
 | V1 | Media type `labels` is settable on the test printer via `media-col` | 2026-11-06 | To verify | — |
 | V2 | L4731REV has no vertical gap (pitch 10 mm) | 2026-11-05 | To verify | — |
 | V3 | A QR does not scan reliably on 25.4 × 10 mm cells | 2026-11-05 | To verify | — |
