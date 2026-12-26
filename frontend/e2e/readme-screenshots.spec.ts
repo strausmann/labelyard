@@ -173,6 +173,31 @@ async function fillInbox(page: Page) {
   );
 }
 
+/**
+ * The attention lists sort by the moment this browser first saw a condition. The printers' status answers arrive in a
+ * different order every run, so that moment is pinned: by printer name, then the sheets. The pinned instant is ahead of
+ * the frozen clock, so these rows read "just now" however long the run takes. Entries that appear later
+ * (the print inbox) keep their own moment.
+ */
+async function pinFirstSeen(page: Page, text: Text) {
+  await page.goto("/");
+  await settle(page, text);
+  const printers = (await (await page.request.get("/api/v1/printers")).json()) as Array<{ id: string; name: string }>;
+  const ranked = [...printers].sort((a, b) => a.name.localeCompare(b.name)).map((p) => `printer:${p.id}:`);
+  await page.evaluate(
+    ({ ranked, base }) => {
+      const state = JSON.parse(localStorage.getItem("lph.notifications") ?? "null") as { firstSeen: Record<string, string> } | null;
+      if (!state) throw new Error("no notification state to pin");
+      for (const entry of Object.keys(state.firstSeen)) {
+        const rank = ranked.findIndex((prefix) => entry.startsWith(prefix));
+        state.firstSeen[entry] = new Date(base + 600_000 - (rank < 0 ? ranked.length : rank)).toISOString();
+      }
+      localStorage.setItem("lph.notifications", JSON.stringify(state));
+    },
+    { ranked, base: CLOCK.getTime() },
+  );
+}
+
 /** The hub's QL is not polled, so its 62 mm tape is served from here (the fixtures have no tape reading for it). */
 async function serveQlTape(page: Page): Promise<string> {
   const printer = await id(page, "Office QL-820NWB");
@@ -364,10 +389,14 @@ const VIEWS: View[] = [
     name: "item-details",
     phone: true,
     only: "phone",
-    open: async (page) => {
+    open: async (page, text) => {
       await page.goto("/asset/AT-0001");
       const heading = page.getByRole("heading", { level: 2, name: "Details from Snipe-IT" });
       await expect(heading).toBeVisible();
+      // The preview and the print controls above push the details down when they arrive: they come first, then the scroll.
+      await expect(page.getByRole("img", { name: text.preview })).toBeVisible();
+      await expect(page.getByText("SN00001").first()).toBeVisible();
+      await expect(page.getByRole("main").locator("select")).toHaveCount(2);
       await picturesIn(page.getByRole("main"));
       // Below the sticky top bar.
       await heading.evaluate((el) => window.scrollTo(0, el.getBoundingClientRect().top + window.scrollY - 92));
@@ -629,11 +658,12 @@ async function shoot(browser: Browser, scheme: Scheme, size: Size, lang: Lang, s
     await clearInbox(page.request, KEY());
     await expect(page.getByRole("navigation").first()).toBeVisible();
     await page.evaluate((l) => localStorage.setItem("lph.lang", l), lang);
+    await pinFirstSeen(page, TEXT[lang]);
     for (const view of VIEWS.filter((v) => (size === DESKTOP ? v.only !== "phone" : v.phone && v.only !== "desktop"))) {
       if (lang !== "en" && view.site === false) continue;
       await view.open(page, TEXT[lang]);
       await settle(page, TEXT[lang]);
-      save(view, await page.screenshot());
+      save(view, await page.screenshot({ animations: "disabled" }));
     }
   } finally {
     await context.close();
