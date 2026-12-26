@@ -42,6 +42,7 @@ from app.printer_backends.exceptions import (
     PrinterDisabledError,
     PrinterOfflineError,
     PrinterReportedError,
+    PrinterTargetRefusedError,
     QrPayloadTooLongError,
     SnmpQueryError,
     TapeEmptyError,
@@ -133,6 +134,7 @@ def _sample(cls: type[Exception]) -> Exception:
             loaded_kind="die_cut", media_raw="29mm x 90mm"
         ),
         PrinterReportedError: lambda: PrinterReportedError(["jammed", "serviceRequested"]),
+        PrinterTargetRefusedError: PrinterTargetRefusedError,  # #353
     }
     return samples[cls]()
 
