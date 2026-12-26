@@ -64,11 +64,11 @@ _PNG_COMPRESSED = (b"zTXt", b"iTXt", b"iCCP")
 _JPEG_FRAMES = frozenset(range(0xC0, 0xD0)) - {0xC4, 0xC8, 0xCC}
 _JPEG_SEGMENTS = _JPEG_FRAMES | {0xC4, 0xCC, 0xDA, 0xDB, 0xDC, 0xDD, 0xFE, *range(0xE0, 0xF0)}
 """The only markers accepted, each with a length behind it (frames, DHT, DAC, SOS, DQT, DNL,
-DRI, APPn, COM). Beside them: ``D9`` ends the picture and restarts stand inside scan data.
+DRI, APPn, COM). Beside them: ``0xD9`` ends the picture and restarts stand inside scan data.
 Every other marker makes the file broken, because Pillow and libjpeg do not step over it by a
 length: Pillow reads on inside ``C8`` and ``F0``..``FD``, and libjpeg, looking for a restart,
 drops anything below ``C0`` and searches on. What a reader skipped, they would still read."""
-# Within scan data ``FF 00`` is a data byte, ``FF D0``..``D7`` a restart and ``FF FF`` padding.
+# Within scan data 0xFF00 is a data byte, 0xFF 0xD0..0xD7 a restart and 0xFFFF padding.
 _JPEG_NEXT_MARKER = re.compile(rb"\xff[\x01-\xcf\xd8-\xfe]")
 
 
