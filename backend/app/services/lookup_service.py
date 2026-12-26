@@ -150,18 +150,18 @@ def cap_hit_text(hit: LookupHit) -> LookupHit:
     )
 
 
-#: A number the way labels and lists write it: ``#12``.
-_HASH_NUMBER = re.compile(r"\s*#([0-9]+)\s*")
+#: An id the way labels and lists write it: ``#12``, ``#AT-0188``.
+_HASH_ID = re.compile(r"\s*#([^#\s](?:.*\S)?)\s*")
 
 
 def typed_id(identifier: str) -> str:
-    """``identifier`` as the integrations take it: ``#12`` is the item with the number 12.
+    """``identifier`` as the integrations take it: ``#12`` is the item with the id 12.
 
-    Only a ``#`` before a plain number is taken away; no integration's own id carries one.
-    Everything else stays as typed, because an all-digit text may be a barcode and a
-    leading zero is part of it.
+    One leading ``#`` is taken away; no integration's own id starts with one. Everything
+    else stays as typed, because an all-digit text may be a barcode and a leading zero is
+    part of it.
     """
-    found = _HASH_NUMBER.fullmatch(identifier)
+    found = _HASH_ID.fullmatch(identifier)
     return found[1] if found else identifier
 
 
