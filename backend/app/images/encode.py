@@ -62,8 +62,9 @@ def reencode(data: bytes, size: Literal["thumb", "detail"]) -> EncodedImage:
     """Decode ``data`` and produce the hub's own bounded picture (see the module text)."""
     header = check_dimensions(data)
     edge = SIZES[size]
-    # Pillow gets the picture without its metadata (see ``app.images.strip``).
-    bare, orientation = strip_metadata(data, header.kind)
+    # Pillow gets the picture without its metadata, checked again (``app.images.strip``).
+    picture = strip_metadata(data)
+    bare, orientation = picture.data, picture.orientation
     try:
         # ``formats``: only the reader of the type that was checked may touch the file.
         with Image.open(io.BytesIO(bare), formats=(header.kind,)) as source:

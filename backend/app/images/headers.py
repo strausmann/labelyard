@@ -278,7 +278,7 @@ def _webp(data: bytes) -> PictureHeader:
             count += 1
             if count > MAX_WEBP_CHUNKS:
                 raise _crowded()
-            if kind == b"VP8X":
+            if kind == b"VP8X" and not inside_frame:
                 if length < 10:
                     raise _broken()
                 sizes.append((_u24(data, body + 4) + 1, _u24(data, body + 7) + 1))

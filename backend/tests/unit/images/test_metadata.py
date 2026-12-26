@@ -194,7 +194,9 @@ def test_the_picture_itself_is_unchanged_without_the_metadata(name: str) -> None
     source = _plain_files()[name]
     kind = "WEBP" if name.startswith("webp") else name.split("-")[0].upper()
 
-    bare, orientation = strip_metadata(source, kind)  # type: ignore[arg-type]
+    stripped = strip_metadata(source)
+    bare, orientation = stripped.data, stripped.orientation
+    assert stripped.header.kind == kind
 
     before, after = _open(source), _open(bare)
     assert orientation == 1
@@ -204,7 +206,7 @@ def test_the_picture_itself_is_unchanged_without_the_metadata(name: str) -> None
 
 def test_data_behind_the_first_jpeg_picture_stays_harmless() -> None:
     source = _save(_quadrants(), "JPEG") + b"\x00video of a motion photo" * 100
-    bare, _ = strip_metadata(source, "JPEG")
+    bare = strip_metadata(source).data
     assert _open(bare).size == (96, 64)
 
 
@@ -266,9 +268,9 @@ def test_nothing_behind_the_first_jpeg_picture_is_kept() -> None:
     """A second picture or a phone's video carries its own metadata, location included."""
     picture = _save(_quadrants(), "JPEG")
     second = _save(_quadrants(), "JPEG", exif=_exif(6))
-    bare, _ = strip_metadata(picture + second + _CANARY, "JPEG")
+    bare = strip_metadata(picture + second + _CANARY).data
     assert _CANARY not in bare
-    assert bare == strip_metadata(picture, "JPEG")[0]
+    assert bare == strip_metadata(picture).data
     assert bare.endswith(b"\xff\xd9")
 
 
@@ -276,6 +278,6 @@ def test_metadata_between_the_scans_is_dropped_too() -> None:
     source = _save(_quadrants(), "JPEG", progressive=True)
     second_scan = source.index(b"\xff\xda", source.index(b"\xff\xda") + 2)
     hidden = _crafted.jpeg_segment(0xE1, _CANARY) + _crafted.jpeg_segment(0xFE, _CANARY)
-    bare, _ = strip_metadata(source[:second_scan] + hidden + source[second_scan:], "JPEG")
+    bare = strip_metadata(source[:second_scan] + hidden + source[second_scan:]).data
     assert _CANARY not in bare
     assert _open(bare).tobytes() == _open(source).tobytes()
