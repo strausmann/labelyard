@@ -8506,8 +8506,8 @@ msgid "Paperless"
 msgstr "Paperless"
 
 #: src/shell/labels.ts
-msgid "Paperless ASN"
-msgstr "Paperless ASN"
+#~ msgid "Paperless ASN"
+#~ msgstr "Paperless ASN"
 
 #: src/features/asn/AsnJobPage.tsx
 #: src/features/asn/AsnNumbersPage.tsx

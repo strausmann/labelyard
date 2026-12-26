@@ -34,7 +34,7 @@ describe("Sidebar", () => {
   it("hides entries whose feature is off", async () => {
     await renderApp({ path: "/", info: { integrations: [], features: { sheets: false, calibration: false, asn: false, label_defaults: false } } });
     const nav = screen.getByRole("navigation", { name: "Main" });
-    for (const name of ["Sheets", "Sheet archive", "Calibration", "Paperless ASN"]) {
+    for (const name of ["Sheets", "Sheet archive", "Calibration", "Paperless"]) {
       expect(within(nav).queryByRole("link", { name })).toBeNull();
     }
     // A group whose entries are all hidden shows no heading either.
@@ -46,7 +46,7 @@ describe("Sidebar", () => {
     await renderApp({ path: "/", info: { features: { sheets: true, asn: true, label_defaults: false } } });
     const nav = screen.getByRole("navigation", { name: "Main" });
     expect(within(nav).getByRole("link", { name: "Sheets" })).toBeInTheDocument();
-    expect(within(nav).getByRole("link", { name: "Paperless ASN" })).toBeInTheDocument();
+    expect(within(nav).getByRole("link", { name: "Paperless" })).toBeInTheDocument();
     expect(within(nav).getByText("Material")).toBeInTheDocument();
     expect(within(nav).queryByRole("link", { name: "Calibration" })).toBeNull();
   });
