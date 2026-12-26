@@ -647,7 +647,7 @@ async def test_revoking_a_key_drops_both_of_its_buckets(
     assert (await api_client_with_seed.get(NORMAL_URL, headers=headers)).status_code == 200
     async with engine_module.async_session() as s:
         prefix = headers["X-Label-Hub-Key"][:16]
-        found = await s.execute(select(ApiKey.id).where(col(ApiKey.key_prefix) == prefix))
+        found = await s.execute(select(col(ApiKey.id)).where(col(ApiKey.key_prefix) == prefix))
         key_id = found.scalar_one()
 
     def held() -> list[object]:

@@ -68,7 +68,7 @@ async def _held(headers: dict[str, str]) -> int:
     prefix = headers["X-Label-Hub-Key"][:16]
     async with engine_session() as s:
         key_id = (
-            await s.execute(select(ApiKey.id).where(col(ApiKey.key_prefix) == prefix))
+            await s.execute(select(col(ApiKey.id)).where(col(ApiKey.key_prefix) == prefix))
         ).scalar_one()
     return sum(line.copies for line in await all_items() if line.created_by_key_id == key_id)
 

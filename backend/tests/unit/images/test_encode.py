@@ -96,7 +96,7 @@ def test_no_full_size_copy_of_a_plain_picture_is_made(
         Image.Image.transpose,
     )
 
-    def spy(real):  # type: ignore[no-untyped-def]
+    def spy(real):
         def wrapped(self: Image.Image, *args: object, **kwargs: object) -> Image.Image:
             if self.mode != "RGBa":  # the premultiplied working copy of the resize itself
                 seen.append(max(self.size))
@@ -131,7 +131,7 @@ def test_other_modes_are_converted_before_scaling(mode: str) -> None:
     image = _open(reencode(out.getvalue(), "thumb").data).convert("L")
 
     if mode != "I;16":  # its full range is clipped by Pillow's conversion, as before
-        assert 40 < image.getpixel((80, 80)) < 220
+        assert 40 < image.tobytes()[80 * image.width + 80] < 220
 
 
 def test_pixel_cap_is_checked_from_the_header() -> None:
