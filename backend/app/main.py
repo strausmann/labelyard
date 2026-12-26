@@ -651,6 +651,7 @@ async def _serve(
         await steps.run("cleanup task", cleanup_task.stop)
         # Every Paperless client of every connection; a call after this is "unavailable".
         await steps.run("Paperless connections", paperless_connections.aclose)
+        app.state.image_service.close()  # returns at once: the decode thread ends by itself
         page_bindings.undo()  # the page job handlers, before the engine they write to goes
         await steps.run("database engine", engine.dispose)
         await steps.run("integration plugins", _close_integration_plugins)

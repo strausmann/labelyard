@@ -14,6 +14,12 @@ Search results and item pages show a picture of the item when the app has one. T
 - "This item has no picture" and "the hub refused this picture" (wrong type, too large, not a picture) are remembered for 10 minutes, so a long list does not ask the app again and again.
 - A copy younger than one hour is served as it is; an older one is checked with the app first (the app's `ETag` or `Last-Modified`, whichever it sends), and kept when the app says it did not change. If the app does not answer during that check, the copy you already have is shown. If the app cannot be reached at all (its name does not resolve, or no connection comes about), the hub does not ask it again for a minute; pictures it has no copy of fail at once in that minute. A picture that is slow or breaks off on the way does not start that pause on its own: only when three different pictures in a row fail that way, with no picture arriving in between, is the app treated as unreachable. An error answer about a single picture, and the hub's own work (shrinking a picture, writing the cache), never start it.
 
+## In the browser
+
+The browser may keep a picture, but it asks the hub before every use (`Cache-Control: private, no-cache`); while the picture is the same, the answer is a short `304`. So after signing out, the pictures are not shown from the browser's cache any more. For an API key, and for a browser signed in with one, pictures have a limit of their own: ten times the key's [per-minute limit](/admin/api-keys/#rate-limits), so 600 a minute by default. Showing a list takes nothing from the key's other requests or from printing. Above the picture limit the hub answers `429` `rate_limit_exceeded`, and the picture shows as a placeholder until the page is opened again.
+
+When many large pictures have to be shrunk at once, the hub does one at a time and lets at most 64 (and 64 MiB of data) wait. Beyond that a picture it has no copy of is answered `429 rate_limit_exceeded` with `Retry-After`.
+
 ## Limits
 
 Set them in the settings (or ask the API for `images.*`):

@@ -8,7 +8,13 @@ rules below.
 
 The caller holds ``write_transaction`` (the sheet write lock), so the merge and limit checks
 here cannot interleave with another writer. Nothing is committed here; the caller commits.
-Every write bumps ``inbox_state.revision`` in the same transaction.
+Every write that changes a line bumps ``inbox_state.revision`` in the same transaction.
+
+One API key below admin scope holds at most ``key_share`` (80 %) of ``inbox.max_items`` and of
+the picture byte budget. Every line has one holder, the key that parked it or none
+(``created_by_key_id``; lines without a key count for nobody), and its copies count for the holder.
+So an add only merges into a line of the same holder, and whoever raises the copies of another
+holder's line takes the whole line over.
 """
 
 from __future__ import annotations
@@ -24,6 +30,7 @@ from sqlalchemy import delete, func, select
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlmodel import col
 
+from app.auth.dependencies import AuthContext
 from app.inbox.images import CheckedImage
 from app.inbox.layouts import InboxApiError, validate_layout
 from app.inbox.settlements import settle
@@ -31,6 +38,7 @@ from app.inbox.snapshot import snapshot_hash
 from app.models.inbox import INBOX_ORIGINS, InboxImage, InboxItem, InboxState
 from app.schemas.print_request import RawLabelData
 from app.settings_store import SettingsStore
+from app.sheets.limits import key_share
 
 MAX_COPIES = 10
 _SOURCE_APP = re.compile(r"^[a-z][a-z0-9_-]{0,31}$")
@@ -47,6 +55,28 @@ class InboxFullError(InboxApiError):
         self.labels = labels
         self.max = max_labels
         self.detail = {"labels": labels, "max": max_labels}
+
+
+class InboxKeyLimitError(InboxFullError):
+    """The line would take one API key over its share of the inbox: of the labels (``labels``)
+    or of the picture bytes (``image_bytes``). ``held`` is what the key holds now, ``cap`` what
+    it may hold. The inbox may still have room for others."""
+
+    error_code = "inbox_key_limit_reached"
+
+    def __init__(self, held: int, cap: int, scope: Literal["labels", "image_bytes"]) -> None:
+        if scope == "labels":
+            holds = f"holds {held} {'label' if held == 1 else 'labels'} in the print inbox"
+            limit = f"at most {cap}"
+        else:
+            holds = f"holds {held} bytes of pictures in the print inbox"
+            limit = f"at most {cap} bytes"
+        InboxApiError.__init__(
+            self,
+            f"This API key {holds} and may hold {limit}. Print or remove some of them, or let "
+            "an admin raise the limit.",
+        )
+        self.detail = {"held": held, "cap": cap, "scope": scope}
 
 
 class InboxImageBudgetError(InboxApiError):
@@ -110,6 +140,30 @@ class InboxLimits:
 
 
 @dataclass(frozen=True)
+class LineAuthor:
+    """Who adds to the inbox, as far as the inbox cares. The default is "no key"."""
+
+    key_id: UUID | None = None
+    held_to_share: bool = False
+    """A key below admin scope: it holds only a share of the inbox."""
+    inbox_only: bool = False
+    """A key with only the ``inbox`` scope: a refusal tells it nothing the app knows (ADR 0076: it
+    reads nothing)."""
+
+    @classmethod
+    def of(cls, auth: AuthContext) -> LineAuthor:
+        """A request's author. A browser session counts as the key it was signed in with; SSO,
+        the Pangolin bypass and a signed Kept delivery have no key (their ``scope`` is only the
+        one the route asked for, so it says nothing)."""
+        if auth.api_key_id is None:
+            return cls()
+        return cls(auth.api_key_id, auth.scope != "admin", auth.scope == "inbox")
+
+
+NO_KEY = LineAuthor()
+
+
+@dataclass(frozen=True)
 class NewLabelLine:
     source_app: str
     item_ref: str | None
@@ -122,6 +176,7 @@ class NewLabelLine:
     origin_rule_id: UUID | None = None
     intended_printer_id: UUID | None = None
     snapshot_complete: bool = True
+    author: LineAuthor = NO_KEY
 
 
 @dataclass(frozen=True)
@@ -133,6 +188,7 @@ class NewImageLine:
     data: bytes
     medium_key: str
     copies: int = 1
+    author: LineAuthor = NO_KEY
 
 
 @dataclass(frozen=True)
@@ -166,6 +222,30 @@ async def _image_bytes_in_inbox(session: AsyncSession) -> int:
         await session.execute(select(func.coalesce(func.sum(InboxImage.size_bytes), 0)))
     ).scalar_one()
     return int(total)
+
+
+async def _held_by(session: AsyncSession, key_id: UUID) -> tuple[int, int]:
+    """The labels and the picture bytes of the lines ``key_id`` parked."""
+    mine = col(InboxItem.created_by_key_id) == key_id
+    labels = select(func.coalesce(func.sum(InboxItem.copies), 0)).where(mine)
+    pictures = (
+        select(func.coalesce(func.sum(InboxImage.size_bytes), 0))
+        .join(InboxItem, col(InboxImage.item_id) == col(InboxItem.id))
+        .where(mine)
+    )
+    return (
+        int((await session.execute(labels)).scalar_one()),
+        int((await session.execute(pictures)).scalar_one()),
+    )
+
+
+async def _current_revision(session: AsyncSession) -> int:
+    state = await session.get(InboxState, 1)
+    return state.revision if state is not None else 0
+
+
+def _same_holder(row: InboxItem, author: LineAuthor) -> bool:
+    return row.created_by_key_id == author.key_id  # no key equals no key
 
 
 async def bump_revision(session: AsyncSession) -> int:
@@ -208,22 +288,74 @@ async def _find_label(
     # A claimed line is being printed: merging into it would add copies the print never sees
     # and then loses (it removes or reduces the line by its own count). Park a new line instead.
     return next(
-        (row for row in rows if row.layout == line.layout and not claim_is_live(row, now)), None
+        (
+            row
+            for row in rows
+            if row.layout == line.layout
+            and not claim_is_live(row, now)
+            and _same_holder(row, line.author)
+        ),
+        None,
     )
 
 
-def _merge(item: InboxItem, copies: int, now: datetime) -> None:
-    item.copies = min(MAX_COPIES, item.copies + copies)
+async def _merge(
+    session: AsyncSession,
+    item: InboxItem,
+    copies: int,
+    author: LineAuthor,
+    limits: InboxLimits,
+    now: datetime,
+) -> AddResult:
+    """Add ``copies`` to ``item``, capped. A merge that adds nothing changes nothing."""
+    added = min(MAX_COPIES, item.copies + copies) - item.copies
+    if added <= 0:
+        return AddResult(item.id, "merged", await _current_revision(session), 0)
+    await _check_room(session, limits, added, author)
+    item.copies += added
     item.version += 1
     item.updated_at = now
+    return AddResult(item.id, "merged", await bump_revision(session), added)
 
 
-async def _check_room(session: AsyncSession, limits: InboxLimits, extra: int) -> None:
+async def _check_room(
+    session: AsyncSession,
+    limits: InboxLimits,
+    extra: int,
+    author: LineAuthor,
+    *,
+    taken_over: int | None = None,
+) -> None:
+    """``extra`` more labels must fit the author's share and then the inbox. With ``taken_over``
+    (the whole line the author becomes the holder of) the share must take all of it."""
     if extra <= 0:
         return
+    if author.held_to_share and author.key_id is not None:
+        held, _bytes = await _held_by(session, author.key_id)
+        share = key_share(limits.max_items)
+        if held + (extra if taken_over is None else taken_over) > share:
+            raise InboxKeyLimitError(held, share, "labels")
     current = await labels_in_inbox(session)
     if current + extra > limits.max_items:
         raise InboxFullError(current, limits.max_items)
+
+
+async def _check_image_room(
+    session: AsyncSession, limits: InboxLimits, size: int, author: LineAuthor
+) -> None:
+    await _check_image_share(session, limits, size, author)
+    if await _image_bytes_in_inbox(session) + size > limits.max_image_bytes:
+        raise InboxImageBudgetError
+
+
+async def _check_image_share(
+    session: AsyncSession, limits: InboxLimits, size: int, author: LineAuthor
+) -> None:
+    if author.held_to_share and author.key_id is not None:
+        _labels, held = await _held_by(session, author.key_id)
+        share = key_share(limits.max_image_bytes)
+        if held + size > share:
+            raise InboxKeyLimitError(held, share, "image_bytes")
 
 
 async def add_label_line(
@@ -240,17 +372,11 @@ async def add_label_line(
     stored_line = replace(line, layout=layout)
     existing = await _find_label(session, stored_line, digest, when)
     if existing is not None:
-        await _check_room(
-            session, limits, min(MAX_COPIES, existing.copies + line.copies) - existing.copies
-        )
-        before = existing.copies
-        _merge(existing, line.copies, when)
-        return AddResult(
-            existing.id, "merged", await bump_revision(session), existing.copies - before
-        )
-    await _check_room(session, limits, line.copies)
+        return await _merge(session, existing, line.copies, line.author, limits, when)
+    await _check_room(session, limits, line.copies, line.author)
     item = InboxItem(
         kind="label",
+        created_by_key_id=line.author.key_id,
         source_app=line.source_app,
         item_ref=line.item_ref,
         refreshable=line.refreshable,
@@ -295,22 +421,22 @@ async def add_image_line(
             .order_by(col(InboxItem.created_at))
         )
     ).scalars()
-    existing = next((row for row in candidates if not claim_is_live(row, when)), None)
+    existing = next(
+        (
+            row
+            for row in candidates
+            if not claim_is_live(row, when) and _same_holder(row, line.author)
+        ),
+        None,
+    )
     if existing is not None:
-        await _check_room(
-            session, limits, min(MAX_COPIES, existing.copies + line.copies) - existing.copies
-        )
-        before = existing.copies
-        _merge(existing, line.copies, when)
-        return AddResult(
-            existing.id, "merged", await bump_revision(session), existing.copies - before
-        )
-    await _check_room(session, limits, line.copies)
-    if await _image_bytes_in_inbox(session) + line.image.size_bytes > limits.max_image_bytes:
-        raise InboxImageBudgetError
+        return await _merge(session, existing, line.copies, line.author, limits, when)
+    await _check_room(session, limits, line.copies, line.author)
+    await _check_image_room(session, limits, line.image.size_bytes, line.author)
     # The item first, then its image, then the link back; one transaction (the caller commits).
     item = InboxItem(
         kind="image",
+        created_by_key_id=line.author.key_id,
         source_app=line.source_app,
         snapshot_hash=sha,
         medium_key=line.medium_key,
@@ -358,12 +484,15 @@ async def update_item(
     layout: dict[str, Any] | None = None,
     limits: InboxLimits | None = None,
     now: datetime | None = None,
+    author: LineAuthor = NO_KEY,
 ) -> InboxItem:
     """Change a line's copies and/or layout if ``version`` is still current (optimistic lock).
 
     The caller holds the write lock. A change bumps ``version`` and the hub revision; a request
     that leaves the line as it is changes nothing and bumps neither. With
-    ``limits`` an increase of ``copies`` must still fit the inbox (limit M14).
+    ``limits`` an increase of ``copies`` must still fit the inbox (limit M14) and ``author``'s
+    share of it. An increase on another holder's line makes ``author`` its holder, once the whole
+    line fits the author's share; no other change moves the holder.
     """
     if copies is None and layout is None:
         raise InboxLineError("nothing to change")
@@ -377,8 +506,23 @@ async def update_item(
         if not 1 <= copies <= MAX_COPIES:
             raise InboxLineError(f"copies must be between 1 and {MAX_COPIES}")
         if copies != item.copies:
+            takes_over = copies > item.copies and not _same_holder(item, author)
             if limits is not None:
-                await _check_room(session, limits, copies - item.copies)
+                await _check_room(
+                    session,
+                    limits,
+                    copies - item.copies,
+                    author,
+                    taken_over=copies if takes_over else None,
+                )
+                if takes_over and item.kind == "image":
+                    size = select(col(InboxImage.size_bytes)).where(
+                        col(InboxImage.item_id) == item.id
+                    )
+                    picture = (await session.execute(size)).scalar_one_or_none() or 0
+                    await _check_image_share(session, limits, picture, author)
+            if takes_over:
+                item.created_by_key_id = author.key_id
             item.copies = copies
             changed = True
     if layout is not None:

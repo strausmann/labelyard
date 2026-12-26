@@ -76,6 +76,14 @@ describe("moving the local cart", () => {
     expect(screen.queryByText("The app has no such item any more.")).toBeNull();
   });
 
+  it("a line over the key's share of the inbox is named as such", async () => {
+    mockApi({
+      "POST /api/v1/inbox/import": () => respond(409, { detail: { error_code: "inbox_key_limit_reached", error_message: "share", error_detail: { revision: 3, results: [ok(0), no(1, "inbox_key_limit_reached")] } } }),
+    });
+    await renderApp({ path: "/inbox" });
+    expect(await screen.findByText("This API key has used its share of the print inbox.")).toBeVisible();
+  });
+
   it("a failed request says so and keeps every line", async () => {
     mockApi({ "POST /api/v1/inbox/import": () => respond(403, { detail: { error_code: "forbidden", error_message: "no" } }) });
     await renderApp({ path: "/inbox" });

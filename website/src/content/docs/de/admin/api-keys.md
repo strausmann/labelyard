@@ -54,7 +54,7 @@ Einen Schlüssel in einer Adresse sieht mehr als nur der Hub. Grocy schreibt die
 
 ## Ratenlimits
 
-Standard sind 60 Anfragen pro Minute und Schlüssel, einstellbar von 1 bis 10.000. Darüber antwortet der Hub mit `429`, einem Header `Retry-After` und dem Fehlercode `rate_limit_exceeded`.
+Standard sind 60 Anfragen pro Minute und Schlüssel, einstellbar von 1 bis 10.000. Darüber antwortet der Hub mit `429`, einem Header `Retry-After` und dem Fehlercode `rate_limit_exceeded`. Artikelbilder werden getrennt gezählt, gegen das Zehnfache dieses Limits (siehe [Im Browser](/de/admin/image-cache/#im-browser)).
 
 Eine Anfrage, die mehrere Objekte nachschlägt, zählt mehr als eine Anfrage: Die Anfrage selbst bezahlt das erste Nachschlagen, jedes weitere nimmt eine weitere Anfrage vom Kontingent (nie mehr als das Kontingent einer vollen Minute). Das gilt für Band-Stapel (`POST /api/v1/print/{printer}/batch`, Einträge mit `lookup`) und für `POST /api/v1/render/check` (jedes verschiedene Objekt). Reicht das übrige Kontingent dafür nicht, antwortet der Hub vor dem ersten Nachschlagen mit `429` und `rate_limit_exceeded`; ein Stapel, der vor dem ersten Nachschlagen abgelehnt wird, gibt das Kontingent zurück.
 
@@ -84,6 +84,10 @@ Der Hub begrenzt aktive Bögen: `sheets.max_active` (Vorgabe 1000) und je Bogent
 - die Grenzen über die Einstellungs-API (`PUT /api/v1/settings`) oder einen Einstellungsimport erhöhen; der Anteil eines Schlüssels wächst mit.
 
 `GET /api/v1/sheets?created_by=…` und `GET /api/v1/sheets/creators` (wer wie viele aktive Bögen hält) brauchen `admin`. Der Hub zeigt den Namen eines Schlüssels, nie den Schlüssel selbst.
+
+## Druck-Eingang
+
+Ein Schlüssel ohne Admin-Recht hält auch vom Druck-Eingang nur einen Anteil und hat dort seine eigenen Zeilen. Siehe [Ein API-Schlüssel hält nur einen Anteil](/de/using/print-inbox/#ein-api-schlüssel-hält-nur-einen-anteil).
 
 ## Stapel, Vorschauen und Zeichnen
 

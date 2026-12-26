@@ -5774,7 +5774,7 @@ export interface components {
              * Reason
              * @description Why a line was refused; null otherwise.
              */
-            reason?: ("inbox_full" | "integration_unknown_app" | "app-lookup-not-found" | "app-lookup-ambiguous" | "app-lookup-too-broad" | "integration_not_configured") | null;
+            reason?: ("inbox_full" | "inbox_key_limit_reached" | "integration_unknown_app" | "app-lookup-not-found" | "app-lookup-ambiguous" | "app-lookup-too-broad" | "integration_not_configured") | null;
             /**
              * Snapshot Complete
              * @description Null for a line that was refused or whose stored line is gone.
@@ -13771,7 +13771,7 @@ export interface operations {
                     "application/json": components["schemas"]["SheetApiErrorResponse"];
                 };
             };
-            /** @description `inbox_full`: the lines that fitted are kept; `error_detail` holds the revision and one result per line, the others with outcome `refused`. */
+            /** @description `inbox_full` or `inbox_key_limit_reached`: the lines that fitted are kept; `error_detail` holds the revision and one result per line, the others with outcome `refused`. */
             409: {
                 headers: {
                     [name: string]: unknown;
@@ -13833,7 +13833,7 @@ export interface operations {
                     "application/json": components["schemas"]["SheetApiErrorResponse"];
                 };
             };
-            /** @description `inbox_full` or `idempotency_conflict` (names the item index only). */
+            /** @description `inbox_full`; `inbox_key_limit_reached` (a key below admin scope holds at most 80 % of the inbox; `error_detail` has `held`, `cap` and `scope`); or `idempotency_conflict` (names the item index only). */
             409: {
                 headers: {
                     [name: string]: unknown;
@@ -13964,7 +13964,7 @@ export interface operations {
                     "application/json": components["schemas"]["SheetApiErrorResponse"];
                 };
             };
-            /** @description `inbox_item_changed`: the current line is in `error_detail`. */
+            /** @description `inbox_item_changed`: the current line is in `error_detail`. `inbox_full` or `inbox_key_limit_reached`: more copies do not fit. Raising the copies of a line another key (or a person) holds makes the caller its holder, so the whole line must fit the caller's share; nothing is changed when it does not. */
             409: {
                 headers: {
                     [name: string]: unknown;
@@ -15486,6 +15486,13 @@ export interface operations {
             };
             /** @description Unknown integration or size. */
             422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Too many pictures are waiting to be decoded, or the key's picture limit, ten times its per-minute limit (`rate_limit_exceeded`), with Retry-After. */
+            429: {
                 headers: {
                     [name: string]: unknown;
                 };

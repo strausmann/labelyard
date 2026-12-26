@@ -4,9 +4,10 @@
 """The image service: one picture per (app, id, size), cached, bounded, fixed-text errors.
 
 What it adds around ``fetch_image`` (ADR 0078, ADR 0069): the disk cache keyed to the
-integration's address and credential, single flight per (app, id, size), at most four
+integration's address and credential, single flight per (app, canonical id, size), at most four
 parallel upstream fetches per integration, every upstream step under one deadline and a
-``lookup_gate()`` slot, the ten-minute negative answer, and re-encoding off the event loop.
+``lookup_gate()`` slot, the ten-minute negative answer, and re-encoding on the bounded decode
+thread (``app.images.decode``).
 Nothing that reaches an exception or a log line carries an address, path or upstream text.
 """
 
@@ -21,8 +22,10 @@ from dataclasses import dataclass
 from typing import Final, Literal
 
 from app.images.cache import MISSING, CachedImage, ImageCache, PurgeResult
+from app.images.decode import DecodeQueue
 from app.images.encode import reencode
 from app.images.errors import (
+    ImageBusy,
     ImageError,
     ImageNotFound,
     ImageRefused,
@@ -106,8 +109,9 @@ class ServedImage:
         return cls(data, content_type, f'"{digest}"')
 
 
-def _item_key(plugin: object, identifier: str) -> str:
-    """The item as the plugin knows it: spellings of one id (``12``, ``#12``) are one item."""
+def _item_id(plugin: object, identifier: str) -> str:
+    """The item as the plugin knows it: spellings of one id (``12``, ``#12``) are one item,
+    so they share one flight, one cached copy and one remembered answer."""
     canonical_of = getattr(plugin, "canonical_id", None)
     if callable(canonical_of):
         try:
@@ -115,8 +119,8 @@ def _item_key(plugin: object, identifier: str) -> str:
         except Exception:  # a recogniser must never decide a request's fate
             canonical = None
         if isinstance(canonical, str) and canonical:
-            return f"id:{canonical}"
-    return f"id:{identifier}"
+            return canonical
+    return identifier
 
 
 class ImageService:
@@ -134,6 +138,11 @@ class ImageService:
         self._slots: dict[str, asyncio.Semaphore] = {}
         self._failing: dict[str, float] = {}  # app -> until
         self._stalls: dict[str, set[str]] = {}  # app -> pictures that stalled since a success
+        self.decoder = DecodeQueue()
+
+    def close(self) -> None:
+        """End the decode thread (hub shutdown)."""
+        self.decoder.close()
 
     def _slot(self, app: str) -> asyncio.Semaphore:
         slot = self._slots.get(app)
@@ -157,6 +166,7 @@ class ImageService:
             raise ImageNotFound from None
         if not hasattr(plugin, "image"):
             raise ImageNotFound
+        identifier = _item_id(plugin, identifier)
         remembered = self.cache.negative(app, identifier)
         if remembered == MISSING:
             raise ImageNotFound
@@ -202,7 +212,7 @@ class ImageService:
                 return ServedImage.of(cached.data, cached.content_type)
         if self._failing.get(app, 0.0) > self._clock():
             return self._stale_or_raise(app, cached)  # the app is failing: do not wait for it
-        run = _Run(key=_item_key(plugin, identifier))
+        run = _Run(key=f"id:{identifier}")
         # Every way the window can open is below: an unreachable app at once (no connection
         # came about), a stalled answer only by count. Nothing else opens it.
         try:
@@ -225,6 +235,10 @@ class ImageService:
             return self._stale_or_raise(app, cached)
         except ImageUpstreamFailed:
             return self._stale_or_raise(app, cached)  # an answer about this item only
+        except ImageBusy:
+            if cached is None:  # the hub's own load: says nothing about the app or the item
+                raise
+            return ServedImage.of(cached.data, cached.content_type)
         except ImageError:
             raise
         except IntegrationNotConfiguredError:
@@ -344,7 +358,7 @@ class ImageService:
         plugin: object,
         base_key: str,
     ) -> ServedImage:
-        encoded = await asyncio.to_thread(reencode, fetched.data, size)
+        encoded = await self.decoder.run(reencode, fetched.data, size)
         if not self._current(plugin, base_key):
             # Fetched under an address or token that has since changed: served, never kept.
             return ServedImage.of(encoded.data, encoded.content_type)

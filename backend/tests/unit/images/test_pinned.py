@@ -16,7 +16,7 @@ from app.images.pinned import (
     base_host_is_private,
     validated_address,
 )
-from app.net_guard import is_forbidden_target
+from app.net_guard import is_forbidden_target, is_unroutable_target, routable_targets
 
 
 class CountingResolver:
@@ -50,6 +50,8 @@ class CountingResolver:
         "ff02::1",
         "::127.0.0.1",
         "64:ff9b::7f00:1",
+        "64:ff9b:1::7f00:1",  # the local-use NAT64 prefix (RFC 8215)
+        "64:ff9b:1::a9fe:a9fe",
         "not-an-address",
     ],
 )
@@ -75,6 +77,45 @@ def _private(first: int, second: int, tail: int) -> str:
 def test_lan_and_public_targets_are_allowed(address: str) -> None:
     # The apps live on the LAN: private ranges stay reachable, only loopback-class is refused.
     assert not is_forbidden_target(address)
+
+
+def _local_nat64(v4: str) -> str:
+    """``v4`` in the /96 form of the local-use NAT64 prefix (RFC 8215)."""
+    prefix = int(ipaddress.IPv6Address("64:ff9b:1::"))
+    return str(ipaddress.IPv6Address(prefix | int(ipaddress.IPv4Address(v4))))
+
+
+@pytest.mark.parametrize("v4", [_private(10, 1, 515), _private(192, 168, 276), "8.8.8.8"])
+def test_the_plain_local_nat64_form_is_judged_by_its_ipv4(v4: str) -> None:
+    address = _local_nat64(v4)
+    assert not is_forbidden_target(address)
+    assert not is_unroutable_target(address)
+
+
+@pytest.mark.parametrize("v4", ["127.0.0.1", "169.254.169.254"])
+def test_the_plain_local_nat64_form_of_loopback_or_link_local_is_refused(v4: str) -> None:
+    assert is_forbidden_target(_local_nat64(v4))
+
+
+@pytest.mark.parametrize(
+    "address",
+    [
+        # RFC 6052 layouts that carry 169.254.169.254 while the last 32 bits read as public.
+        "64:ff9b:1:a9fe:a9:fe00:808:808",  # /48
+        "64:ff9b:1:a9:fe:a9fe:808:808",  # /56
+        "64:ff9b:1:0:a9:fea9:fe08:808",  # /64
+        "64:ff9b:1:1::808:808",  # a /96 below the /48 that is not the plain one
+    ],
+)
+def test_any_other_local_nat64_address_is_refused_for_every_caller(address: str) -> None:
+    assert is_forbidden_target(address)
+    assert is_unroutable_target(address)
+    assert routable_targets([address]) == []
+
+
+def test_the_well_known_nat64_prefix_is_judged_by_its_ipv4_as_before() -> None:
+    assert not is_forbidden_target("64:ff9b::808:808")
+    assert is_forbidden_target("64:ff9b::a9fe:a9fe")
 
 
 @pytest.mark.parametrize(

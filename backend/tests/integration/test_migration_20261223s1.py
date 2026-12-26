@@ -144,6 +144,7 @@ async def test_a_new_add_merges_into_the_migrated_line(tmp_path: Path) -> None:
     db = await _fresh(tmp_path)
     line = _insert(db, "place:0199b0a2-6c1e-7a4b-9f00-2b6d8e1c4a30", _kept_snapshot("5NPQ2R"))
     await migrate(db, _REV)
+    await migrate(db, "head")  # the add below is today's code, which needs today's schema
     factory, dispose = factory_for(db)
     try:
         async with factory() as session:

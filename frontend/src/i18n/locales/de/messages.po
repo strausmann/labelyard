@@ -13875,6 +13875,22 @@ msgstr "Software von Dritten"
 msgid "This address points to the hub's own machine (localhost), which Grocy's server cannot reach. Replace the part before /api/v1/ with an address Grocy reaches: the hub's address in your network, or its container name when both run in the same Docker network."
 msgstr "Diese Adresse zeigt auf den Rechner des Hubs selbst (localhost), den Grocys Server nicht erreicht. Ersetze den Teil vor /api/v1/ durch eine Adresse, die Grocy erreicht: die Adresse des Hubs in deinem Netz oder seinen Containernamen, wenn beide im selben Docker-Netz laufen."
 
+#: src/features/inbox/errors.ts
+msgid "This API key has used its share of the picture space of the print inbox. Print or remove some of its pictures, or let an admin raise the limit."
+msgstr "Dieser API-Schlüssel hat seinen Anteil am Bildspeicher des Druck-Eingangs aufgebraucht. Drucke oder entferne einige seiner Bilder, oder ein Admin erhöht die Grenze."
+
+#: src/features/settings/webhooklog/words.ts
+msgid "This API key has used its share of the print inbox, so nothing was done. Print or remove some of its labels, or let an admin raise the limit."
+msgstr "Dieser API-Schlüssel hat seinen Anteil am Druck-Eingang aufgebraucht, deshalb ist nichts passiert. Drucke oder entferne einige seiner Etiketten, oder ein Admin erhöht die Grenze."
+
+#: src/features/inbox/errors.ts
+msgid "This API key has used its share of the print inbox."
+msgstr "Dieser API-Schlüssel hat seinen Anteil am Druck-Eingang aufgebraucht."
+
+#: src/features/inbox/errors.ts
+msgid "This API key has used its share of the print inbox. Print or remove some of its labels, or let an admin raise the limit."
+msgstr "Dieser API-Schlüssel hat seinen Anteil am Druck-Eingang aufgebraucht. Drucke oder entferne einige seiner Etiketten, oder ein Admin erhöht die Grenze."
+
 #: src/features/sheets/limitText.ts
 msgid "This API key holds {held, plural, one {# active sheet} other {# active sheets}} and may hold {cap}. Used-up sheets count too. An admin can discard some of them or raise the limit."
 msgstr "Dieser API-Schlüssel hält {held, plural, one {# aktiven Bogen} other {# aktive Bögen}} und darf {cap} halten. Aufgebrauchte Bögen zählen mit. Ein Admin kann einige davon verwerfen oder die Grenze erhöhen."
@@ -13882,6 +13898,10 @@ msgstr "Dieser API-Schlüssel hält {held, plural, one {# aktiven Bogen} other {
 #: src/features/sheets/limitText.ts
 msgid "This API key holds {held, plural, one {# active sheet} other {# active sheets}} of this sheet type and may hold {cap}. Used-up sheets count too. An admin can discard some of them or raise the limit."
 msgstr "Dieser API-Schlüssel hält {held, plural, one {# aktiven Bogen} other {# aktive Bögen}} dieses Bogentyps und darf {cap} halten. Aufgebrauchte Bögen zählen mit. Ein Admin kann einige davon verwerfen oder die Grenze erhöhen."
+
+#: src/features/inbox/errors.ts
+msgid "This API key holds {held, plural, one {# label} other {# labels}} in the print inbox and may hold at most {cap}. Print or remove some of them, or let an admin raise the limit."
+msgstr "Dieser API-Schlüssel hält {held, plural, one {# Etikett} other {# Etiketten}} im Druck-Eingang und darf höchstens {cap} halten. Drucke oder entferne einige davon, oder ein Admin erhöht die Grenze."
 
 #: src/features/sheets/limitText.ts
 msgid "This API key holds as many active sheets as it may. Used-up sheets count too. An admin can discard some of them or raise the limit."

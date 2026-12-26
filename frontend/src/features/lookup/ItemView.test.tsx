@@ -291,6 +291,18 @@ describe("ItemView", () => {
     expect(screen.queryByText("Added to the print inbox.")).toBeNull();
   });
 
+  it.each([
+    [{ held: 400, cap: 400, scope: "labels" }, "This API key holds 400 labels in the print inbox and may hold at most 400. Print or remove some of them, or let an admin raise the limit."],
+    [{ held: 1, cap: 1, scope: "labels" }, "This API key holds 1 label in the print inbox and may hold at most 1."],
+    [{ held: 52_428_800, cap: 53_687_091, scope: "image_bytes" }, "This API key has used its share of the picture space of the print inbox."],
+    [undefined, "This API key has used its share of the print inbox."],
+  ])("an add over the key's share of the inbox says so (%j)", async (detail, words) => {
+    mockApi({ ...routes(), "POST /api/v1/inbox/items": () => respond(409, { detail: { error_code: "inbox_key_limit_reached", error_message: "no", error_detail: detail } }) });
+    await renderApp({ path: "/asset/42" });
+    await userEvent.click(within(await screen.findByRole("region", { name: "Print" })).getByRole("button", { name: "Add to print inbox" }));
+    expect(await screen.findByRole("alert")).toHaveTextContent(words);
+  });
+
   it("the outcome of an add does not follow the user to another item", async () => {
     mockApi({ ...routes("snipeit", "42"), ...routes("snipeit", "43") });
     const { router } = await renderApp({ path: "/asset/42" });

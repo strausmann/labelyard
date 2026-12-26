@@ -17,7 +17,7 @@ There are three ways in, and all of them end in the same list:
 - **From another app.** Grocy can send its labels here: a rule decides whether a label prints at once, waits in the inbox or is not printed at all (see [rules](#rules-decide-what-happens-to-a-label)). A script can also add items with `POST /api/v1/inbox/items`, with a key that has the [`inbox` scope](/admin/api-keys/#scopes).
 - **From your old cart.** The first time you open the hub after the update, the labels your browser still held in its cart move to the inbox (see [what changed](/admin/upgrades/to-1-9-0/#your-cart-moves-to-the-server)).
 
-The same label added twice is one line with more copies. A different date or a different code is a new line.
+The same label added twice by the same caller is one line with more copies. A different date or a different code is a new line, and so is the same label added by another caller: every API key has its own lines, and everything that has no key (people signed in without one, signed Kept deliveries, lines from before 1.9.0) counts as one caller. A browser signed in with an API key counts as that key.
 
 ### Limits
 
@@ -33,6 +33,14 @@ A line is removed when it gets old, and the list has a size limit. You set both 
 | **Data when printing** | Current data, stored as fallback | Where printed labels take their data from (see [fresh or stored data](#fresh-or-stored-data)) |
 
 These settings have no environment variables; you change them in the web UI or through the settings API.
+
+#### One API key holds only a share
+
+A key below admin scope holds at most 80 % of **Most labels in the inbox** (400 with the default, at least 1) and the same share of **Image storage**, so that one app or script cannot fill the inbox for everyone. The lines the key added count, with their copies. Lines without a key count for nobody, and admin keys are only held by the limits above.
+
+Raising the copies of a line that someone else added makes you its holder: the whole line, with all its copies, has to fit your share, and from then on it counts for your key. Lowering the copies changes nothing about who holds it.
+
+Over the share, the hub answers `409 inbox_key_limit_reached`, with `held`, `cap` and `scope` (`labels` or `image_bytes`) in `error_detail`, and stores nothing of that call (an import of an old cart keeps the lines that fitted). The web interface says it in words, for example **This API key holds 400 labels in the print inbox and may hold at most 400.** Print or remove some of the key's lines, or let an admin raise the limit.
 
 A line never disappears without a notice. When lines are about to expire, the hub warns you in the notifications; when they are removed, it tells you how many labels went (see [notifications](/using/notifications/#the-print-inbox)). The hub reads the counts for that notice in the same step that removes the lines. If it cannot read them, it removes nothing in that round: the lines stay, and the next round tries again, until the problem is fixed. The log names the error each time.
 
@@ -141,6 +149,7 @@ Every call to a webhook and every add through the API with a key is recorded: **
 | You see | What it means |
 |---|---|
 | `inbox_full` | The inbox holds as many labels as **Most labels in the inbox** allows. Print or remove some |
+| `inbox_key_limit_reached` | Your API key holds its share of the inbox (see [one API key holds only a share](#one-api-key-holds-only-a-share)) |
 | `inbox_image_budget` | The images in the inbox would go over **Image storage**. Remove an image first |
 | `nothing_printable` | None of the selected lines can be printed onto this sheet type; the reasons are listed under **Not printable here** |
 | `inbox_item_changed` | Another device changed the line first. The page reloads; check and try again |
