@@ -11,7 +11,6 @@ import struct
 import zlib
 
 import pytest
-from app.images import encode
 from app.images.encode import reencode
 from app.images.strip import MAX_EXIF_ENTRIES, exif_orientation, strip_metadata
 from PIL import Image, ImageCms, ImageOps, PngImagePlugin
@@ -35,12 +34,13 @@ def _corners(image: Image.Image) -> list[int]:
     """Which of the four colours stands in each corner, row by row."""
     rgb = image.convert("RGB")
     points = [(x, y) for y in (4, rgb.height - 5) for x in (4, rgb.width - 5)]
-    return [
-        min(
-            range(4), key=lambda i: sum(abs(a - b) for a, b in zip(_COLOURS[i], pixel, strict=True))
-        )
-        for pixel in (rgb.getpixel(p) for p in points)  # type: ignore[arg-type]
-    ]
+    found = []
+    for point in points:
+        pixel = rgb.getpixel(point)
+        assert isinstance(pixel, tuple)
+        distance = [sum(abs(a - b) for a, b in zip(c, pixel, strict=True)) for c in _COLOURS]
+        found.append(distance.index(min(distance)))
+    return found
 
 
 def _exif(orientation: int) -> Image.Exif:
@@ -125,7 +125,7 @@ def test_pillow_never_sees_the_metadata_of_a_foreign_file(
         raise AssertionError("Pillow parses EXIF of a foreign file")
 
     with monkeypatch.context() as patched:
-        patched.setattr(encode.Image, "open", spy_open)
+        patched.setattr(Image, "open", spy_open)
         patched.setattr(Image.Exif, "load", forbidden)
         patched.setattr(ImageOps, "exif_transpose", forbidden)
         result = reencode(source, "detail")
