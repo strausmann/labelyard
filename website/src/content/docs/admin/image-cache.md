@@ -11,8 +11,17 @@ Search results and item pages show a picture of the item when the app has one. T
 
 - One small file per item, size and integration, below `LABELYARD_IMAGE_CACHE_DIR` (default `/data/image-cache`, inside the data volume). The item's ID is hashed in the file name.
 - Spoolman pictures are drawn by the hub and are not cached.
-- "This item has no picture" and "the hub refused this picture" (wrong type, too large, not a picture) are remembered for 10 minutes, so a long list does not ask the app again and again.
+- "This item has no picture" and "the hub refused this picture" (wrong type, too large, not a picture) are remembered for 10 minutes, so a long list does not ask the app again and again. A picture you change in the app is seen after that time at the latest.
 - A copy younger than one hour is served as it is; an older one is checked with the app first (the app's `ETag` or `Last-Modified`, whichever it sends), and kept when the app says it did not change. If the app does not answer during that check, the copy you already have is shown. If the app cannot be reached at all (its name does not resolve, or no connection comes about), the hub does not ask it again for a minute; pictures it has no copy of fail at once in that minute. A picture that is slow or breaks off on the way does not start that pause on its own: only when three different pictures in a row fail that way, with no picture arriving in between, is the app treated as unreachable. An error answer about a single picture, and the hub's own work (shrinking a picture, writing the cache), never start it.
+
+## Which pictures are accepted
+
+- JPEG, PNG and WebP, up to 5 MiB.
+- Up to 40 megapixels; a WebP up to 24 megapixels (6000 × 4000), because decoding it costs much more memory.
+- A progressive JPEG with up to 100 scans, and above 20 megapixels fewer (50 at 40 megapixels). Usual encoders write about 10.
+- A file whose structure is crowded or unusual is refused before it is decoded: hundreds of extra segments or chunks, more than 16 compressed text or profile chunks in a PNG, markers a JPEG does not normally hold. Pictures from phones, cameras and image editors, with their EXIF, colour profile and XMP data, are far from these bounds.
+
+A refused picture shows as a placeholder. Save it again with an image editor, as a smaller JPEG for example, and upload it to the app anew.
 
 ## In the browser
 

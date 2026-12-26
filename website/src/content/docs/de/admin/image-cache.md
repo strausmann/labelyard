@@ -11,8 +11,17 @@ Suchergebnisse und Eintragsseiten zeigen ein Bild des Eintrags, wenn die App ein
 
 - Eine kleine Datei je Artikel, Größe und Integration unter `LABELYARD_IMAGE_CACHE_DIR` (Standard `/data/image-cache`, im Daten-Volume). Die ID des Artikels steht nur als Hash im Dateinamen.
 - Bilder von Spoolman zeichnet der Hub selbst; sie werden nicht gespeichert.
-- „Dieser Artikel hat kein Bild“ und „der Hub hat dieses Bild abgelehnt“ (falscher Typ, zu groß, kein Bild) merkt sich der Hub 10 Minuten, damit eine lange Liste die App nicht immer wieder fragt.
+- „Dieser Artikel hat kein Bild“ und „der Hub hat dieses Bild abgelehnt“ (falscher Typ, zu groß, kein Bild) merkt sich der Hub 10 Minuten, damit eine lange Liste die App nicht immer wieder fragt. Ein in der App geändertes Bild erscheint spätestens nach dieser Zeit.
 - Eine Kopie, die jünger als eine Stunde ist, kommt unverändert; bei einer älteren fragt der Hub zuerst die App (mit `ETag` oder `Last-Modified` der App, was sie sendet) und behält die Kopie, wenn sich nichts geändert hat. Antwortet die App bei dieser Prüfung nicht, zeigt der Hub die Kopie, die er schon hat. Ist die App gar nicht erreichbar (ihr Name lässt sich nicht auflösen, oder es kommt keine Verbindung zustande), fragt der Hub sie eine Minute lang nicht erneut; Bilder ohne Kopie schlagen in dieser Minute sofort fehl. Ein Bild, das zu langsam kommt oder unterwegs abbricht, startet diese Pause nicht allein: Erst wenn drei verschiedene Bilder nacheinander so scheitern, ohne dass dazwischen ein Bild ankommt, gilt die App als nicht erreichbar. Eine Fehlerantwort zu einem einzelnen Bild und die eigene Arbeit des Hubs (Bild verkleinern, Cache schreiben) starten sie nie.
+
+## Welche Bilder angenommen werden
+
+- JPEG, PNG und WebP, bis 5 MiB.
+- Bis 40 Megapixel; ein WebP bis 24 Megapixel (6000 × 4000), weil sein Dekodieren viel mehr Speicher kostet.
+- Ein progressives JPEG mit bis zu 100 Scans, über 20 Megapixel weniger (50 bei 40 Megapixeln). Übliche Programme schreiben etwa 10.
+- Eine Datei mit überfülltem oder ungewöhnlichem Aufbau wird abgelehnt, bevor sie dekodiert wird: Hunderte zusätzliche Segmente oder Chunks, mehr als 16 komprimierte Text- oder Profil-Chunks in einem PNG, Marker, die ein JPEG normalerweise nicht enthält. Bilder von Telefonen, Kameras und Bildbearbeitungsprogrammen samt EXIF, Farbprofil und XMP liegen weit unter diesen Grenzen.
+
+Ein abgelehntes Bild erscheint als Platzhalter. Speichere es mit einem Bildprogramm neu, zum Beispiel als kleineres JPEG, und lade es wieder in die App hoch.
 
 ## Im Browser
 
