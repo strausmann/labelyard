@@ -22,6 +22,9 @@ from app.images.errors import ImageRefused, ImageRefusedReason
 from app.images.headers import PictureHeader, read_header
 
 MAX_PIXELS = 40_000_000
+MAX_WEBP_PIXELS = 24_000_000
+"""libwebp keeps two full canvases beside Pillow's own copies, 16 bytes for every pixel: at 40
+megapixels that peaked at 650 MiB, at 24 it stays near the other formats. 6000 x 4000 passes."""
 SIZES: dict[str, int] = {"thumb": 160, "detail": 640}
 WEBP_QUALITY = 80
 
@@ -39,7 +42,8 @@ def check_dimensions(data: bytes) -> PictureHeader:
     the cap is compared here, before Pillow sees the file.
     """
     header = read_header(data)
-    if header.width * header.height > MAX_PIXELS:
+    cap = MAX_WEBP_PIXELS if header.kind == "WEBP" else MAX_PIXELS
+    if header.width * header.height > cap:
         raise ImageRefused(ImageRefusedReason.TOO_MANY_PIXELS)
     return header
 

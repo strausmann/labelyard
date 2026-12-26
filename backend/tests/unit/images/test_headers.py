@@ -12,7 +12,7 @@ import random
 
 import pytest
 from app.images import encode as encode_module
-from app.images.encode import reencode
+from app.images.encode import check_dimensions, reencode
 from app.images.errors import ImageRefused, ImageRefusedReason
 from app.images.headers import (
     MAX_JPEG_HEADER_SEGMENTS,
@@ -363,3 +363,16 @@ def test_a_png_with_a_wrong_checksum_is_refused() -> None:
     data = bytearray(_crafted.png())
     data[29] ^= 0xFF  # the checksum of IHDR
     assert scan_refusal(bytes(data)) == "decode_failed"
+
+
+@pytest.mark.parametrize(("height", "outcome"), [(4000, None), (4001, "too_many_pixels")])
+def test_a_webp_may_hold_fewer_pixels(height: int, outcome: str | None) -> None:
+    """libwebp keeps two full canvases beside Pillow's copies: 16 bytes for every pixel."""
+    data = riff(vp8x(6000, height), vp8l(6000, height))
+    try:
+        check_dimensions(data)
+        refusal = None
+    except ImageRefused as exc:
+        refusal = exc.reason.value
+    assert refusal == outcome
+    assert check_dimensions(_samples.png((6000, 4001), mode="1")).height == 4001

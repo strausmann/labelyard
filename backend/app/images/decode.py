@@ -3,10 +3,14 @@
 
 """The bounded stage every picture decode goes through (ADR 0069).
 
-One decode of a picture at the pixel cap needs about 320 MiB, so the number of decoding
-threads is fixed: ``DECODE_WORKERS`` is 1, which keeps the peak at one picture's worth. A
-second worker would double it, and a decode is bounded by the pixel cap (well under a second),
-so the queue drains fast. The threads are the hub's own, not the default executor's: a slot is
+A decode holds the whole picture, so the number of decoding threads is fixed: ``DECODE_WORKERS``
+is 1, which keeps the peak at one picture's worth. Measured for the largest accepted pictures
+(peak of the process, which idles at about 25 MiB): PNG with alpha and interlaced 345 MiB,
+progressive JPEG 270 MiB, CMYK-like progressive JPEG of four components 490 MiB, WebP at its
+own cap of 24 megapixels about 400 MiB. One takes 1 to 2 s on the development machine; a
+progressive JPEG with the most scans it may hold about 3 s. So the ten or so decodes that fit
+in a request's 15 s drain an ordinary queue, not one full of the largest pictures. The threads
+are the hub's own, not the default executor's: a slot is
 given back only when its thread has finished, never when the caller stopped waiting.
 
 Behind the slot at most ``MAX_WAITING_DECODES`` pictures and ``MAX_WAITING_BYTES`` of their
