@@ -7,7 +7,34 @@ import type { ReactNode } from "react";
 import { describe, expect, it } from "vitest";
 import { i18n, initI18n, type Lang } from "../../i18n";
 import keys from "../../test-fixtures/fact-keys.json";
-import { useFactLabel } from "./factLabels";
+import { useFactLabel, useFactValue } from "./factLabels";
+
+async function values(lang: Lang) {
+  await initI18n(lang);
+  const wrapper = ({ children }: { children: ReactNode }) => <I18nProvider i18n={i18n}>{children}</I18nProvider>;
+  const value = renderHook(() => useFactValue(), { wrapper }).result.current;
+  return (key: string, sent: string, kind: "text" | "quantity" = "text") => value({ key, label: key, value: sent, kind, person: false }, lang);
+}
+
+describe("useFactValue (1.9.0 P4)", () => {
+  it("words the days a Grocy product keeps, which the hub sends as a number", async () => {
+    const de = await values("de");
+    expect([de("best_before_default", "30", "quantity"), de("best_before_default", "1", "quantity"), de("best_before_default", "-1", "quantity")]).toEqual(["30 Tage", "1 Tag", "Verdirbt nicht"]);
+    const en = await values("en");
+    expect([en("best_before_default", "30", "quantity"), en("best_before_default", "1", "quantity"), en("best_before_default", "-1", "quantity")]).toEqual(["30 days", "1 day", "Does not spoil"]);
+  });
+
+  it("words Kept's built-in kinds of a place and leaves a kind the account made as it wrote it", async () => {
+    const de = await values("de");
+    const sent = ["floor", "room", "zone", "closet", "furniture", "cube", "shelf", "drawer", "Vitrine", "constructor"];
+    expect(sent.map((kind) => de("place_kind", kind))).toEqual(["Etage", "Raum", "Zone", "Schrank", "Möbelstück", "Würfelfach", "Regal", "Schublade", "Vitrine", "constructor"]);
+  });
+
+  it("leaves every other value to its kind", async () => {
+    const de = await values("de");
+    expect([de("asset_count", "1234", "quantity"), de("stock", "2 Packs", "quantity"), de("model", "shelf")]).toEqual(["1.234", "2 Packs", "shelf"]);
+  });
+});
 
 async function labels(lang: Lang) {
   await initI18n(lang);

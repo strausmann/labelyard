@@ -121,7 +121,7 @@ async def test_fields_in_fixed_order() -> None:
         ("product_group", "Breakfast", "text"),
         ("location", "Pantry", "text"),
         ("stock", "2 Packs", "quantity"),
-        ("best_before_default", "30 days", "text"),
+        ("best_before_default", "30", "quantity"),
         ("barcodes", "4001234567890, ABC-12", "text"),
     ]
     assert details.restricted == []
@@ -141,7 +141,7 @@ async def test_missing_fields_omitted() -> None:
 
 
 @pytest.mark.parametrize(
-    ("days", "shown"), [(1, "1 day"), (14, "14 days"), (-1, "Does not spoil"), (0, None)]
+    ("days", "shown"), [(1, "1"), (14, "14"), (-1, "-1"), (-2, None), (0, None)]
 )
 @respx.mock
 async def test_best_before_default_forms(days: int, shown: str | None) -> None:
@@ -209,9 +209,9 @@ async def test_failing_first_read_still_fails_when_the_group_would_fail_too() ->
 @pytest.mark.parametrize(
     ("days", "shown"),
     [
-        ("30", "30 days"),
-        ("1", "1 day"),
-        ("-1", "Does not spoil"),
+        ("30", "30"),
+        ("1", "1"),
+        ("-1", "-1"),
         ("0", None),
         ("abc", None),
         ("", None),

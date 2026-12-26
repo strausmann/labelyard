@@ -711,6 +711,7 @@ msgid "{count} selected"
 msgstr "{count} ausgewählt"
 
 #: src/features/asn/AsnNumbersPage.tsx
+#: src/features/lookup/factLabels.ts
 msgid "{days, plural, one {# day} other {# days}}"
 msgstr "{days, plural, one {# Tag} other {# Tage}}"
 
@@ -3385,6 +3386,10 @@ msgstr "Schließen ohne Kopieren"
 msgid "Close-up"
 msgstr "Nahansicht"
 
+#: src/features/lookup/factLabels.ts
+msgid "Closet"
+msgstr "Schrank"
+
 #: src/features/settings/integrations/KeptSecretDialog.tsx
 msgid "Closing without this loses the secret for good. If that happens, rotate again."
 msgstr "Ohne dieses Häkchen geht das Geheimnis für immer verloren. Dann erneuere es noch einmal."
@@ -3784,6 +3789,10 @@ msgstr "Typ {0} angelegt."
 msgid "Crossing"
 msgstr "Kreuzung"
 
+#: src/features/lookup/factLabels.ts
+msgid "Cube compartment"
+msgstr "Würfelfach"
+
 #: src/features/archive/TypeVersions.tsx
 msgid "current"
 msgstr "aktuell"
@@ -4135,6 +4144,10 @@ msgstr "Passt nicht"
 msgid "Does not match Paperless"
 msgstr "Stimmt nicht mit Paperless überein"
 
+#: src/features/lookup/factLabels.ts
+msgid "Does not spoil"
+msgstr "Verdirbt nicht"
+
 #: src/features/inbox/refresh/RefreshBar.tsx
 #: src/features/jobs/JobsPage.tsx
 #: src/features/jobs/liveText.ts
@@ -4193,6 +4206,10 @@ msgstr "Zum Umsortieren ziehen"
 #: src/features/sheets/CellPanel.tsx
 msgid "Draw it again"
 msgstr "Neu zeichnen"
+
+#: src/features/lookup/factLabels.ts
+msgid "Drawer"
+msgstr "Schublade"
 
 #: src/features/sheets/CellPanel.tsx
 msgid "Drawing the label took too long."
@@ -4747,6 +4764,10 @@ msgstr "passt für {needed}"
 msgid "Fits, but a rule above wins"
 msgstr "Passt, aber eine Regel darüber gewinnt"
 
+#: src/features/lookup/factLabels.ts
+msgid "Floor"
+msgstr "Etage"
+
 #: src/features/settings/SpoolmanLabelFields.tsx
 msgid "Flow ratio field"
 msgstr "Feld Flussrate"
@@ -4868,6 +4889,10 @@ msgstr "Von der linken oberen Ecke des Bogens, in mm."
 #: src/features/archive/TypeForm.tsx
 msgid "From the top edge of one label to the top edge of the next."
 msgstr "Von der Oberkante eines Etiketts bis zur Oberkante des nächsten."
+
+#: src/features/lookup/factLabels.ts
+msgid "Furniture"
+msgstr "Möbelstück"
 
 #: src/features/sheets/GeometryDiagram.tsx
 msgid "Gap between columns"
@@ -10027,6 +10052,10 @@ msgstr "Rechts oder unten"
 msgid "Roll not supported"
 msgstr "Rolle nicht unterstützt"
 
+#: src/features/lookup/factLabels.ts
+msgid "Room"
+msgstr "Raum"
+
 #: src/features/settings/integrations/KeptWebhookTab.tsx
 msgid "Rooms and areas go to the tape: kind is place and place kind is not shelf → print now on the P-touch."
 msgstr "Räume und Bereiche kommen auf das Band: Art ist Ort und Ortsart ist nicht Regal → sofort auf dem P-touch drucken."
@@ -10809,6 +10838,10 @@ msgstr "Bogen wurden zuletzt aus {sheetsLabel} gedruckt; diese Korrektur gilt nu
 #: src/features/archive/TypeDetail.tsx
 msgid "Sheets with free cells"
 msgstr "Bögen mit freien Zellen"
+
+#: src/features/lookup/factLabels.ts
+msgid "Shelf"
+msgstr "Regal"
 
 #: src/features/settings/integrations/KeptLabelFormat.tsx
 msgid "Shelf 2"
@@ -15384,6 +15417,10 @@ msgstr "Z1, Z2 … nummerieren die Lücken zwischen den Zeilen (gestrichelte Lin
 #: src/features/settings/integrations/SeriesEditor.tsx
 msgid "Zero padding, 3 to 10."
 msgstr "Mit Nullen aufgefüllt, 3 bis 10 Stellen."
+
+#: src/features/lookup/factLabels.ts
+msgid "Zone"
+msgstr "Zone"
 
 #: src/features/sheets/print/SheetPreview.tsx
 msgid "Zoom to 200 %"

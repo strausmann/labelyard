@@ -711,6 +711,7 @@ msgid "{count} selected"
 msgstr "{count} selected"
 
 #: src/features/asn/AsnNumbersPage.tsx
+#: src/features/lookup/factLabels.ts
 msgid "{days, plural, one {# day} other {# days}}"
 msgstr "{days, plural, one {# day} other {# days}}"
 
@@ -3385,6 +3386,10 @@ msgstr "Close without copying"
 msgid "Close-up"
 msgstr "Close-up"
 
+#: src/features/lookup/factLabels.ts
+msgid "Closet"
+msgstr "Closet"
+
 #: src/features/settings/integrations/KeptSecretDialog.tsx
 msgid "Closing without this loses the secret for good. If that happens, rotate again."
 msgstr "Closing without this loses the secret for good. If that happens, rotate again."
@@ -3784,6 +3789,10 @@ msgstr "Created the type {0}."
 msgid "Crossing"
 msgstr "Crossing"
 
+#: src/features/lookup/factLabels.ts
+msgid "Cube compartment"
+msgstr "Cube compartment"
+
 #: src/features/archive/TypeVersions.tsx
 msgid "current"
 msgstr "current"
@@ -4135,6 +4144,10 @@ msgstr "Does not fit"
 msgid "Does not match Paperless"
 msgstr "Does not match Paperless"
 
+#: src/features/lookup/factLabels.ts
+msgid "Does not spoil"
+msgstr "Does not spoil"
+
 #: src/features/inbox/refresh/RefreshBar.tsx
 #: src/features/jobs/JobsPage.tsx
 #: src/features/jobs/liveText.ts
@@ -4193,6 +4206,10 @@ msgstr "Drag to reorder"
 #: src/features/sheets/CellPanel.tsx
 msgid "Draw it again"
 msgstr "Draw it again"
+
+#: src/features/lookup/factLabels.ts
+msgid "Drawer"
+msgstr "Drawer"
 
 #: src/features/sheets/CellPanel.tsx
 msgid "Drawing the label took too long."
@@ -4747,6 +4764,10 @@ msgstr "fits {needed}"
 msgid "Fits, but a rule above wins"
 msgstr "Fits, but a rule above wins"
 
+#: src/features/lookup/factLabels.ts
+msgid "Floor"
+msgstr "Floor"
+
 #: src/features/settings/SpoolmanLabelFields.tsx
 msgid "Flow ratio field"
 msgstr "Flow ratio field"
@@ -4868,6 +4889,10 @@ msgstr "From the sheet's top-left corner, in mm."
 #: src/features/archive/TypeForm.tsx
 msgid "From the top edge of one label to the top edge of the next."
 msgstr "From the top edge of one label to the top edge of the next."
+
+#: src/features/lookup/factLabels.ts
+msgid "Furniture"
+msgstr "Furniture"
 
 #: src/features/sheets/GeometryDiagram.tsx
 msgid "Gap between columns"
@@ -10027,6 +10052,10 @@ msgstr "Right or bottom"
 msgid "Roll not supported"
 msgstr "Roll not supported"
 
+#: src/features/lookup/factLabels.ts
+msgid "Room"
+msgstr "Room"
+
 #: src/features/settings/integrations/KeptWebhookTab.tsx
 msgid "Rooms and areas go to the tape: kind is place and place kind is not shelf → print now on the P-touch."
 msgstr "Rooms and areas go to the tape: kind is place and place kind is not shelf → print now on the P-touch."
@@ -10809,6 +10838,10 @@ msgstr "Sheets last printed from {sheetsLabel}; this correction applies to {tray
 #: src/features/archive/TypeDetail.tsx
 msgid "Sheets with free cells"
 msgstr "Sheets with free cells"
+
+#: src/features/lookup/factLabels.ts
+msgid "Shelf"
+msgstr "Shelf"
 
 #: src/features/settings/integrations/KeptLabelFormat.tsx
 msgid "Shelf 2"
@@ -15384,6 +15417,10 @@ msgstr "Z1, Z2 … number the gaps between rows (dashed lines)."
 #: src/features/settings/integrations/SeriesEditor.tsx
 msgid "Zero padding, 3 to 10."
 msgstr "Zero padding, 3 to 10."
+
+#: src/features/lookup/factLabels.ts
+msgid "Zone"
+msgstr "Zone"
 
 #: src/features/sheets/print/SheetPreview.tsx
 msgid "Zoom to 200 %"
