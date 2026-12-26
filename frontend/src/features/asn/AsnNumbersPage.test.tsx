@@ -267,6 +267,29 @@ describe("the numbers page", () => {
     expect(await page().findByText("Paperless has this number now, so it is assigned and can neither be released nor marked lost.")).toBeVisible();
   });
 
+  const reads = (calls: { method: string; path: string }[]) => calls.filter((c) => c.method === "GET" && c.path === "/api/v1/asn/numbers").length;
+
+  it("a refused Mark lost reads the numbers again: the hub closed the number as seen", async () => {
+    const { calls } = await openNumbers({
+      extra: { [`POST /api/v1/asn/connections/${DEFAULT}/numbers/246/lost`]: () => asnError(409, "asn_number_state_conflict", "state", { state: "seen" }) },
+    });
+    const before = (await page().findByRole("button", { name: "Mark ASN00246 lost" }), reads(calls));
+    await userEvent.click(screen.getByRole("button", { name: "Mark ASN00246 lost" }));
+    await waitFor(() => expect(reads(calls)).toBeGreaterThan(before));
+  });
+
+  it("a refused Release reads the numbers again too", async () => {
+    const { calls } = await openNumbers({
+      extra: { [`POST /api/v1/asn/connections/${DEFAULT}/numbers/246/release`]: () => asnError(409, "asn_number_state_conflict", "state", { state: "seen" }) },
+    });
+    await userEvent.click(await page().findByRole("button", { name: "Release ASN00246" }));
+    const dialog = await screen.findByRole("alertdialog");
+    await userEvent.click(within(dialog).getByRole("checkbox"));
+    const before = reads(calls);
+    await userEvent.click(within(dialog).getByRole("button", { name: "Release" }));
+    await waitFor(() => expect(reads(calls)).toBeGreaterThan(before));
+  });
+
   it("the numbers page filters by connection and series", async () => {
     const { calls } = await openNumbers({
       connections: [connection({ series_count: 2 }), connection({ id: SECOND, name: "Business Paperless", prefix: "BIZ", series_count: 1 })],

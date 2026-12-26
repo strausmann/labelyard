@@ -319,7 +319,8 @@ export function useMarkLost(connection: string) {
   const client = useQueryClient();
   return useMutation({
     mutationFn: (value: number) => apiFetch<NumberChange>(numberPath(connection, value, "lost"), { method: "POST" }),
-    onSuccess: () => void client.invalidateQueries({ queryKey: asnKey }),
+    // Also when refused: the hub may have closed the number meanwhile (Paperless has it now), and the row must not stay.
+    onSettled: () => void client.invalidateQueries({ queryKey: asnKey }),
   });
 }
 
@@ -328,6 +329,6 @@ export function useRelease(connection: string) {
   return useMutation({
     mutationFn: ({ value, confirmed }: { value: number; confirmed: boolean }) =>
       apiFetch<NumberChange>(numberPath(connection, value, "release"), { method: "POST", json: { confirm_label_destroyed: confirmed } }),
-    onSuccess: () => void client.invalidateQueries({ queryKey: asnKey }),
+    onSettled: () => void client.invalidateQueries({ queryKey: asnKey }),
   });
 }
