@@ -79,6 +79,8 @@ export function useLogWords() {
         return t`Labelyard could not record the delivery. Send it again from Kept.`;
       case "inbox_full":
         return t`The print inbox is full. Make room and send the label again from Kept.`;
+      case "inbox_key_limit_reached":
+        return t`This API key has used its share of the print inbox, so nothing was done. Print or remove some of its labels, or let an admin raise the limit.`;
       case "web_address_required":
         return t`The label needs the public web address of Kept for its QR code. Set it under Settings > Integrations > Kept.`;
       case "kept_label_printer_unavailable":

@@ -143,6 +143,7 @@ class InboxImportResult(BaseModel):
     reason: (
         Literal[
             "inbox_full",
+            "inbox_key_limit_reached",
             "integration_unknown_app",
             "app-lookup-not-found",
             "app-lookup-ambiguous",

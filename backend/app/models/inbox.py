@@ -91,6 +91,9 @@ class InboxItem(SQLModel, table=True):
     updated_at: datetime = Field(default_factory=_utcnow, sa_column=_tz_column())
     expires_at: datetime = Field(sa_column=_tz_column())
     expiry_warned_at: datetime | None = Field(default=None, sa_column=_tz_column(nullable=True))
+    created_by_key_id: UUID | None = Field(default=None, sa_column=Column(Uuid, nullable=True))
+    """The API key that parked the line, for its share of the inbox; ``None``: no key (a person,
+    a signed webhook, a line from before 1.9.0). No foreign key: a deleted key's lines stay."""
 
 
 class InboxImage(SQLModel, table=True):

@@ -388,7 +388,7 @@ async def test_unknown_app_is_422(inbox_hub) -> None:
 
 
 async def test_inbox_full_is_409_and_stores_nothing(inbox_hub) -> None:
-    headers = await inbox_hub.make_key("inbox")
+    headers = await inbox_hub.make_key("admin")  # held by the total only, no key share
     await _set_max_items(inbox_hub, 3)
     await seed_line("Already there", copies=1)
     response = await inbox_hub.post([manual("Fits"), manual("Does not", copies=2)], headers)

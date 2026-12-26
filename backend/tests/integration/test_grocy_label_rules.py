@@ -554,10 +554,13 @@ async def test_full_inbox_answers_409_and_leaves_nothing_behind(hub: Hub) -> Non
             ],
         )
         await _set_inbox_max(app, 1)
-        assert (await _post(client)).json()["outcome"] == "parked"  # the inbox is full now
+        # The webhook key holds its share after this one; its lines count for it.
+        assert (await _post(client)).json()["outcome"] == "parked"
         r = await _post(client, CHORE)
         assert r.status_code == 409, r.text
-        assert r.json()["detail"]["error_code"] == "inbox_full"
+        assert (
+            r.json()["detail"]["error_code"] == "inbox_key_limit_reached"
+        )  # the webhook's key counts
         assert PRINT_KEY not in r.text
         assert len(await _inbox_rows()) == 1  # only the first line
         assert await _row_count() == 0  # nothing was printed

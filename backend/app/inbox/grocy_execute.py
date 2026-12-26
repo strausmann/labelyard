@@ -47,6 +47,7 @@ from app.inbox.rules import (
 from app.inbox.safe_log import log_failure
 from app.inbox.service import (
     InboxLimits,
+    LineAuthor,
     NewLabelLine,
     add_label_line,
     bump_revision,
@@ -194,7 +195,7 @@ async def _unpark(
                     continue
                 plan.append((a, item))
             for a, item in plan:
-                if a.outcome == "merged":
+                if a.outcome == "merged" and a.copies:  # a merge that added nothing
                     item.copies = max(1, item.copies - a.copies)
                     item.version += 1
                     undone.append(a.item_id)
@@ -302,6 +303,7 @@ async def _park(
                             origin_detail=SOURCE_APP,
                             origin_rule_id=p.rule_id,
                             intended_printer_id=p.intended_printer_id,
+                            author=LineAuthor.of(auth),
                         ),
                         limits=limits,
                     )
