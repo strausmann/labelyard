@@ -196,12 +196,12 @@ How to read the calibration page: the guide in step 2 explains one crossing, whi
 
 ### Grocy's own labels
 
-Grocy can send its own labels (products, stock entries, chores, batteries and recipes) to the hub. Under **Settings > Integrations > Grocy > Labels** you switch this on, choose the default printer and a layout and printer for each label type, and copy the lines for Grocy's `config.php`.
+Grocy can send its own labels (products, stock entries, chores, batteries and recipes) to the hub. Under **Settings > Integrations > Grocy > Labels** you switch this on, choose what happens by default (print, keep in the print inbox or skip), add rules for single label types, and copy the lines for Grocy's `config.php`.
 
 <p>
   <picture>
     <source media="(prefers-color-scheme: dark)" srcset="docs/screenshots/grocy-labels-dark.png">
-    <img src="docs/screenshots/grocy-labels-light.png" alt="Grocy labels: the switch, the default printer and a layout and printer for each label type.">
+    <img src="docs/screenshots/grocy-labels-light.png" alt="Grocy labels: the switch, the default decision, the rules in order and the last calls.">
   </picture>
 </p>
 
