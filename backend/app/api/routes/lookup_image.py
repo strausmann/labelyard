@@ -47,7 +47,9 @@ _ERROR_RESPONSES: dict[int | str, dict[str, object]] = {
 }
 
 _HEADERS = {
-    "Cache-Control": "private, max-age=3600",
+    # The browser may keep the picture but asks before every use (a 304 while the ETag holds):
+    # after a sign-out it does not show it from its cache.
+    "Cache-Control": "private, no-cache",
     "X-Content-Type-Options": "nosniff",
     "Content-Security-Policy": "default-src 'none'",
     "Content-Disposition": "inline",

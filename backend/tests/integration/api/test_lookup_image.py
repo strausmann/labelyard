@@ -217,7 +217,8 @@ async def test_headers(
         "/api/v1/lookup/snipeit/1/image?size=detail", headers={"X-Label-Hub-Key": key}
     )
     assert resp.status_code == 200
-    assert resp.headers["cache-control"] == "private, max-age=3600"
+    # Asked anew on every use, so the browser cannot show it after signing out.
+    assert resp.headers["cache-control"] == "private, no-cache"
     assert resp.headers["etag"].startswith('"') and resp.headers["etag"].endswith('"')
     assert resp.headers["x-content-type-options"] == "nosniff"
     assert resp.headers["content-security-policy"] == "default-src 'none'"
@@ -241,6 +242,7 @@ async def test_if_none_match_gives_304(
     assert again.status_code == 304
     assert again.content == b""
     assert again.headers["etag"] == first.headers["etag"]
+    assert again.headers["cache-control"] == "private, no-cache"
     other = await api_client_with_seed.get(
         "/api/v1/lookup/snipeit/1/image", headers={**headers, "If-None-Match": '"nope"'}
     )
