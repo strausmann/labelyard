@@ -575,8 +575,8 @@ class AsnJobIn(AsnPreviewIn):
     previewed: Any = Field(
         description=(
             "The numbers of the preview, in the order of the cells: integers from 1 to "
-            f"4294967295 inside the series' range, no duplicate, at most {PREVIEWED_MAX} and at "
-            "most the cells to fill."
+            f"4294967295 inside the series' range, no duplicate, at most {PREVIEWED_MAX}. A list "
+            "with fewer or more numbers than the cells to fill is `asn_preview_stale`."
         ),
         json_schema_extra={"type": "array", "items": {"type": "integer"}},
     )

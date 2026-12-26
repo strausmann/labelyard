@@ -137,6 +137,7 @@ def _numbers_failures() -> dict[int | str, dict[str, Any]]:
             "paperless_connection_not_found",
             "asn_series_not_found",
             "asn_too_many_documents",
+            "integration_not_configured",
             "integration_lookup_failed",
             "asn_busy",
             notes={
@@ -179,7 +180,9 @@ def _summary_turn(request: Request) -> asyncio.Lock:
         "`continue` reads only its highest number, so it works over the cap of 100,000 "
         "documents, but then `assigned`, `free`, `gaps`, `stale` and `stale_total` are `null` "
         "and nothing is compared (`reconciled` is false): read the stale list with "
-        "`fill_gaps`. `highest` is the highest number held or assigned in the range, "
+        "`fill_gaps`. `highest` is the highest number held or assigned in the range (in "
+        "`continue` also the number below Paperless's own next number when that lies in the "
+        "range, as the preview and the job count it), "
         "`lost_numbers` lists the lowest lost numbers (the total is `counts.lost`), and "
         "`counts.printed_sheets` says on how many sheets the printed numbers are. "
         + _CLOSES_SEEN
@@ -229,6 +232,7 @@ async def get_numbers(
         "still finds a gap), how many numbers are free, how many of those are gaps below the "
         "highest taken number (`gaps`) and that highest number (`highest`). Each range is read "
         "in Paperless, one after the other, and so are the summaries of two connections. "
+        "`next_free`, `gaps` and `highest` count the documents the token can see. "
         + _CLOSES_SEEN
         + " The summary waits at most 20 seconds in all: HTTP 202 then answers the rows read so "
         "far and `state: reading` for the others (their `exhausted`, `continue_exhausted`, "
@@ -244,6 +248,7 @@ async def get_numbers(
             documented(
                 "paperless_connection_not_found",
                 "asn_too_many_documents",
+                "integration_not_configured",
                 "integration_lookup_failed",
                 "asn_busy",
             )
@@ -278,11 +283,15 @@ async def get_series_summary(
         "with the state in `error_detail`. The same call again answers `changed: false`. "
         "Audited."
     ),
-    responses=documented(
-        "paperless_connection_not_found",
-        "asn_number_not_found",
-        "asn_number_state_conflict",
-        "integration_lookup_failed",
+    responses=_with_retry_after(
+        documented(
+            "paperless_connection_not_found",
+            "asn_number_not_found",
+            "asn_number_state_conflict",
+            "asn_busy",
+            "integration_not_configured",
+            "integration_lookup_failed",
+        )
     ),
 )
 async def mark_number_lost(
@@ -320,12 +329,16 @@ async def mark_number_lost(
         "`error_detail`. The same call again answers `changed: false`, unless a new job took "
         "the number meanwhile. Audited."
     ),
-    responses=documented(
-        "paperless_connection_not_found",
-        "asn_number_not_found",
-        "asn_release_needs_confirmation",
-        "asn_number_state_conflict",
-        "integration_lookup_failed",
+    responses=_with_retry_after(
+        documented(
+            "paperless_connection_not_found",
+            "asn_number_not_found",
+            "asn_release_needs_confirmation",
+            "asn_number_state_conflict",
+            "asn_busy",
+            "integration_not_configured",
+            "integration_lookup_failed",
+        )
     ),
 )
 async def release_number(
@@ -351,13 +364,10 @@ async def release_number(
 
 _SHEET_ERRORS: dict[int, str] = {
     403: "The key may not use this printer (`printer_not_allowed`).",
-    404: (
-        "Unknown printer (`printer_not_found`), sheet type (`sheet_type_not_found`) or sheet "
-        "(`sheet_not_found`)."
-    ),
+    404: "Unknown printer (`printer_not_found`) or sheet type (`sheet_type_not_found`).",
     409: (
-        "Not a page printer (`media_kind_mismatch`), the printer is switched off "
-        "(`printer_disabled`), or the sheet has no free cell (`insufficient_cells`)."
+        "Not a page printer (`media_kind_mismatch`) or the printer is switched off "
+        "(`printer_disabled`)."
     ),
     422: (
         "A sheet type without QR codes or with round cells cannot carry ASN labels "
@@ -406,6 +416,7 @@ _PREVIEW_CODES = (
     "asn_label_qr_too_small",
     "asn_label_text_too_long",
     "asn_too_many_documents",
+    "integration_not_configured",
     "integration_lookup_failed",
     "asn_busy",
 )
@@ -477,12 +488,13 @@ async def preview_job(
         "Prints exactly the numbers the person saw (`previewed`), in the order of the cells, onto "
         "a new ASN sheet or the free cells of a started one, as one page job. The job checks the "
         "list instead of computing it again: first without any request (every number an integer "
-        "from 1 to 4294967295 inside the series' range, no duplicate, at most 1000 and at most "
-        "the cells to fill: `asn_previewed_invalid`), then in Paperless, outside every lock (the "
+        "from 1 to 4294967295 inside the series' range, no duplicate, at most 1000: "
+        "`asn_previewed_invalid`), then in Paperless, outside every lock (the "
         "numbers it holds now; for `continue` the highest number), then under the write lock "
         "against the hub's own records, in the transaction that reserves the cells. The numbers "
         "are held as `pending` with the cells, together or not at all. A list that is not free any "
-        "more is `asn_preview_stale` and carries a fresh preview in `error_detail.preview` "
+        "more, or has fewer or more numbers than the cells to fill, is `asn_preview_stale` and "
+        "carries a fresh preview in `error_detail.preview` "
         '(`{"state": "reading"}` while a big range is still read); nothing is reserved and no '
         "number is ever replaced silently. A prefix Paperless cannot report needs the person's "
         "confirmation first (`asn_prefix_unconfirmed`)."
@@ -562,6 +574,7 @@ async def start_job(
         "paperless_connection_not_found",
         "asn_prefix_changed",
         "asn_busy",
+        "integration_not_configured",
         "integration_lookup_failed",
     ),
 )
@@ -595,6 +608,7 @@ async def get_prefix_check(
         "asn_prefix_changed",
         "asn_prefix_mismatch",
         "asn_busy",
+        "integration_not_configured",
         "integration_lookup_failed",
     ),
 )

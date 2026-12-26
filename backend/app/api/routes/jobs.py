@@ -599,6 +599,7 @@ async def resume_job(
                 "asn_label_qr_too_small",
                 "asn_label_text_too_long",
                 "asn_too_many_documents",
+                "integration_not_configured",
                 "integration_lookup_failed",
             ),
         }

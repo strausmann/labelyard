@@ -41,6 +41,7 @@ function useAsnRefusal() {
       case "asn_label_text_too_long":
       case "asn_too_many_documents":
       case "integration_lookup_failed":
+      case "integration_not_configured":
         return { text: text(error), forward: null, wait: null };
       case "job_not_retryable": {
         const reason = error.errorDetail?.reason;

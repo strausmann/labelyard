@@ -585,6 +585,13 @@ describe("starting the job", () => {
     expect(screen.queryByText("No answer came back.")).toBeNull();
   });
 
+  it("Paperless not set up at Start is a refusal, not a lost answer", async () => {
+    await openJob({ extra: { "POST /api/v1/asn/jobs": () => asnError(503, "integration_not_configured", "Paperless is not configured.") } });
+    await userEvent.click(await ready());
+    expect(await screen.findByText(/Paperless is not set up\./)).toBeVisible();
+    expect(screen.queryByText("No answer came back.")).toBeNull();
+  });
+
   it("hub_stopping is a refusal: the job was not started, the text says so, and Start stays usable", async () => {
     await openJob({ extra: { "POST /api/v1/asn/jobs": () => asnError(503, "hub_stopping", "stopping") } });
     await userEvent.click(await ready());

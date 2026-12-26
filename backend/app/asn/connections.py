@@ -61,7 +61,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from sqlmodel import col
 
 from app.asn.audit import audit
-from app.asn.errors import AsnApiError
+from app.asn.errors import AsnApiError, AsnNotConfiguredError
 from app.asn.last_known import LastKnown
 from app.integrations.paperless.client import (
     UNAVAILABLE_MESSAGE,
@@ -531,7 +531,7 @@ class PaperlessConnections:
         Raises:
             PaperlessUnavailableError: the holder was shut down.
             AsnApiError: ``paperless_connection_not_found``.
-            IntegrationNotConfiguredError: no address or no usable token (503).
+            AsnNotConfiguredError: no address or no usable token (503).
         """
         if self._closed:
             raise PaperlessUnavailableError(UNAVAILABLE_MESSAGE)
@@ -541,7 +541,7 @@ class PaperlessConnections:
         self.require(connection_id)
         built = self._build(connection_id)
         if built is None:
-            raise IntegrationNotConfiguredError("Paperless is not configured")
+            raise AsnNotConfiguredError
         self._clients[connection_id] = built
         return built
 

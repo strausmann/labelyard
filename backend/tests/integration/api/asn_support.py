@@ -178,6 +178,8 @@ class Archive:
             return httpx.Response(401)
         if self.status is not None:
             return httpx.Response(self.status)
+        if request.url.path == "/api/documents/next_asn/":
+            return httpx.Response(200, json=max(self.numbers, default=0) + 1)
         if request.url.path != "/api/documents/":
             return httpx.Response(200, json={})
         params = request.url.params

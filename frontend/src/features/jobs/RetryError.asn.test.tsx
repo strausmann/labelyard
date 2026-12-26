@@ -70,6 +70,7 @@ const CASES: Case[] = [
   { code: "asn_label_text_too_long", status: 422, en: /too long to fit the cell/, de: /zu lang, um vollständig in die Zelle/ },
   { code: "asn_too_many_documents", status: 422, en: /more numbered documents in this range/, de: /mehr nummerierte Dokumente/ },
   { code: "integration_lookup_failed", status: 502, en: /Paperless did not answer\./, de: /Paperless hat nicht geantwortet\./ },
+  { code: "integration_not_configured", status: 503, en: /Paperless is not set up\./, de: /Paperless ist nicht eingerichtet\./ },
   {
     code: "job_not_retryable",
     status: 409,
