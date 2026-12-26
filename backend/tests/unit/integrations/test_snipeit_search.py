@@ -293,7 +293,7 @@ async def test_malformed_rows_are_skipped_not_crash() -> None:
     )
     mount(fake)
     found = await search()
-    assert [h.id for h in found.hits] == ["loc:2", "AT-0004", "5"]
+    assert [h.id for h in found.hits] == ["loc:2", "AT-0004", "id:5"]
     assert found.hits[2].name == "Asset 5"
 
 
@@ -401,8 +401,8 @@ async def test_location_canonical_id_keeps_loc_prefix() -> None:
 
 async def test_label_links_under_web_url_are_recognised() -> None:
     plugin = bound(SnipeITPlugin)
-    assert plugin.canonical_id(f"{WEB}/hardware/12") == "12"
-    assert plugin.canonical_id(f"{WEB}/hardware/12/") == "12"
+    assert plugin.canonical_id(f"{WEB}/hardware/12") == "id:12"
+    assert plugin.canonical_id(f"{WEB}/hardware/12/") == "id:12"
     assert plugin.canonical_id(f"{WEB}/locations/17") == "loc:17"
     for other in (
         f"{WEB}/hardware/12/audit",
@@ -415,6 +415,43 @@ async def test_label_links_under_web_url_are_recognised() -> None:
         f"{WEB}/hardware/12?x=1",
     ):
         assert plugin.canonical_id(other) is None, other
+
+
+async def test_an_asset_id_form_is_never_a_tag_or_a_word() -> None:
+    plugin = bound(SnipeITPlugin)
+    assert plugin.canonical_id(" id:12 ") == "id:12"
+    assert plugin.could_be_a_word("id:12") is False
+    for other in ("id:", "id:AT-1", "id:1/2", "id:..", "id:" + "1" * 21):
+        assert plugin.canonical_id(other) is None, other
+
+
+@respx.mock
+async def test_a_link_names_the_asset_id_even_when_another_asset_has_that_tag() -> None:
+    """``/hardware/1001`` is asset 1001, not the asset whose tag happens to be 1001."""
+    by_tag = respx.get(f"{BASE}/api/v1/hardware/bytag/1001").mock(
+        return_value=httpx.Response(200, json=asset(7, asset_tag="1001", name="Other"))
+    )
+    respx.get(f"{BASE}/api/v1/hardware/1001").mock(
+        return_value=httpx.Response(200, json=asset(1001, asset_tag="AT-9", name="Linked"))
+    )
+    plugin = bound(SnipeITPlugin)
+    canonical = plugin.canonical_id(f"{WEB}/hardware/1001")
+    assert canonical is not None
+    label = await plugin.lookup(canonical)
+    assert (label.title, label.primary_id) == ("Linked", "AT-9")
+    assert (await plugin.details(canonical)).title == "Linked"
+    await plugin.image(canonical)
+    assert not by_tag.called
+
+
+@respx.mock
+async def test_an_asset_id_form_prints_the_plain_number_without_a_tag() -> None:
+    respx.get(f"{BASE}/api/v1/hardware/12").mock(
+        return_value=httpx.Response(200, json=asset(12, asset_tag="", name=""))
+    )
+    label = await bound(SnipeITPlugin).lookup("id:12")
+    assert (label.title, label.primary_id) == ("12", "12")
+    assert (await bound(SnipeITPlugin).details("id:12")).title == "12"
 
 
 async def test_label_links_need_a_web_url(monkeypatch: pytest.MonkeyPatch) -> None:

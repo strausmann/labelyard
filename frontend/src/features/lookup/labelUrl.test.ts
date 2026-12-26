@@ -40,6 +40,7 @@ describe("resolveInput", () => {
   });
   it("loc: is lower-cased so the server sees one spelling", () => {
     expect(resolveInput("snipeit", "LOC:17")).toEqual({ app: "snipeit", id: "loc:17" });
+    expect(resolveInput("snipeit", "ID:42")).toEqual({ app: "snipeit", id: "id:42" });
   });
   it("a pasted Kept label link opens the Kept item, whatever page it was pasted on", () => {
     expect(resolveInput("snipeit", "https://kept.example.invalid/l/7KQ-4MZ")).toEqual({ app: "kept", id: "7KQ-4MZ" });

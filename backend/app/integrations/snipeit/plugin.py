@@ -83,6 +83,9 @@ class SnipeITInvalidLocationCodeError(LookupRefusedError):
 
 #: ``loc:<id>`` addresses a location; every other value is an asset (tag or numeric id).
 LOCATION_PREFIX = "loc:"
+#: ``id:<number>``: an asset by its database id. A bare number may also be another asset's tag; a
+#: tag the hub takes holds no colon, so this form can name nothing else.
+ASSET_ID_PREFIX = "id:"
 # Identifiers go into URL paths. quote() leaves dots alone and httpx collapses dot-segments, so
 # ".." would reach another endpoint: allow letters, digits, "-", "_" and "." (never dots only).
 _ASSET_TAG = re.compile(r"(?!\.+$)[A-Za-z0-9._-]{1,64}")
@@ -413,6 +416,12 @@ def _is_error_payload(response_json: object) -> bool:
     return isinstance(response_json, dict) and response_json.get("status") == "error"
 
 
+def _asset_id_of(identifier: str) -> str | None:
+    """The number of ``id:<number>``, or ``None`` for any other form."""
+    number = identifier.removeprefix(ASSET_ID_PREFIX)
+    return number if number != identifier and _DIGITS.fullmatch(number) else None
+
+
 class SnipeITPlugin(StoreBoundPlugin):
     """Snipe-IT integration plugin.
 
@@ -457,18 +466,22 @@ class SnipeITPlugin(StoreBoundPlugin):
     async def lookup(self, asset_tag: str) -> LabelData:
         """Resolve ``loc:<id>`` to a location, anything else to an asset.
 
-        An asset is found by its tag; a purely numeric value that is no tag is tried
-        as the numeric asset id (the number in a printed ``/asset/<id>`` link).
+        ``id:<number>`` is the asset with that id. Otherwise an asset is found by its tag; a
+        purely numeric value that is no tag is tried as the numeric asset id (the number in a
+        printed ``/asset/<id>`` link).
         Raises SnipeITNotFoundError when nothing matches.
         """
         self._require_configured()
         if asset_tag.startswith(LOCATION_PREFIX):
             return await self._lookup_location(asset_tag, asset_tag[len(LOCATION_PREFIX) :])
         payload, base = await self._read_asset(asset_tag)
-        return self._payload_to_label(cast(_SnipeITAssetResponse, payload), asset_tag, base)
+        plain = asset_tag.removeprefix(ASSET_ID_PREFIX)
+        return self._payload_to_label(cast(_SnipeITAssetResponse, payload), plain, base)
 
     async def _read_asset(self, asset_tag: str) -> tuple[dict[str, Any], str]:
         """The asset's payload and the base address the request used; not found raises."""
+        if (asset_id := _asset_id_of(asset_tag)) is not None:
+            return await self._read_asset_by_id(asset_id)
         if not _ASSET_TAG.fullmatch(asset_tag):
             raise SnipeITNotFoundError(f"Asset {asset_tag!r} not found")
         response, base = await self._get(f"/api/v1/hardware/bytag/{asset_tag}", self._headers)
@@ -673,17 +686,18 @@ class SnipeITPlugin(StoreBoundPlugin):
         return check_web_url(str(store.get(self._key("web_url")) or "")) if store else ""
 
     def canonical_id(self, identifier: str) -> str | None:
-        """The form a hit's ``id`` takes (no network): an asset's tag or id, ``loc:<id>``.
+        """The form a hit's ``id`` takes (no network): an asset's tag, ``id:<id>``, ``loc:<id>``.
 
         A location keeps its prefix, so ``12`` (an asset) and ``loc:12`` (a location) never
         collide. A label link under the web address names its item: ``/hardware/<id>`` the asset
-        and ``/locations/<id>`` the location.
+        with that id (``id:<id>``, never another asset with that number as its tag) and
+        ``/locations/<id>`` the location.
         """
         text = identifier.strip()
         if text.startswith(LOCATION_PREFIX):
             rest = text[len(LOCATION_PREFIX) :]
             return f"{LOCATION_PREFIX}{rest}" if _ASSET_TAG.fullmatch(rest) else None
-        if _ASSET_TAG.fullmatch(text):
+        if _ASSET_TAG.fullmatch(text) or _asset_id_of(text) is not None:
             return text
         return self._link_id(text)
 
@@ -695,21 +709,22 @@ class SnipeITPlugin(StoreBoundPlugin):
         found = _LABEL_LINK.fullmatch(remainder) if remainder else None
         if found is None:
             return None
-        return found[2] if found[1] == "hardware" else f"{LOCATION_PREFIX}{found[2]}"
+        prefix = ASSET_ID_PREFIX if found[1] == "hardware" else LOCATION_PREFIX
+        return f"{prefix}{found[2]}"
 
     def recognises(self, identifier: str) -> bool:
         return self.canonical_id(identifier) is not None
 
     def could_be_a_word(self, identifier: str) -> bool:
-        """A tag-shaped text (``AT-0012``, ``laptop``) may be a word; digits, ``loc:``, links not.
+        """A tag-shaped text (``AT-0012``, ``laptop``) may be a word; digits, prefixes, links not.
 
-        Digits name an asset by its id, ``loc:<id>`` a location and a link its item: none of
-        them is an ordinary word.
+        Digits and ``id:<id>`` name an asset by its id, ``loc:<id>`` a location and a link its
+        item: none of them is an ordinary word.
         """
         text = identifier.strip()
         return (
             _DIGITS.fullmatch(text) is None
-            and not text.startswith(LOCATION_PREFIX)
+            and not text.startswith((LOCATION_PREFIX, ASSET_ID_PREFIX))
             and self.canonical_id(text) == text
         )
 
@@ -772,7 +787,7 @@ class SnipeITPlugin(StoreBoundPlugin):
             rows, kind = self._location_rows(payload), "location"
         else:
             tag = _text(payload.get("asset_tag"), 64)
-            title = _text(payload.get("name")) or tag or identifier
+            title = _text(payload.get("name")) or tag or identifier.removeprefix(ASSET_ID_PREFIX)
             rows, kind = self._asset_rows(payload, show_person=show_person), "asset"
         facts, restricted = build_fields(rows, show_person=show_person)
         return ItemDetails(
@@ -1164,9 +1179,9 @@ def _asset_hit(row: object, base: str, roots: Sequence[str]) -> LookupHit | None
         Fact(key="location", label="Location", value=where, kind="text"),
     ]
     return LookupHit(
-        # The tag names the asset for the item lookup (it asks the tag first); the id is the
-        # fallback for an asset without a usable tag.
-        id=tag if tag and _ASSET_TAG.fullmatch(tag) else str(asset_id),
+        # The tag names the asset for the item lookup; an asset without a usable tag is named by
+        # its id, in the form no other asset's tag can take.
+        id=tag if tag and _ASSET_TAG.fullmatch(tag) else f"{ASSET_ID_PREFIX}{asset_id}",
         name=_text(data.get("name")) or tag or f"Asset {asset_id}",
         url=f"{base}/hardware/{asset_id}",
         detail=model,
