@@ -7,16 +7,12 @@ An ASN label carries one archive serial number for [Paperless-ngx](/integrations
 
 ## Print ASN labels
 
-One job prints one sheet. You choose four things, and Labelyard shows you the numbers before it prints anything.
+One job prints one sheet. Open **Paperless ASN** in the sidebar and press **Print ASN labels**. You choose four things, and Labelyard shows you the numbers before it prints anything. A [Paperless connection and a series](/integrations/paperless/#connections-and-series) must be set up first.
 
-:::note
-The print dialog for these four choices is still being built. Until it ships, you start a job with `POST /api/v1/asn/preview` and then `POST /api/v1/asn/jobs` (see [For developers](#for-developers)); the words *New sheet*, *Use up* and *Fill gaps* below name the choices of that dialog and are checked against it when it lands.
-:::
-
-1. **The Paperless and the series.** A series is a range of numbers on one Paperless connection, with its own marker and its own number width. A connection without a series cannot print: add a series first. **Every connection must be a different Paperless.** Labelyard keeps the numbers of each connection apart, so two connections that point to the same Paperless could print the same number twice; it refuses a second connection to the same place (see [Paperless](/integrations/paperless/)). It cannot see that two different addresses lead to one Paperless, so that is for you to keep in mind.
+1. **The Paperless and the series.** A series is a range of numbers on one Paperless connection, with its own marker and its own number width. A connection without a series cannot print: add a series first. **Every connection must be a different Paperless.** Labelyard keeps the numbers of each connection apart, so two connections that point to the same Paperless could print the same number twice; it refuses a second connection to the same place (see [Paperless](/integrations/paperless/)). It cannot see that two different addresses lead to one Paperless, so that is for you to keep in mind. **Two Labelyard installations that use one Paperless** do not see each other's printed numbers: give each its own range of numbers.
 2. **The sheet type and the printer.** Only page printers are offered, no tape printers. The sheet type must allow QR codes: a type without QR codes and a type with round cells are refused for ASN labels, and so is a label whose text does not fit the cell (see [The label and the size of the cell](#the-label-and-the-size-of-the-cell)).
-3. **A new sheet or a started one.** *New sheet* starts a fresh sheet. Print it complete (every cell except the one that holds the sheet's own code) or partly with a count: the rest of the sheet stays free for later. *Use up* takes a started ASN sheet of the chosen type and fills exactly its free cells, so the sheet is full afterwards. Only ASN sheets of the chosen type are offered; any other sheet is refused with `asn_sheet_not_usable`.
-4. **How the numbers are taken.** *Fill gaps* or *continue*; see [Free numbers](#free-numbers-fill-gaps-or-continue).
+3. **A new sheet or a started one.** *Prepare a new sheet* starts a fresh sheet. Print it complete (every cell except the one that holds the sheet's own code) or partly with a count: the rest of the sheet stays free for later. *Use up a started sheet* takes a started ASN sheet of the chosen type and fills exactly its free cells, so the sheet is full afterwards. Only ASN sheets of the chosen type are offered; any other sheet is refused with `asn_sheet_not_usable`.
+4. **How the numbers are taken.** *Fill gaps* or *Only continue after the highest number*; see [Free numbers](#free-numbers-fill-gaps-or-continue).
 
 **The preview** names the numbers the job would take, as runs and an open end, for example "20107, 20112, 20118 to 20121, then from 20461", with their count and where the list ends. Nothing is reserved by it, and it is only advice: another job or a scan in Paperless can change the numbers before you print. For a very large archive the preview first says that it is still reading Paperless; ask again after a moment.
 
@@ -24,7 +20,7 @@ The print dialog for these four choices is still being built. Until it ships, yo
 
 The print itself goes out like any other sheet print, over the network to the printer, with the calibration of the tray applied and without a browser dialog. You can cancel it while it waits in the queue (the numbers are free again then).
 
-**Before you print a series, empty the Paperless trash.** A document in the trash keeps its number until the trash is emptied, and Labelyard does not read the trash, so it can offer such a number. Paperless then refuses the scanned page: the import fails and the file stays in the consume folder. Mark a number that fails this way as lost and Labelyard never offers it again. See [Documents in the Paperless trash](/integrations/paperless/#documents-in-the-paperless-trash).
+**Before you print a series, empty the Paperless trash.** A document in the trash keeps its number until the trash is emptied, but Paperless does not report it to Labelyard, so Labelyard counts that number as free and can print it. Paperless then refuses the scanned page: the import fails and the file stays in the consume folder. Mark a number that fails this way as **lost** (not *Release*, which would free it again) and Labelyard never offers it again. See [Documents in the Paperless trash](/integrations/paperless/#documents-in-the-paperless-trash).
 
 **The prefix.** Paperless reads a label only when its text starts with the prefix that Paperless expects. The job is refused when the prefix does not match (`asn_prefix_mismatch`), and, when Paperless does not tell its prefix, until you confirmed it once (`asn_prefix_unconfirmed`). See [The prefix check](#the-prefix-check).
 
@@ -36,7 +32,7 @@ Three pages belong to the ASN labels. The sidebar entry **Paperless ASN** appear
 - **ASN numbers** (`/asn`) shows the three sets with their counts, the number line, the numbers that were printed and never scanned, and the lost numbers. Pick another connection or series at the top if you have more than one. Numbers whose page you marked as not printed are listed apart, with their reason. **Mark lost** is the plain button and needs no question. **Release** asks you to tick that the old label is destroyed; after either one the page names the sheet and the cell of the number.
 - **ASN label** (`/asn/label`) shows one label close up with its QR code and text, three labels at about true size, the values of the sheet and the sheet map.
 
-**Press the print button once.** The page sends one request per press. While the answer is awaited, the button is off. When the answer never arrives, the page says that the job may exist and links to the Jobs page. It sends nothing again until you say you looked.
+**Press the print button once.** The page sends one request per press. While the answer is awaited, the button is off. When the answer never arrives, the page says that the job may exist and links to the Jobs page. A new press then asks **Print another sheet?** first: **Print another sheet** sends it again, **Do not print** sends nothing. Look at the Jobs page before you answer.
 
 ## ASN sheets are kept apart
 
@@ -74,7 +70,7 @@ Every number in the range of a series is in exactly one set:
 
 When the hub reads Paperless and finds a printed number there, it closes that number as `seen`. This is a small bookkeeping write that happens on every such read, and it repeats safely. A document whose number lies in no series of its connection still holds that number for every series whose range covers it.
 
-Documents in the Paperless trash are not read. See [Documents in the Paperless trash](/integrations/paperless/#documents-in-the-paperless-trash).
+Documents in the Paperless trash are not read: their numbers count as free unless Labelyard holds them itself (printed, seen or lost). See [Documents in the Paperless trash](/integrations/paperless/#documents-in-the-paperless-trash).
 
 ## Free numbers: fill gaps or continue
 
@@ -95,7 +91,7 @@ A printed number that Paperless has not shown for 30 days is listed as "not scan
 
 The list holds at most 1000 rows; the total says how many there are. When there are more, the numbers reported as not printed come first and then the oldest ones, so a number you just reported is never cut off by older rows.
 
-A number is also listed at once, without waiting for the days, when you resolved the cells of its page as not printed: the cells are free again, but the number is not, because your word that no label exists is no proof. The row says "reported as not printed" (`reason: reported_not_printed` in the API; the others say `not_scanned`). Release the number after you destroyed the label, or mark it lost. A sheet that was removed from the archive keeps the plain "not scanned" reason, and a discarded sheet follows its cells.
+A number is also listed at once, without waiting for the days, when you resolved the cells of its page as not printed: the cells are free again, but the number is not, because your word that no label exists is no proof. The row says "Marked as not printed" (`reason: reported_not_printed` in the API; the others say `not_scanned`). Release the number after you destroyed the label, or mark it lost. A sheet that was removed from the archive keeps the plain "not scanned" reason, and a discarded sheet follows its cells.
 
 Two actions are possible for such a number: mark it lost, or release it.
 

@@ -27,7 +27,7 @@ Eine App, die nicht eingerichtet ist, hat keine Gruppe. Eine fehlgeschlagene Gru
 
 Die meisten Apps melden, wie viele Einträge passen. Kept zählt nicht, deshalb zeigt seine Gruppe die Zahl mit einem Plus, zum Beispiel „6+“: Es sind mindestens so viele. Auch eine Suche, die Kept nicht rechtzeitig beenden konnte, zeigt das Plus.
 
-„Alle anzeigen“ öffnet die Seite der App mit deinem Text in **Diese Liste filtern**. Die Liste lädt 50 Treffer auf einmal, **Mehr anzeigen** holt die nächsten, bis zum letzten. Der Eintrag, der oben steht, ist dort ebenfalls aufgeführt; die Liste kann deshalb einen mehr enthalten als die Zahl in der Gruppe, und die Seite sagt das. Bei Kept behält die Zahl ihr Plus, solange es noch etwas zu laden gibt. Die Liste nimmt auch einen leeren Text und zeigt dann alle Einträge, die neuesten zuerst.
+„Alle anzeigen“ öffnet die Seite der App mit deinem Text in **Diese Liste filtern**. Die Liste lädt 50 Treffer auf einmal, **Mehr anzeigen** holt die nächsten, bis zum letzten. Der Eintrag, der oben steht, ist dort ebenfalls aufgeführt; die Liste kann deshalb einen mehr enthalten als die Zahl in der Gruppe, und die Seite sagt das. Bei Kept behält die Zahl ihr Plus, solange es noch etwas zu laden gibt. Die Liste nimmt auch einen leeren Text und zeigt dann, was die App hat: Grocy nach Namen, Snipe-IT zuerst die Standorte und dann die neuesten Assets, Spoolman die neuesten Spulen, Kept die neuesten Gegenstände.
 
 Der Text, nach dem du suchst, wird nie in die Protokolle des Hubs geschrieben.
 
@@ -49,11 +49,11 @@ Jede App-Seite (Snipe-IT, Grocy, Spoolman, Kept) hat ein Feld, **Suchen oder ID 
 
 Als ID nimmt das Feld: einen gedruckten Etikettenlink, einen Standort wie `loc:12`, eine Zahl (`12` oder `#12`), eine Inventarnummer wie `AT-0042` oder `ASN00107` und eine Kept-Kurz-ID wie `7KQ-4MZ`. Alles andere wird gesucht. Sieht ein Name zufällig wie eine ID aus, suche ihn im globalen Feld oben, das auch die Treffer auflistet.
 
-Jeder Treffer zeigt sein Bild, seinen Namen, die Art des Eintrags und das, woran du ihn erkennst: Nummer, Modell und Seriennummer, dann Zustand und Ort. Ein Treffer ohne Bild zeigt einen ruhigen Platzhalter. Was die App nicht sendet, wird nicht gezeigt; Namen von Personen erscheinen nur, wenn der Schalter für Personennamen in den Einstellungen der App eingeschaltet ist.
+Jeder Treffer zeigt sein Bild, seinen Namen, die Art des Eintrags und das, woran du ihn erkennst: Nummer, Modell und Seriennummer, dann Zustand und Ort. Ein Treffer ohne Bild zeigt einen ruhigen Platzhalter. Was die App nicht sendet, wird nicht gezeigt. Ein Treffer nennt nie eine Person. Der Schalter für Personennamen in den Einstellungen der App ändert nur die Eintragsseite und ob die Snipe-IT-Suche darauf schaut, wer ein Asset hat.
 
 - **Viele Treffer:** Das Feld zeigt die ersten 50. Es sagt das, und **Alle … unten in der Liste anzeigen** setzt deinen Text in **Diese Liste filtern**, die durch alle Treffer blättert.
 - **Tastatur:** Der erste Treffer ist aktiv. **Pfeil hoch** und **runter** wechseln, **Enter** öffnet den aktiven Treffer, **Escape** schließt die Liste und ein zweites **Escape** leert das Feld.
 - **Öffnen oder sammeln:** Ein Klick auf die Zeile öffnet den Eintrag. **In den Druck-Eingang** rechts legt ihn in den [Druck-Eingang](/de/using/print-inbox/), ohne ihn zu öffnen.
 - **Schließen:** Die Liste schließt sich, wenn du das Feld verlässt, und kommt wieder, wenn du zurückkehrst. Die Schaltfläche **×** im Feld leert es und lässt den Cursor dort.
-- **Nichts gefunden** ist eine normale Antwort und wird auch so gesagt. Ist die App nicht erreichbar, sagt die Seite das, ohne deinen Text zu wiederholen, und **Erneut suchen** fragt noch einmal. Hat die App nur die neuesten Einträge einer sehr großen Sammlung gelesen, sagt die Seite das; gib die ID ein, um einen älteren Eintrag zu öffnen.
+- **Nichts gefunden** ist eine normale Antwort und wird auch so gesagt. Ist die App nicht erreichbar, sagt die Seite das, ohne deinen Text zu wiederholen, und **Erneut suchen** fragt noch einmal. Konnte die App nicht jeden Eintrag einer sehr großen Sammlung lesen, sagt die Seite das; gib die ID ein, um den zu öffnen, der dir fehlt.
 - **Auf dem Telefon** bleiben das Feld und die ersten Treffer bei geöffneter Bildschirmtastatur sichtbar.

@@ -27,7 +27,7 @@ An app that is not set up has no group. A failed group can be retried on its own
 
 Most apps report how many items match. Kept does not count, so its group shows the number with a plus, for example "6+": there are at least that many. A search that Kept could not finish in time also shows the plus.
 
-"Show all" opens the app's page with your text in **Filter this list**. The list loads 50 matches at a time and **Show more** brings the next ones, up to the last. The item shown on top is listed there too, so the list can hold one more than the number in the group; the page says so. For Kept the count keeps its plus while there is more to load. The list also takes an empty text and then shows all items, newest first.
+"Show all" opens the app's page with your text in **Filter this list**. The list loads 50 matches at a time and **Show more** brings the next ones, up to the last. The item shown on top is listed there too, so the list can hold one more than the number in the group; the page says so. For Kept the count keeps its plus while there is more to load. The list also takes an empty text and then lists what the app has: Grocy by name, Snipe-IT locations first and then the newest assets, Spoolman the newest spools, Kept the newest things.
 
 The text you search for is never written to the hub's logs.
 
@@ -49,11 +49,11 @@ Every app page (Snipe-IT, Grocy, Spoolman, Kept) has one field, **Search or ente
 
 The field takes as an ID: a printed label link, a location such as `loc:12`, a number (`12` or `#12`), an asset tag such as `AT-0042` or `ASN00107`, and a Kept short ID such as `7KQ-4MZ`. Everything else is searched. If a name happens to look like an ID, search it from the global field above, which also lists the matches.
 
-Each hit shows its picture, its name, what kind of item it is and what helps you recognise it: tag, model and serial number, then the state and the place. A hit without a picture shows a quiet placeholder. What the app does not send is not shown; the names of people appear only when the person-names switch in the app's settings is on.
+Each hit shows its picture, its name, what kind of item it is and what helps you recognise it: tag, model and serial number, then the state and the place. A hit without a picture shows a quiet placeholder. What the app does not send is not shown. A hit never names a person. The person-names switch in the app's settings changes only the item page, and whether the Snipe-IT search looks at who has an asset.
 
 - **Many matches:** the field shows the first 50 hits. It says so, and **Show all … in the list below** puts your text into **Filter this list**, which pages through every match.
 - **Keyboard:** the first hit is active. **Arrow up** and **down** move, **Enter** opens the active hit, **Escape** closes the list and a second **Escape** empties the field.
 - **Open or collect:** a click on the row opens the item. **Add to print inbox** on the right puts the item into the [print inbox](/using/print-inbox/) without opening it.
 - **Closing:** the list closes when you leave the field and comes back when you return. The **×** button in the field empties it and keeps the cursor there.
-- **Nothing found** is a normal answer and says so. If the app cannot be reached the page says that, without repeating your text, and **Search again** asks once more. If the app read only the newest items of a very large collection, the page says so; enter the ID to open an older item.
+- **Nothing found** is a normal answer and says so. If the app cannot be reached the page says that, without repeating your text, and **Search again** asks once more. If the app could not read every item of a very large collection, the page says so; enter the ID to open the one you miss.
 - **On a phone** the field and the first hits stay in view with the on-screen keyboard open.

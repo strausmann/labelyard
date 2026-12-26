@@ -1,11 +1,11 @@
 ---
 title: Paperless-ngx
-description: Connect Paperless-ngx so Labelyard knows which archive serial numbers are taken, and print labels for documents through the API.
+description: Connect Paperless-ngx and print ASN labels for your documents, with numbers that are not in use yet.
 ---
 
 Labelyard reads Paperless-ngx for one thing: the archive serial numbers (ASN) that documents already carry, so that a new ASN label never gets a number that is in use. It only reads. It never writes to Paperless, and it never reads the content, title, correspondent or tags of a document.
 
-Paperless-ngx has no lookup plugin in Labelyard: there is no search and no item page for documents. Labels for documents are printed by calling the hub's API.
+To label documents, use the [ASN pages](/using/asn-labels/): connect Paperless, add a series, then print a sheet of numbered labels. The pages pick free numbers and keep a record of each printed one. Paperless-ngx has no lookup plugin in Labelyard: there is no search and no item page for documents.
 
 ## Connect Paperless
 
@@ -27,6 +27,8 @@ Labelyard can use more than one Paperless instance. Each one is a **connection**
 - percent-encoded letters and digits in the path, `/./` and `/../`, a trailing slash and a trailing `/api`.
 
 Labelyard warns on both connections when a settings change makes the default address equal to another connection. Nothing is blocked then. It cannot tell that another DNS name or an IP address leads to the same Paperless: that is yours to check.
+
+**Two Labelyard installations that use one Paperless** do not see each other's printed numbers. Give each its own range of numbers in its series, or use only one of them.
 
 Labelyard holds at most 20 connections besides the default, and at most 16 series per connection.
 
@@ -98,14 +100,16 @@ The zero padding of the number belongs to a series, not to these settings.
 
 ## Documents in the Paperless trash
 
-A document in the Paperless trash keeps its number until the trash is emptied (30 days by default, `PAPERLESS_EMPTY_TRASH_DELAY`). Labelyard does not read the trash, so it can offer such a number again. Paperless then refuses a scanned page that carries it: the import fails and the file stays in the consume folder.
+A document in the Paperless trash keeps its number until the trash is emptied (30 days by default, `PAPERLESS_EMPTY_TRASH_DELAY`). Paperless does not report such a document, and Labelyard does not read the trash. So the number counts as free and Labelyard can offer it again. Paperless then refuses a scanned page that carries it: the import fails and the file stays in the consume folder. A number that Labelyard holds itself (printed, seen or lost) stays taken.
 
-Empty the Paperless trash before you print a series. Mark a number that fails this way as lost, and Labelyard never offers it again.
+Empty the Paperless trash before you print a series. Mark a number that fails this way as **lost**, and Labelyard never offers it again. Do not use *Release* for it: that would free it again, as Paperless does not report the document.
 
-## Printing a label
+## Printing one label through the API
+
+For your own scripts. **This print keeps no record of the number:** Labelyard does not reserve it, so the ASN pages can print the same number again. To number documents, use the [ASN pages](/using/asn-labels/).
 
 1. In Labelyard, create an API key with `print` scope for this purpose (see [API keys](/admin/api-keys/)).
-2. Send the text and the QR content yourself in `data`:
+2. Send the text and the QR content yourself in `data`. Pick a number that no series uses:
 
 ```bash
 curl -X POST https://labelyard.example.com/api/v1/print \
@@ -115,4 +119,4 @@ curl -X POST https://labelyard.example.com/api/v1/print \
                 "qr_payload": "ASN000123"}}'
 ```
 
-The response carries the job ID; the [print queue](/using/queue/) shows how to follow it. For many labels at once onto a sheet, see the sheet endpoints in the [API reference](/developers/api/).
+The response carries the job ID; the [print queue](/using/queue/) shows how to follow it. For many ASN labels at once onto a sheet, use the [ASN pages](/using/asn-labels/).

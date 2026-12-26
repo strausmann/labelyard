@@ -197,6 +197,25 @@ def test_the_page_names_no_other_ignored_form_than_the_table_lists(lang: str) ->
         assert _words(row, lang) in listed, row[0]
 
 
+DOCS = REPO / "website/src/content/docs"
+
+#: Pages that must say that a downgrade or a restored backup forgets printed numbers.
+FORGETTING = [
+    ("admin/upgrades/to-1-9-0.md", "every record of a printed or lost ASN number"),
+    (
+        "de/admin/upgrades/to-1-9-0.md",
+        "jeden Vermerk über eine gedruckte oder verlorene ASN-Nummer",
+    ),
+    ("admin/backups.md", "can be printed again"),
+    ("de/admin/backups.md", "kann noch einmal gedruckt werden"),
+]
+
+
+@pytest.mark.parametrize(("page", "words"), FORGETTING, ids=[p for p, _ in FORGETTING])
+def test_the_page_says_that_printed_numbers_are_forgotten(page: str, words: str) -> None:
+    assert words in (DOCS / page).read_text(encoding="utf-8")
+
+
 def test_the_spec_promises_what_the_code_does() -> None:
     text = SPEC.read_text(encoding="utf-8")
     section = text[text.index("### 10.7 ") : text.index("### 10.8 ")]

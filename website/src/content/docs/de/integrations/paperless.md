@@ -1,11 +1,11 @@
 ---
 title: Paperless-ngx
-description: Paperless-ngx verbinden, damit Labelyard weiß, welche Archivseriennummern vergeben sind, und Etiketten für Dokumente über die API drucken.
+description: Paperless-ngx verbinden und ASN-Etiketten für deine Dokumente drucken, mit Nummern, die noch nicht in Gebrauch sind.
 ---
 
 Labelyard liest Paperless-ngx für genau eines: die Archivseriennummern (ASN), die Dokumente schon tragen. So bekommt ein neues ASN-Etikett nie eine Nummer, die in Gebrauch ist. Labelyard liest nur. Es schreibt nie nach Paperless und liest weder Inhalt, Titel, Korrespondent noch Schlagwörter eines Dokuments.
 
-Für Paperless-ngx hat Labelyard kein Such-Plugin: Es gibt keine Suche und keine Eintragsseite für Dokumente. Etiketten für Dokumente druckst du über die API des Hubs.
+Für Dokumente nimmst du die [ASN-Seiten](/de/using/asn-labels/): Verbinde Paperless, leg eine Serie an und drucke dann einen Bogen mit nummerierten Etiketten. Die Seiten wählen freie Nummern und merken sich jede gedruckte. Für Paperless-ngx hat Labelyard kein Such-Plugin: Es gibt keine Suche und keine Eintragsseite für Dokumente.
 
 ## Paperless verbinden
 
@@ -28,19 +28,21 @@ Labelyard kann mehrere Paperless-Instanzen nutzen. Jede ist eine **Verbindung** 
 
 Labelyard warnt an beiden Verbindungen, wenn eine Änderung der Einstellungen die Adresse von default einer anderen Verbindung gleich macht. Blockiert wird dann nichts. Es kann nicht erkennen, dass ein anderer DNS-Name oder eine IP-Adresse zum selben Paperless führt: Das prüfst du selbst.
 
+**Zwei Labelyard-Installationen, die dasselbe Paperless nutzen,** sehen die gedruckten Nummern der anderen nicht. Gib jeder in ihrer Serie einen eigenen Nummernbereich, oder nimm nur eine davon.
+
 Labelyard verwaltet höchstens 20 Verbindungen neben default und höchstens 16 Serien je Verbindung.
 
-Die Verbindung default hat einen Namen, den du wählen kannst (die Einstellung **Name**, siehe unten). Ihre Kennung bleibt `default`.
+Die Verbindung default hat einen Namen, den du wählen kannst (die Einstellung **Name**, siehe unten). Intern heißt sie weiter `default`.
 
-Eine Verbindung druckt über **Serien**. Eine Serie hat einen Namen, eine Markierung, einen Nummernbereich und eine Auffüllung. Eine Verbindung ohne Serie kann nicht drucken: Leg zuerst eine Serie an.
+Eine Verbindung druckt über **Serien**. Eine Serie hat einen Namen, eine Kennung, einen Nummernbereich und eine Zahl von Stellen. Eine Verbindung ohne Serie kann nicht drucken: Leg zuerst eine Serie an.
 
 | Feld | Regel |
 |---|---|
-| Markierung | Bis zu acht Buchstaben von A bis Z, oder leer. Du kannst Kleinbuchstaben tippen; Labelyard speichert Großbuchstaben. Keine Ziffer: Paperless liest jede Ziffer nach dem Präfix als Teil der Nummer. |
+| Kennung | Bis zu acht Buchstaben von A bis Z, oder leer. Du kannst Kleinbuchstaben tippen; Labelyard speichert Großbuchstaben. Keine Ziffer: Paperless liest jede Ziffer nach dem Präfix als Teil der Nummer. |
 | Bereich | Von 1 bis 4294967295. Eine Serie nimmt Nummern nur aus ihrem Bereich. Bereiche einer Verbindung überlappen nie, auch nicht an den Enden. Bereiche verschiedener Verbindungen dürfen gleich sein. |
-| Auffüllung | 3 bis 10 Stellen. Die Nummer wird mit Nullen auf diese Breite aufgefüllt. |
+| Stellen | 3 bis 10 Stellen. Die Nummer wird mit Nullen auf diese Breite aufgefüllt. |
 
-Eine Serie kannst du später ändern: Eine neue Markierung behält alle gedruckten Nummern. Ein neuer Bereich wird abgelehnt, wenn er eine gedruckte Nummer ausschließt. Überlappt ein Bereich eine andere Serie, nennt die Meldung diese Serie und ihren Bereich.
+Eine Serie kannst du später ändern: Eine neue Kennung behält alle gedruckten Nummern. Ein neuer Bereich wird abgelehnt, wenn er eine gedruckte Nummer ausschließt. Überlappt ein Bereich eine andere Serie, nennt die Meldung diese Serie und ihren Bereich.
 
 Eine Serie lässt sich löschen, wenn alle ihre Nummern freigegeben sind. Labelyard entfernt diese freigegebenen Nummern mit. Eine Serie mit einer Nummer, die reserviert, gedruckt, gesehen oder verloren ist, lässt sich nicht löschen. Eine Verbindung mit Serien lässt sich nicht entfernen. Änderst du die Adresse einer Verbindung auf ein anderes Paperless oder entfernst du sie, verfällt auch ihre Bestätigung des Präfixes.
 
@@ -51,8 +53,8 @@ Eine Serie lässt sich löschen, wenn alle ihre Nummern freigegeben sind. Labely
 - **Zustand.** Das Abzeichen zeigt Verbunden, Nicht erreichbar, Zugriff verweigert oder Verbindungsfehler. Solange Labelyard noch kein Ergebnis hat, steht dort **Wird geprüft**, und die Seite fragt von selbst noch einmal. **Verbindung testen** unten testet jede Verbindung. Ist ein Formular offen, testet es die Verbindung dieses Formulars mit den Werten, die du getippt hast.
 - **Hinweise.** Ein Hinweis im Feld sagt, wenn das Token womöglich nicht jedes Dokument sieht und wenn eine andere Verbindung auf dasselbe Paperless zeigt. Drucken bleibt möglich.
 - **Token.** Das Feld ist nur zum Schreiben da. Es beginnt leer, sagt, ob ein Token gespeichert ist, und ist nach dem Speichern wieder leer. Änderst du die Adresse einer Verbindung, fragt das Formular erneut nach dem Token, denn Labelyard schickt ein Token nur an die eigene Adresse. Das Feld nennt es „Token (versiegelt), der Hub liest nur“. Paperless kennt kein Token nur zum Lesen. Deshalb liest Labelyard mit einem gewöhnlichen Token eines Benutzers, der alle Dokumente sieht.
-- **Verbindungen.** **Paperless-Verbindung hinzufügen** öffnet ein Formular mit Name, Adresse, Token, Zeitlimit, Präfix und den Tagen, nach denen eine gedruckte Nummer als nicht gescannt gilt. Labelyard bildet die Kennung aus dem Namen und ändert sie nie. Die Verbindung default öffnet sich im selben Formular, mit den Einstellungen, die unten beschrieben sind. Ein Wert, den der Container setzt, erscheint gesperrt.
-- **Serien.** **Serie hinzufügen** und **Bearbeiten** öffnen unter der Liste ein Formular mit Name, Kennung (die Markierung), erster und letzter Nummer und Stellen. Eine Ziffer in der Kennung wird beim Tippen angezeigt. Bereich und Überschneidung prüft Labelyard beim Speichern, und die Meldung nennt die andere Serie und ihren Bereich. **Sieht so aus** zeigt den Text des 107. Etiketts, so wie Labelyard ihn baut.
+- **Verbindungen.** **Paperless-Verbindung hinzufügen** öffnet ein Formular mit Name, Adresse, Token, Zeitlimit, Präfix und den Tagen, nach denen eine gedruckte Nummer als nicht gescannt gilt. Labelyard leitet aus dem Namen einen festen internen Schlüssel ab und ändert ihn nie. Die Verbindung default öffnet sich im selben Formular, mit den Einstellungen, die unten beschrieben sind. Ein Wert, den der Container setzt, erscheint gesperrt.
+- **Serien.** **Serie hinzufügen** und **Bearbeiten** öffnen unter der Liste ein Formular mit Name, Kennung, erster und letzter Nummer und Stellen. Eine Ziffer in der Kennung wird beim Tippen angezeigt. Bereich und Überschneidung prüft Labelyard beim Speichern, und die Meldung nennt die andere Serie und ihren Bereich. **Sieht so aus** zeigt den Text des 107. Etiketts, so wie Labelyard ihn baut.
 - **Speichern.** Die Leiste unten speichert das offene Formular. Verlässt du die Seite mit ungespeicherten Änderungen, fragt sie vorher. Öffnest du ein anderes Formular, während eines Änderungen hat, fragt sie ebenfalls. Nach einer Ablehnung springt der Fokus in das erste Feld mit einer Meldung. Ein gespeichertes Formular schließt sich mit „Gespeichert“.
 - **Ein Speichern ohne Antwort.** Bricht das Netz beim Speichern ab, sagt das Formular, dass der Eintrag vielleicht gespeichert wurde, liest die Liste noch einmal und vergleicht sie mit dem, was du getippt hast. Steht der Eintrag dort, schließt sich das Formular mit „Gespeichert. Der Server hatte nicht geantwortet“. Steht er nicht dort, bleibt das Formular mit allem offen, was du getippt hast, das Token eingeschlossen, und sagt es dir. Ein zweites **Speichern** legt nie von selbst eine zweite Verbindung oder Serie an: Es sieht zuerst in die Liste.
 - **Zwei Admins.** Bevor ein Speichern ein Feld überschreibt, liest Labelyard den Eintrag noch einmal. Hat jemand anderes genau dieses Feld geändert, seit du das Formular geöffnet hast, sagt es, was das Feld jetzt ist, und schickt deine Änderung erst, wenn du noch einmal auf **Speichern** drückst. Ein Feld, das du nicht angefasst hast, wird nie geschickt, die Änderung eines anderen Admins dort bleibt also stehen. Wurde der Eintrag inzwischen gelöscht, sagt das Formular es und schließt sich ohne Rückfrage.
@@ -66,7 +68,7 @@ Labelyard testet jede Verbindung im Hintergrund. Eine Liste oder ein Speichern z
 
 ### Der Text des Etiketts
 
-Text und QR-Code lauten `<Präfix>-<Markierung>-<Nummer>`, ohne Markierung `<Präfix><Nummer>`. Beim Präfix `ASN`, der Markierung `GEM`, dem Bereich ab 20001 und der Auffüllung 5 lautet das 107. Etikett `ASN-GEM-20107`. Ohne Markierung lautet dieselbe Nummer `ASN20107`. Paperless schneidet das Präfix ab, entfernt alles, was keine Ziffer ist, und liest den Rest als Nummer. Die Bindestriche schaden also nicht, und eine Markierung enthält nie eine Ziffer.
+Text und QR-Code lauten `<Präfix>-<Kennung>-<Nummer>`, ohne Kennung `<Präfix><Nummer>`. Beim Präfix `ASN`, der Kennung `GEM`, dem Bereich ab 20001 und 5 Stellen lautet das 107. Etikett `ASN-GEM-20107`. Ohne Kennung lautet dieselbe Nummer `ASN20107`. Paperless schneidet das Präfix ab, entfernt alles, was keine Ziffer ist, und liest den Rest als Nummer. Die Bindestriche schaden also nicht, und eine Kennung enthält nie eine Ziffer.
 
 Änderst du die Adresse einer Verbindung, gibst du ihr Token neu ein. Das Token ist in der Praxis ein Superuser-Token von Paperless: Labelyard zeigt es nie, protokolliert es nie und schreibt es nie in einen Fehler.
 
@@ -98,14 +100,16 @@ Die Nullen vor der Nummer gehören zu einer Serie, nicht zu diesen Einstellungen
 
 ## Dokumente im Papierkorb von Paperless
 
-Ein Dokument im Papierkorb von Paperless behält seine Nummer, bis der Papierkorb geleert wird (standardmäßig nach 30 Tagen, `PAPERLESS_EMPTY_TRASH_DELAY`). Labelyard liest den Papierkorb nicht und kann eine solche Nummer deshalb wieder anbieten. Paperless weist eine gescannte Seite mit dieser Nummer dann ab: Der Import schlägt fehl, und die Datei bleibt im Ordner für den Import liegen.
+Ein Dokument im Papierkorb von Paperless behält seine Nummer, bis der Papierkorb geleert wird (standardmäßig nach 30 Tagen, `PAPERLESS_EMPTY_TRASH_DELAY`). Paperless meldet ein solches Dokument nicht, und Labelyard liest den Papierkorb nicht. Die Nummer zählt deshalb als frei, und Labelyard kann sie wieder anbieten. Paperless weist eine gescannte Seite mit dieser Nummer dann ab: Der Import schlägt fehl, und die Datei bleibt im Ordner für den Import liegen. Eine Nummer, die Labelyard selbst hält (gedruckt, gesehen oder verloren), bleibt belegt.
 
-Leere den Papierkorb von Paperless, bevor du eine Serie druckst. Eine Nummer, die so scheitert, markierst du als verloren; dann wird sie nie wieder angeboten.
+Leere den Papierkorb von Paperless, bevor du eine Serie druckst. Eine Nummer, die so scheitert, markierst du als **verloren**; dann wird sie nie wieder angeboten. Nimm dafür nicht *Freigeben*: Das würde sie wieder frei machen, weil Paperless das Dokument nicht meldet.
 
-## Ein Etikett drucken
+## Ein einzelnes Etikett über die API drucken
+
+Für eigene Skripte. **Dieser Druck merkt sich keine Nummer:** Labelyard reserviert sie nicht, die ASN-Seiten können dieselbe Nummer also noch einmal drucken. Zum Nummerieren von Dokumenten nimm die [ASN-Seiten](/de/using/asn-labels/).
 
 1. Leg in Labelyard dafür einen API-Schlüssel mit dem Bereich `print` an (siehe [API-Schlüssel](/de/admin/api-keys/)).
-2. Text und QR-Inhalt schickst du selbst in `data`:
+2. Text und QR-Inhalt schickst du selbst in `data`. Nimm eine Nummer, die keine Serie nutzt:
 
 ```bash
 curl -X POST https://labelyard.example.com/api/v1/print \
@@ -115,4 +119,4 @@ curl -X POST https://labelyard.example.com/api/v1/print \
                 "qr_payload": "ASN000123"}}'
 ```
 
-Die Antwort enthält die Auftrags-ID; wie du ihr folgst, zeigt die [Druckwarteschlange](/de/using/queue/). Für viele Etiketten auf einmal auf einen Bogen siehe die Bogen-Endpunkte in der [API-Referenz](/de/developers/api/).
+Die Antwort enthält die Auftrags-ID; wie du ihr folgst, zeigt die [Druckwarteschlange](/de/using/queue/). Für viele ASN-Etiketten auf einmal auf einen Bogen nimm die [ASN-Seiten](/de/using/asn-labels/).
