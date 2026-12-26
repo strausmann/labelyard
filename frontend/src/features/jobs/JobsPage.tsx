@@ -35,7 +35,6 @@ export function JobsPage() {
   const printerName = (id: string) => printers.data?.find((p) => p.id === id)?.name ?? t`Unknown printer`;
   // The API does not promise an order; the newest job comes first.
   const sorted = [...(jobs.data ?? [])].sort((a, b) => Date.parse(b.created_at) - Date.parse(a.created_at));
-
   return (
     <div className="flex flex-col gap-6">
       <h1 className="text-title font-bold">{t`Jobs`}</h1>

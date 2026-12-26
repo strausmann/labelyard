@@ -178,6 +178,13 @@ describe("the Grocycode page, chore", () => {
     expect(screen.getByRole("link", { name: /Open in Grocy/ })).toHaveAttribute("href", `${GROCY}/chore/7`);
   });
 
+  it("says Zugewiesen an for the chore's assignee in German (a chore is assigned, an asset is checked out)", async () => {
+    await open("/grocycode/c/7", { [C]: CHORE }, false, "de");
+    await screen.findByRole("heading", { level: 1, name: "Water the plants" });
+    expect(screen.getByText("Zugewiesen an").nextSibling).toHaveTextContent("Anna B.");
+    expect(screen.queryByText("Ausgegeben an")).toBeNull();
+  });
+
   it("leaves the assignee out when Grocy returns none", async () => {
     await open("/grocycode/c/7", { [C]: { ...CHORE, assigned_to: null } });
     await screen.findByRole("heading", { level: 1, name: "Water the plants" });

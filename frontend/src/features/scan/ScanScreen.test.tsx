@@ -96,6 +96,15 @@ describe("ScanScreen", () => {
     expect(track.stop).toHaveBeenCalled();
   });
 
+  it.each([
+    ["a printed location label link", "https://hub.example.invalid/loc/SH-A01-D03"],
+    ["the plain loc: text of a location code", "loc:SH-A01-D03"],
+  ])("%s opens the location page (#236)", async (_name, text) => {
+    const router = await mount(deps([null, { format: "qr_code", text }]));
+    await waitFor(() => expect(router.state.location.pathname).toBe("/loc/SH-A01-D03"));
+    expect(track.stop).toHaveBeenCalled();
+  });
+
   it("an unknown code is shown in the code font with a copy button, and scanning can resume", async () => {
     const writeText = vi.fn(async () => {});
     Object.defineProperty(navigator, "clipboard", { value: { writeText }, configurable: true });

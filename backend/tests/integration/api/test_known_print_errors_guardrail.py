@@ -51,6 +51,7 @@ from app.printer_backends.exceptions import (
 )
 from app.services.errors import (
     AmbiguousLookupError,
+    HubStoppingError,
     LookupDeadlineError,
     LookupTooBroadError,
     WebAddressRequiredError,
@@ -133,6 +134,7 @@ def _sample(cls: type[Exception]) -> Exception:
             loaded_kind="die_cut", media_raw="29mm x 90mm"
         ),
         PrinterReportedError: lambda: PrinterReportedError(["jammed", "serviceRequested"]),
+        HubStoppingError: HubStoppingError,  # 1.9.0 P4 (#151): the hub was told to stop
     }
     return samples[cls]()
 
@@ -362,7 +364,16 @@ async def _post(hub: Hub, case: Case) -> Any:
     return await hub.client.post(case.url(hub), json=body, headers=case.headers)
 
 
+#: Routes whose stop answer is the error envelope (``mapped()`` of the sheet and ASN routes, review
+#: of the join I-1), not the top-level problem the other cases of the same shape give.
+ENVELOPE_ON_STOP = frozenset(
+    {"sheet-create", "sheet-create-back-side", "sheet-back-side", "tray-loading-page"}
+)
+
+
 def _code(case: Case, cls: type[Exception], body: dict[str, Any]) -> str:
+    if cls is HubStoppingError and case.name in ENVELOPE_ON_STOP:
+        return str(body["detail"]["error_code"])
     if case.shape == "a":
         return str(body["error"] if cls is PrinterDisabledError else body["error_code"])
     if case.shape == "c":
@@ -376,6 +387,8 @@ def _expected(case: Case, cls: type[Exception]) -> tuple[int, str]:
     if (case.name, cls) in EXCEPTIONS:
         return EXCEPTIONS[(case.name, cls)]
     status, code = SYNC_ERROR_MAP[cls]
+    if cls is HubStoppingError and case.name in ENVELOPE_ON_STOP:
+        return status, code
     return status, code.replace("_", "-") if case.shape in ("d", "dt") else code
 
 

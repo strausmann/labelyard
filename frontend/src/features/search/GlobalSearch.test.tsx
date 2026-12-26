@@ -1,11 +1,12 @@
 // SPDX-FileCopyrightText: 2026 Björn Strausmann and Labelyard contributors
 // SPDX-License-Identifier: AGPL-3.0-or-later
 
-import { screen, within } from "@testing-library/react";
+import { act, fireEvent, screen, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { renderApp } from "../../test-utils";
 import { job, mockApi, PRINTER_A, PRINTER_B } from "../test-api";
+import { registerSearchSource, type SearchResult } from "./registry";
 
 afterEach(() => vi.unstubAllGlobals());
 
@@ -15,6 +16,16 @@ const set = (snipeit: boolean, grocy: boolean, spoolman: boolean) => [
   { name: "spoolman" as const, configured: spoolman, searchable: false, lookup: true, search: false, details: false, asn: false, label_defaults: false },
 ];
 const field = () => screen.getByRole("combobox", { name: "Search" });
+const clearButton = () => screen.queryByRole("button", { name: "Clear the search" });
+
+/** Renders the desktop shell with one integration and a typed code, so the list is open. */
+async function openList(text = "42") {
+  mockApi({});
+  await renderApp({ path: "/", info: { integrations: set(true, false, false) } });
+  await userEvent.type(field(), text);
+  await screen.findByRole("listbox");
+}
+
 const item = (app: string, id: string) => ({ app, id, name: "Cordless drill", url: `https://assets.example.invalid/${app}/${id}`, extra: {} });
 
 describe("global search", () => {
@@ -148,5 +159,148 @@ describe("global search", () => {
     expect(field()).toHaveFocus();
     expect(screen.queryByRole("dialog")).toBeNull();
     expect(screen.queryByRole("button", { name: "Search" })).toBeNull();
+  });
+
+  it("Tab away from the search closes the list and keeps the text; coming back shows it again", async () => {
+    await openList();
+    await userEvent.tab(); // the clear button, still part of the search
+    expect(clearButton()).toHaveFocus();
+    expect(screen.getByRole("listbox")).toBeVisible();
+    await userEvent.tab();
+    expect(clearButton()).not.toHaveFocus();
+    expect(screen.queryByRole("listbox")).toBeNull();
+    expect(field()).toHaveValue("42");
+    expect(field()).toHaveAttribute("aria-expanded", "false");
+    act(() => field().focus());
+    expect(await screen.findByRole("listbox")).toBeVisible();
+  });
+
+  it("a click outside the search closes the list", async () => {
+    await openList();
+    await userEvent.click(document.body);
+    expect(screen.queryByRole("listbox")).toBeNull();
+    expect(field()).toHaveValue("42");
+  });
+
+  it("a press on a heading of the list keeps the field focused and the list open", async () => {
+    await openList();
+    await userEvent.click(within(screen.getByRole("listbox")).getByText("Look up in an integration"));
+    expect(field()).toHaveFocus();
+    expect(screen.getByRole("listbox")).toBeVisible();
+  });
+
+  it("focus moving onto an option does not close the list before the click", async () => {
+    await openList();
+    act(() => screen.getByRole("option").focus());
+    expect(screen.getByRole("listbox")).toBeVisible();
+  });
+
+  it("results that arrive after the field was left do not open the list", async () => {
+    let answer: (results: SearchResult[]) => void = () => {};
+    const remove = registerSearchSource({ id: "slow-test", search: () => new Promise((resolve) => (answer = resolve)) });
+    try {
+      mockApi({ "GET /api/v1/printers": [] });
+      await renderApp({ path: "/", info: { integrations: set(false, false, false) } });
+      await userEvent.type(field(), "4");
+      await userEvent.click(document.body);
+      await act(async () => answer([{ id: "late", group: "Late", title: "Late result", href: "/" }]));
+      expect(screen.queryByRole("listbox")).toBeNull();
+    } finally {
+      remove();
+    }
+  });
+
+  it("shows a clear button only when there is text; it empties the field, closes the list and returns the focus", async () => {
+    mockApi({});
+    await renderApp({ path: "/", info: { integrations: set(true, false, false) } });
+    expect(clearButton()).toBeNull();
+    await userEvent.type(field(), "42");
+    await screen.findByRole("listbox");
+    await userEvent.click(clearButton()!);
+    expect(field()).toHaveValue("");
+    expect(field()).toHaveFocus();
+    expect(screen.queryByRole("listbox")).toBeNull();
+    expect(clearButton()).toBeNull();
+  });
+
+  it("the clear button works from the keyboard", async () => {
+    await openList();
+    await userEvent.tab();
+    await userEvent.keyboard("{Enter}");
+    expect(field()).toHaveValue("");
+    expect(field()).toHaveFocus();
+    expect(screen.queryByRole("listbox")).toBeNull();
+  });
+
+  it("Escape on the clear button closes the list", async () => {
+    await openList();
+    await userEvent.tab();
+    await userEvent.keyboard("{Escape}");
+    expect(screen.queryByRole("listbox")).toBeNull();
+  });
+
+  it("a second Escape empties the field", async () => {
+    await openList();
+    await userEvent.keyboard("{Escape}");
+    expect(field()).toHaveValue("42");
+    const escape = new KeyboardEvent("keydown", { key: "Escape", bubbles: true, cancelable: true });
+    fireEvent(field(), escape);
+    expect(escape.defaultPrevented).toBe(true);
+    expect(field()).toHaveValue("");
+    expect(clearButton()).toBeNull();
+  });
+
+  it("the arrows keep the active suggestion scrolled into view", async () => {
+    const scrolled: string[] = [];
+    Element.prototype.scrollIntoView = function (this: Element) {
+      scrolled.push(this.textContent ?? "");
+    };
+    try {
+      mockApi({});
+      await renderApp({ path: "/", info: { integrations: set(true, true, true) } });
+      await userEvent.type(field(), "x");
+      await screen.findAllByRole("option");
+      await userEvent.keyboard("{ArrowUp}");
+      expect(scrolled).toEqual(["Look up x in Spoolman"]);
+    } finally {
+      delete (Element.prototype as Partial<Element>).scrollIntoView;
+    }
+  });
+
+  it("Escape on the clear button with the list closed empties the field and keeps the focus in it", async () => {
+    await openList();
+    await userEvent.keyboard("{Escape}");
+    await userEvent.tab();
+    expect(clearButton()).toHaveFocus();
+    await userEvent.keyboard("{Escape}");
+    expect(field()).toHaveValue("");
+    expect(field()).toHaveFocus();
+  });
+
+  // iOS Safari keeps a field focused when a non-interactive area is tapped: a bare pointerdown, with no blur, is that tap.
+  it("a press outside that moves no focus closes the list and leaves the field", async () => {
+    await openList();
+    fireEvent.pointerDown(document.body);
+    expect(screen.queryByRole("listbox")).toBeNull();
+    expect(field()).not.toHaveFocus();
+    expect(field()).toHaveValue("42");
+    act(() => field().focus());
+    expect(screen.getByRole("listbox")).toBeVisible();
+  });
+
+  it("a press inside the search, or one stopped on its way up outside, is told apart", async () => {
+    await openList();
+    const list = screen.getByRole("listbox");
+    for (const inside of [field(), clearButton()!, within(list).getByText("Look up in an integration"), screen.getByRole("option")]) {
+      fireEvent.pointerDown(inside);
+      expect(field()).toHaveFocus();
+      expect(screen.getByRole("listbox")).toBeVisible();
+    }
+    const swallowing = document.createElement("div");
+    swallowing.addEventListener("pointerdown", (event) => event.stopPropagation());
+    document.body.append(swallowing);
+    fireEvent.pointerDown(swallowing);
+    swallowing.remove();
+    expect(screen.queryByRole("listbox")).toBeNull();
   });
 });

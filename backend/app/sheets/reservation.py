@@ -21,16 +21,17 @@ from __future__ import annotations
 
 import asyncio
 import logging
-from collections.abc import Sequence
+from collections.abc import Awaitable, Callable, Sequence
 from dataclasses import dataclass, field
 from datetime import UTC, datetime
-from typing import Any, Literal
+from typing import Any, Final, Literal, cast
 from uuid import UUID, uuid4
 
 from sqlalchemy import insert
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from app.asn.settle import ASN_CELL_SOURCE, SettledCell, settle_asn_reservations
 from app.models.sheet import Sheet, SheetCell, SheetTypeVersion
 from app.printer_backends.ipp.attributes import Margins
 from app.repositories import sheets as repo
@@ -44,7 +45,9 @@ from app.sheets.errors import (
     PageJobNotRetryableError,
     PlanChangedError,
     SheetDiscardedError,
+    SheetNotAsnError,
     SheetNotFoundError,
+    SheetReservedForAsnError,
     SheetTypeMismatchError,
 )
 from app.sheets.events import SheetTouched, publish_touched
@@ -84,8 +87,10 @@ __all__ = [
     "ExpectedPage",
     "ItemMeta",
     "NewSheetIn",
+    "OnReserved",
     "PlacementRequest",
     "ReservedPage",
+    "check_asn_targets",
     "expected_of",
     "feed_mark_in_flight",
     "load_sheet_view",
@@ -110,6 +115,9 @@ class NewSheetIn:
     note: str | None = None
     # The preferred ID cell of a ``cell`` sheet (R-350-7); stored on the sheet.
     id_cell: int | None = None
+    # The new sheet is tagged ASN (1.9.0 P4): set by the ASN job's path only, never from a
+    # request; ``check_asn_targets`` refuses a tagged sheet without ``allow_asn``.
+    asn: bool = False
 
 
 @dataclass
@@ -189,6 +197,87 @@ class ReservedPage:
     id_pending_reason: IdPendingReason | None = None
     feed_mark_pending: bool = False
     feed_mark_reason: FeedMarkWait | None = None
+    # The sheet was created by this reservation: the undo of a print that never reached the queue
+    # may take it away again when nothing ever was on it (``sheet_service.delete_unused_sheet``).
+    # Response-only, never stored.
+    new_sheet: bool = False
+
+
+OnReserved = Callable[[AsyncSession, Sequence[ReservedPage]], Awaitable[None]]
+"""The callback of ``reserve`` and ``reserve_exact``: the ASN job's alone (see ``reserve``).
+
+It is typed ``AsyncSession`` but receives a guard around one (:class:`_CallbackSession`):
+``isinstance(session, AsyncSession)`` is false inside it, only the calls of ``_CALLBACK_ALLOWED``
+work, and the pages come as a tuple (review 28a re-review, N3)."""
+
+
+class OnReservedMisuseError(RuntimeError):
+    """The ``on_reserved`` callback tried to end or split the transaction it runs in."""
+
+
+#: What a callback may use on its session: a check and an insert, nothing else (an allowlist,
+#: review 28a re-review M1: a list of known bad names left ``run_sync``, ``get_transaction`` and
+#: ``aclose`` open, each of which ended the transaction without a word). Everything not named
+#: here raises, a method of a later SQLAlchemy included.
+_CALLBACK_ALLOWED: Final = frozenset(
+    {
+        "add",
+        "add_all",
+        "delete",
+        "execute",
+        "expire",
+        "expire_all",
+        "expunge",
+        "flush",
+        "get",
+        "get_bind",
+        "in_transaction",
+        "info",
+        "merge",
+        "refresh",
+        "scalar",
+        "scalars",
+        "stream",
+        "stream_scalars",
+    }
+)
+
+
+class _CallbackSession:
+    """The session the callback gets: the calls of :data:`_CALLBACK_ALLOWED` and nothing else
+    (review 28a, M2 and the re-review, M1). Any other attribute raises
+    :class:`OnReservedMisuseError` *before* it does anything, so the error rolls the cells back
+    with everything else; a callback that was handed the raw session could commit them, and
+    nothing could take them back.
+
+    **What it cannot refuse:** a ``COMMIT`` or ``ROLLBACK`` sent as text through ``execute`` ends
+    the transaction at the database, where this wrapper does not look (``in_transaction()`` keeps
+    answering from SQLAlchemy's own bookkeeping). No callback of this code base does that; the
+    callbacks are the ASN job's alone and a test pins the limit. The real session is held under a
+    private slot name, so that ``own._session`` is refused like any other name.
+    """
+
+    __slots__ = ("__session",)
+
+    def __init__(self, session: AsyncSession) -> None:
+        self.__session = session
+
+    def __getattr__(self, name: str) -> Any:
+        if name not in _CALLBACK_ALLOWED:
+            raise OnReservedMisuseError(
+                f"on_reserved must not use {name}: the cells and the callback's rows commit "
+                "together in the transaction of the reservation, so only a check and an insert "
+                "are allowed"
+            )
+        return getattr(self.__session, name)
+
+
+async def _run_on_reserved(
+    on_reserved: OnReserved, session: AsyncSession, pages: Sequence[ReservedPage]
+) -> None:
+    """Hand the callback a guarded session and the pages as a tuple (it cannot change the list
+    that the caller gets back)."""
+    await on_reserved(cast("AsyncSession", _CallbackSession(session)), tuple(pages))
 
 
 @dataclass
@@ -364,8 +453,33 @@ async def load_sheet_views(session: AsyncSession, codes: Sequence[str]) -> dict[
             in_flight_boxes=in_flight_boxes,
             margin_id_unconfirmed=sheet.id_placement == "margin" and margin_unconfirmed,
             hub_cell_state=next((c.state for c in rows if c.source == HUB_SOURCE), None),
+            asn=sheet.asn,
         )
     return views
+
+
+def check_asn_targets(views: Sequence[SheetView], *, allow_asn: bool) -> None:
+    """Refuse a sheet the run may not put labels on (ADR 0084).
+
+    A sheet the ASN job printed is tagged (``SheetView.asn``) and takes labels from that job only:
+    every other run (``allow_asn`` false) is refused with ``sheet_reserved_for_asn``. The ASN job
+    (``allow_asn`` true) fills tagged sheets only: an untagged one, existing or new, is refused
+    with ``sheet_not_asn``, so the job never puts an ASN label onto an ordinary sheet.
+
+    ``reserve`` and ``reserve_exact`` call it after the views are read under the write lock, so a
+    sheet that was tagged between the choice and the reservation is refused too; the preview and
+    the dry plan of a print call it on the views they read without the lock, to refuse early.
+
+    One order of refusals on every path: a discarded sheet is ``sheet_discarded`` before it is
+    anything else (``reserve_exact`` always said so, the planner would say it later).
+    """
+    for view in views:
+        if view.state == "discarded":
+            raise SheetDiscardedError()
+        if view.asn and not allow_asn:
+            raise SheetReservedForAsnError()
+        if allow_asn and not view.asn:
+            raise SheetNotAsnError()
 
 
 def _earlier_rects(stored: Any) -> tuple[Rect, ...]:
@@ -408,6 +522,7 @@ async def _create_sheet_view(batch: NewSheetBatch, new: NewSheetIn, actor: str) 
         note=note,
         actor=actor,
         id_cell_no=new.id_cell,
+        asn=new.asn,
     )
     return SheetView(
         code=sheet.code,
@@ -427,6 +542,7 @@ async def _create_sheet_view(batch: NewSheetBatch, new: NewSheetIn, actor: str) 
         id_cell_no=new.id_cell,
         margin_rule=(await margin_rules(batch._session, [sheet_type]))[sheet_type.id],
         type_label=sheet_type_label(sheet_type.vendor, sheet_type.product_codes, sheet_type.key),
+        asn=new.asn,
     )
 
 
@@ -505,10 +621,15 @@ async def _attempt(
     required_type_key: str | None,
     actor: str,
     job_ids: Sequence[UUID] | None = None,
+    allow_asn: bool = False,
+    on_reserved: OnReserved | None = None,
 ) -> tuple[list[ReservedPage], list[SheetTouched]]:
     explicit = any(isinstance(p.cells, list) for p in placements)
     async with write_transaction(session):
         views, new_views = await _resolve_views(session, placements, required_type_key, actor)
+        # ADR 0084: under the lock, on the views the plan decides on; a refusal rolls back the
+        # new sheets of this run with it.
+        check_asn_targets([v.sheet for v in views], allow_asn=allow_asn)
         # 266-14: planning is CPU work (margin and feed-mark geometry); it runs in a thread while
         # this transaction holds the write lock, so the event loop serves other requests meanwhile.
         pl = await asyncio.to_thread(
@@ -581,6 +702,7 @@ async def _attempt(
                     id_pending_reason=page.id_pending_reason,
                     feed_mark_pending=page.feed_mark_pending,
                     feed_mark_reason=page.feed_mark_reason,
+                    new_sheet=id(page.sheet) in new_views,
                 )
             )
             t = touched.setdefault(
@@ -603,6 +725,11 @@ async def _attempt(
             ) from None
         for t in touched.values():
             t.free -= len(t.changed)
+        if on_reserved is not None:
+            # After the insert of the cells, before the commit: whatever it writes lands with them
+            # or not at all. Its errors are its own (an ``IntegrityError`` here is not a cell
+            # conflict and is not re-planned): the transaction rolls back and the error goes on.
+            await _run_on_reserved(on_reserved, session, pages)
         await session.commit()
     return pages, list(touched.values())
 
@@ -619,12 +746,32 @@ async def reserve(
     actor: str,
     bus: EventBus | None = None,
     job_ids: Sequence[UUID] | None = None,
+    allow_asn: bool = False,
+    on_reserved: OnReserved | None = None,
 ) -> list[ReservedPage]:
     """Plan and reserve in one write transaction; publish ``sheet.updated`` after the commit.
+
+    ``on_reserved`` is the ASN job's alone (``asn/job.py``; the callers guard lists it like
+    ``allow_asn``). It runs **inside the transaction**, after the insert of the cells and before
+    the commit, with the pages just reserved (a new sheet already has its code), so the job's
+    ``pending`` reservations and the cells commit together or not at all. It filters the cells of
+    its own source itself (the hub's ID cell is in the list). It gets a tuple of the pages and a
+    session that refuses ``commit``, ``rollback``, ``close`` and the other calls that end or
+    split the transaction (:class:`OnReservedMisuseError`, raised before anything happens). An
+    exception it raises rolls the cells, a new sheet and its counter step back and goes to the
+    caller; an ``IntegrityError`` of its own is not a cell conflict and is not planned again.
+    **One request can open two transactions** (``first_free`` plans again once after a cell
+    conflict, which the insert of the cells raises, so the callback runs only in the pass that
+    gets that far), and a caller must not rely on that: the callback has to have no effect outside
+    its session, so that a second run can never leave the first one's work behind.
 
     ``job_ids``: the job id of each planned page, for a caller that stored its job row first
     (a Grocy label, #281); a count that differs from the plan raises ``ValueError`` and nothing
     is written. ``None``: every page gets a new id.
+
+    ``allow_asn`` is the ASN job's alone (ADR 0084): without it a sheet tagged ASN is refused
+    (``sheet_reserved_for_asn``); with it only tagged sheets are taken (``sheet_not_asn``), and
+    a new sheet must be asked for tagged (``NewSheetIn.asn``).
 
     ``margin`` is required on purpose: the margin context chooses the band of the margin ID, and
     a print without it would store no band (ruling T2-1). A preview without a printer calls
@@ -643,6 +790,8 @@ async def reserve(
         "required_type_key": required_type_key,
         "actor": actor,
         "job_ids": job_ids,
+        "allow_asn": allow_asn,
+        "on_reserved": on_reserved,
     }
     try:
         pages, touched = await _attempt(session, **kwargs)
@@ -669,8 +818,18 @@ async def reserve_exact(
     margin: MarginContext,
     actor: str,
     bus: EventBus | None = None,
+    allow_asn: bool = False,
+    on_reserved: OnReserved | None = None,
 ) -> ReservedPage:
     """Reserve exactly these cells of one sheet for ``job_id`` (the retry of a page job).
+
+    ``on_reserved`` as in :func:`reserve`, with the one page that is reserved: the callback runs
+    after the cells were added and flushed and before the commit (the ASN retry re-inserts its
+    reservations there, under the same write lock). A failure of the callback leaves neither the
+    cells nor what it wrote.
+
+    A sheet tagged ASN is refused (``sheet_reserved_for_asn``) unless ``allow_asn``, which is the
+    ASN job's alone (``check_asn_targets``, ADR 0084).
 
     The planner is not asked where the cells go: they are the ones the failed job had, and the
     ID cell stays where it was (pre-flight C21), unless the sheet's ID has been printed or has a
@@ -689,6 +848,7 @@ async def reserve_exact(
         view = await load_sheet_view(session, sheet_code)  # in-flight flags: before the insert
         if view.state == "discarded":
             raise SheetDiscardedError()
+        check_asn_targets([view], allow_asn=allow_asn)
         assert view.sheet_id is not None
         if id_cell is not None and (view.id_printed or view.has_hub_cell):
             # The planner's own rule (needs_id_cell): the ID goes out once. Another job printed
@@ -737,6 +897,26 @@ async def reserve_exact(
             await session.flush()  # the composite key is the last guard (spec 8)
         except IntegrityError:
             raise CellsTakenError(sorted(wanted)) from None
+        page = ReservedPage(
+            job_id=job_id,
+            sheet_id=view.sheet_id,
+            sheet_code=sheet_code,
+            type_version_id=view.type_version_id,
+            assignments=assignments,
+            id_cell=id_cell,
+            margin_id=decision.margin_id,
+            hw_margin_cells=_hw_margin_cells(view.geometry, wanted, hw_margins_hmm),
+            margin_placement=decision.placement,
+            id_not_printed=decision.id_not_printed,
+            feed_mark=decision.feed_mark,
+            back_side_pending=view.id_placement == "back_side" and not view.id_printed,
+            id_pending=decision.id_pending,
+            id_pending_reason=decision.id_pending_reason,
+            feed_mark_pending=decision.feed_mark_pending,
+            feed_mark_reason=decision.feed_mark_reason,
+        )
+        if on_reserved is not None:
+            await _run_on_reserved(on_reserved, session, [page])  # after the flush, before commit
         await session.commit()
     publish_touched(
         bus,
@@ -750,35 +930,29 @@ async def reserve_exact(
         ],
     )
     logger.info("re-reserved %d cells of job %s", len(assignments), log_value(str(job_id)))
-    return ReservedPage(
-        job_id=job_id,
-        sheet_id=view.sheet_id,
-        sheet_code=sheet_code,
-        type_version_id=view.type_version_id,
-        assignments=assignments,
-        id_cell=id_cell,
-        margin_id=decision.margin_id,
-        hw_margin_cells=_hw_margin_cells(view.geometry, wanted, hw_margins_hmm),
-        margin_placement=decision.placement,
-        id_not_printed=decision.id_not_printed,
-        feed_mark=decision.feed_mark,
-        back_side_pending=view.id_placement == "back_side" and not view.id_printed,
-        id_pending=decision.id_pending,
-        id_pending_reason=decision.id_pending_reason,
-        feed_mark_pending=decision.feed_mark_pending,
-        feed_mark_reason=decision.feed_mark_reason,
-    )
+    return page
 
 
 async def release(session: AsyncSession, job_id: UUID, *, bus: EventBus | None = None) -> list[int]:
     """Delete a job's ``reserved`` rows (queue submission failed after the commit).
 
-    Cells the job already turned into used or unconfirmed are not touched.
+    Cells the job already turned into used or unconfirmed are not touched. The queue never got
+    the job, so nothing was printed: the ``pending`` ASN reservations of its cells are deleted in
+    the same transaction (``queue_rejected``), the numbers are free again.
     """
     touched: list[SheetTouched] = []
     freed: list[int] = []
     async with write_transaction(session):
         rows = await repo.reserved_cells_of_job(session, job_id)
+        await settle_asn_reservations(
+            session,
+            [
+                SettledCell(r.sheet_id, r.cell_no, r.job_id, "free")
+                for r in rows
+                if r.source == ASN_CELL_SOURCE
+            ],
+            "queue_rejected",
+        )
         by_sheet: dict[UUID, list[int]] = {}
         for row in rows:
             by_sheet.setdefault(row.sheet_id, []).append(row.cell_no)

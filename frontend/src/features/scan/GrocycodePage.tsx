@@ -71,7 +71,7 @@ function Reading({ entity, id }: { entity: "b" | "c"; id: string }) {
         <Facts>
           <Fact label={t`Last done`}>{when((data as GrocyChore).last_tracked, t`Never`)}</Fact>
           <Fact label={t`Next due`}>{when((data as GrocyChore).next_estimated_execution, t`Not scheduled`)}</Fact>
-          {(data as GrocyChore).assigned_to && <Fact label={t`Assigned to`}>{(data as GrocyChore).assigned_to}</Fact>}
+          {(data as GrocyChore).assigned_to && <Fact label={t({ message: "Assigned to", context: "chore" })}>{(data as GrocyChore).assigned_to}</Fact>}
         </Facts>
       )}
 

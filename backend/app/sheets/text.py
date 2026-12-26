@@ -172,7 +172,22 @@ def display_host(url: str) -> str:
 _LOG_CONTROL = re.compile(r"[\x00-\x1f\x7f-\x9f\u2028\u2029]")
 
 
+def _log_char(char: str) -> str:
+    if char.isprintable():
+        return char
+    if unicodedata.category(char) == "Zs":  # no-break, ideographic, thin space: still a break
+        return " "
+    return "?"  # zero-width, bidirectional, private-use, unassigned: shown, not hidden
+
+
 def log_value(value: object) -> str:
-    """Return ``value`` as one log-safe line: CR, LF and every other control character removed
-    (C0, DEL, C1, line and paragraph separator), so it cannot forge or hide a log entry."""
-    return _LOG_CONTROL.sub("", str(value).replace("\r", "").replace("\n", ""))
+    """Return ``value`` as one log-safe line, so it cannot forge or hide a log entry.
+
+    CR, LF and every other control character (C0, DEL, C1, line and paragraph separator) are
+    removed; another space character (no-break, ideographic, thin) becomes a normal space, and
+    every other unprintable character (zero-width, bidirectional, private-use, unassigned)
+    becomes ``?``, so a hidden character is visible in the log instead of vanishing. The line
+    breaks go through explicit ``.replace`` calls because CodeQL recognises only those. The one
+    helper for caller-supplied text in a log."""
+    text = _LOG_CONTROL.sub("", str(value).replace("\r", "").replace("\n", ""))
+    return "".join(_log_char(c) for c in text)

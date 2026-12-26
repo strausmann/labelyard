@@ -26,7 +26,7 @@ from app.inbox.snapshot import snapshot_to_sheet_data, to_snapshot
 from app.integrations.kept.label import print_form
 from app.integrations.links import bound_settings
 from app.schemas.label_data import name_and_other
-from app.schemas.sheet_print import RESERVED_SOURCE, TEXT_MAX, SheetItem
+from app.schemas.sheet_print import ASN_SOURCE, RESERVED_SOURCE, TEXT_MAX, SheetItem
 from app.sheets.print_service import ItemHint
 
 _SOURCE = re.compile(r"^[a-z][a-z0-9_-]{0,31}$")  # SheetItem.source
@@ -61,8 +61,19 @@ class NextSheetLine:
 
 def _source(source_app: str) -> str | None:
     """The cell's source: the line's app when it is a valid source name, else the default."""
-    ok = _SOURCE.fullmatch(source_app) is not None and source_app != RESERVED_SOURCE
+    ok = _SOURCE.fullmatch(source_app) is not None and source_app not in (
+        RESERVED_SOURCE,
+        ASN_SOURCE,
+    )  # a line cannot mint the source of the ID label or of an ASN label
     return source_app if ok else None
+
+
+def _label_app(source_app: str) -> str:
+    """The ``source_app`` the item's label carries: the line's app, unless it is a name a line may
+    not mint (the ASN source, the ID label's). Both places that carry the name, the cell source
+    (``_source``) and the label (this), are rewritten in one step, so nothing of the foreign name
+    reaches the item and ``cell_dispatch.refuse_generic`` (it refuses on either) stays a guard."""
+    return source_app if source_app not in (RESERVED_SOURCE, ASN_SOURCE) else "manual"
 
 
 def expand(resolved: Sequence[ResolvedLine]) -> Expansion:
@@ -81,11 +92,12 @@ def expand(resolved: Sequence[ResolvedLine]) -> Expansion:
         assert line.layout is not None  # a label line always has a layout
         content_type, snapshot = print_form(line.layout, to_snapshot(entry.label), bound_settings())
         data = snapshot_to_sheet_data(snapshot)
-        title, _other = name_and_other(line.source_app, snapshot.title, snapshot.primary_id)
+        app = _label_app(line.source_app)
+        title, _other = name_and_other(app, snapshot.title, snapshot.primary_id)
         purpose = None if not title else title[:TEXT_MAX]
         ref = None if line.item_ref is None else line.item_ref[:TEXT_MAX]
         hint = ItemHint(
-            source_app=line.source_app,
+            source_app=app,
             from_lookup=bool(line.refreshable and line.item_ref),
             data_source=entry.data_source,
         )

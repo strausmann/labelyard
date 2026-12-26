@@ -73,6 +73,10 @@ class CleanupTask:
         self._task: asyncio.Task[None] | None = None
         self._evict_task: asyncio.Task[None] | None = None
         self._stopping = asyncio.Event()
+        self.first_run_done = asyncio.Event()
+        """Set once the run at start has ended (whatever its steps did); nothing reads it in
+        production. A test that writes to the database waits for it, so its own writes do not
+        race the run's write transactions."""
 
     async def start(self) -> None:
         """Startet den Background-Loop. Idempotent — zweites start() ist no-op."""
@@ -115,7 +119,10 @@ class CleanupTask:
 
     async def _loop(self) -> None:
         """Haupt-Loop: Initial-Run + periodische Wiederholung bis stopping gesetzt wird."""
-        await self._run_once()
+        try:
+            await self._run_once()
+        finally:
+            self.first_run_done.set()
         while not self._stopping.is_set():
             try:
                 await asyncio.wait_for(

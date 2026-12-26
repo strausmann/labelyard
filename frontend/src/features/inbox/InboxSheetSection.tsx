@@ -28,6 +28,7 @@ import { useDebounced } from "../sheets/print/useDebounced";
 import { ACTION_BAR_CLASS } from "./actionBar";
 import { NO_SHEET_REQUEST, useInboxSheetPreview, usePrintInboxSheet, type InboxLine, type InboxSheetPrintResponse, type InboxSheetRequest } from "./api";
 import { useIsWide } from "./useIsWide";
+import { refOf } from "./refOf";
 import { candidatesOf } from "../../api/errorDetail";
 import { CandidateList } from "../lookup/CandidateList";
 
@@ -136,7 +137,7 @@ export function InboxSheetSection({ lines, selection, printer, preselectedSheet,
   const nameOf = (line: InboxLine | undefined, source?: string, title?: string | null) => {
     const app = source ?? line?.source_app ?? "";
     const label = isLookupApp(app) ? appName(app) : app;
-    const name = title ?? line?.title ?? line?.snapshot?.title ?? line?.item_ref ?? t`An item`;
+    const name = title ?? line?.title ?? line?.snapshot?.title ?? (line ? refOf(line) : null) ?? t`An item`;
     return label ? `${label} · ${name}` : name;
   };
   const itemName = (index: number) => {

@@ -13,7 +13,8 @@ import { SECONDARY_BUTTON, SECTION_HEADING } from "../ui";
 import { HISTORY_KEPT, useCalibrationHistory, useCalibrationRuns, type CalibrationHistoryEntry } from "./api";
 import { changeText, HISTORY_FIELDS, largestResidual, UNIT, valueText, type HistoryField } from "./historyFormat";
 import { RestoreDialog } from "./RestoreDialog";
-import { RunsTable, useRunTime, WarnIcon } from "./RunsTable";
+import { WarnIcon } from "../../shell/icons";
+import { RunsTable, useRunTime } from "./RunsTable";
 import { uniqueEntries } from "../shared/pages";
 
 const SMALL_BUTTON =

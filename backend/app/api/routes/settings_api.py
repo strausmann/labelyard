@@ -136,6 +136,12 @@ async def list_settings(request: Request, _auth: AdminDep) -> list[SettingView]:
     "",
     response_model=list[SettingView],
     summary="Update settings",
+    description=(
+        "Writes the given settings. A secret of an integration is bound to its address: send "
+        "`integrations.<name>.url` in the same request as the secret, or the answer is `422` "
+        '`secret_address_required`. Not needed to clear a secret (`""`), or when the container '
+        "sets the address."
+    ),
     openapi_extra=_BODY_EXTRA_UPDATE,
     responses=_TOO_LARGE_RESPONSE,
 )
@@ -160,6 +166,7 @@ async def update_settings(
             },
         )
     try:
+        store.require_secret_addresses(values)
         await store.set_many(session, values)
     except SettingsError as exc:
         raise _http(exc) from None
@@ -193,6 +200,11 @@ async def export_settings(request: Request, _auth: AdminDep) -> Response:
     "/integrations/{name}/test",
     response_model=IntegrationTestResult,
     summary="Test an integration with unsaved form values",
+    description=(
+        "Probes the integration with the given values over the saved ones; nothing is stored. A "
+        "typed secret needs `integrations.<name>.url` in the same request (`422` "
+        "`secret_address_required`), unless the container sets the address."
+    ),
     openapi_extra=_BODY_EXTRA_TEST,
     responses=_TOO_LARGE_RESPONSE,
 )
@@ -204,6 +216,7 @@ async def test_integration(name: str, request: Request, _auth: AdminDep) -> Inte
         )
     form = await _values_from_body(request, required=False)
     try:
+        _store(request).require_secret_addresses(form)
         result = await _probe_with_form(_store(request), name, form)
     except SettingsError as exc:
         raise _http(exc) from None

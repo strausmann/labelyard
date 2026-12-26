@@ -9,6 +9,7 @@ required for Alembic autogenerate to detect schema changes.
 
 from app.models.api_key import ApiKey
 from app.models.app_setting import AppSetting
+from app.models.asn import AsnPrefixConfirmation, AsnReservation, AsnSeries, PaperlessConnection
 from app.models.backing_design import BackingDesign
 from app.models.calibration_run import (
     CalibrationCheckSheet,
@@ -53,6 +54,9 @@ from app.models.webhook_call import WebhookCall
 __all__ = [
     "ApiKey",
     "AppSetting",
+    "AsnPrefixConfirmation",
+    "AsnReservation",
+    "AsnSeries",
     "BackingDesign",
     "CalibrationCheckSheet",
     "CalibrationCheckSheetPass",
@@ -68,6 +72,7 @@ __all__ = [
     "IntegrationPrintDefault",
     "Job",
     "JobState",
+    "PaperlessConnection",
     "PreprintPreset",
     "Preset",
     "PrintBatch",

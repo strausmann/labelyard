@@ -88,3 +88,29 @@ Der Hub lehnt ein Etikett mit `503` ab, wenn der Bogentyp nicht gesetzt ist, nic
 
 Druckst du von der Druckseite auf denselben Bogen, während ein Grocy-Etikett unterwegs ist, plant der Hub neu. Ein Druck, der seine Vorschau mitgeschickt hat, kann dann melden, dass sich der Plan geändert hat: Prüf die Vorschau und druck erneut.
 
+
+## Suchen und auflisten
+
+Öffne in Labelyard die Grocy-Liste und tippe in das Suchfeld. Der Hub fragt Grocy zuerst nach den Produkten, deren **Barcode** genau dem entspricht, was du getippt hast, dann nach den Produkten, in deren **Namen** es vorkommt, und zeigt sie als eine Liste mit einer Gesamtzahl. Eine leere Suche listet alle Produkte nach Name. Grocy zählt seine Antwort nicht mit; deshalb liest der Hub die passenden Produkte Seite für Seite, bis zu 1000, und zählt sie selbst. Gibt es mehr, sagt die Liste das und zeigt die ersten 1000.
+
+Jede Zeile zeigt den Namen des Produkts, seinen Standort und den Bestand mit Einheit (zum Beispiel „2 Packungen“), dazu das Bild, wenn Grocy eines hat. Ein Produkt ohne Bestand erscheint trotzdem, nur ohne diese beiden Angaben.
+
+Die Namenssuche ist wörtlich: `%` und `_` in deiner Eingabe sind gewöhnliche Zeichen, obwohl Grocys eigener Filter sie als Platzhalter behandelt (der Hub verwirft die zusätzlichen Treffer). Grocy unterscheidet Groß- und Kleinschreibung nur für einfache Buchstaben A-Z nicht; bei einer Suche mit Umlauten fragt der Hub deshalb auch nach der kleingeschriebenen und der großgeschriebenen Form, sodass `äpfel` auch `Äpfel` findet. Ein Produktname, der in zerlegter Unicode-Form gespeichert ist (Buchstabe plus getrenntes Akzentzeichen; selten, da getippte Namen zusammengesetzt sind), kann von der Suche übersehen werden.
+
+Die Bilder holt der Hub mit demselben API-Schlüssel. Er fragt Grocy nach `/api/files/productpictures/<Dateiname in Base64>`. Ein Dateiname, dessen Base64-Form ein `/` enthält, lässt sich nicht sicher holen (die Bildadresse nimmt den Namen als ein Pfadsegment); dieses Produkt zeigt kein Bild.
+
+Eine Produktnummer wie `42` oder ein Link auf eine Produktseite unter der **Öffentlichen Webadresse** erkennt der Hub als dieses Produkt. Ein Barcode gilt nicht als Produktnummer: ihn findet die Suche.
+
+Der API-Schlüssel braucht nur Lesezugriff: Der Hub schickt nur `GET`-Anfragen an Grocy.
+
+Aus einem Skript listet und sucht `GET /api/v1/lookup/grocy?q=…`. Siehe die [API-Referenz](/de/developers/api/).
+
+## Details zum Eintrag
+
+`GET /api/v1/lookup/grocy/{id}/details` liefert die Angaben eines Produkts für die Eintragsseite: Name, Produktgruppe, Lagerort, den Bestand mit Einheit (zum Beispiel „2 Packungen“), die Standard-Haltbarkeit (die Zahl der Tage als Text, zum Beispiel `"30"`, und `"-1"` für ein Produkt, das nicht verdirbt; die Eintragsseite formuliert das in deiner Sprache) und die Barcodes (höchstens 20). Eine Angabe, zu der Grocy keinen Wert hat, entfällt, und `image` sagt, ob das Produkt ein Bild hat. `{id}` ist eine Produktnummer oder ein Barcode.
+
+Ein Produkt nennt keine Person, deshalb hängt hier nichts an **Personennamen anzeigen**: Der Hub liest kein Benutzerfeld, keine Beschreibung und keine Barcode-Notiz des Produkts. Batterien und Hausarbeiten behalten ihre eigenen kleinen Seiten und gehören nicht zu den Details zum Eintrag. Der Hub sendet nur `GET`-Anfragen, und ein Fehler von Grocy erreicht dich als fester Text ohne Grocys eigene Meldung.
+
+## Hausarbeiten: wer ist als Nächstes dran
+
+Ein gescannter Code einer Hausarbeit öffnet eine Seite mit ihrem Namen, der letzten und der nächsten Ausführung und der Person, die als Nächstes dran ist. Das ist eine Person; der Hub verbirgt den Namen deshalb, bis ein Admin **Personennamen anzeigen** im Bereich **Details zum Eintrag** unter **Einstellungen > Integrationen > Grocy** einschaltet, unter der Verbindung und mit dem Speichern-Knopf der Seite gespeichert (die Einstellung `integrations.grocy.show_person_names`, standardmäßig aus). Solange sie aus ist, liest der Hub den Namen gar nicht erst aus Grocy: `GET /api/v1/lookup/grocy/chores/{id}` antwortet mit `assigned_to: null` und `restricted: ["assigned_to"]`, und der Name steht in keiner Logzeile und keiner Fehlermeldung. Eine Hausarbeitsseite, die schon in einem anderen Browser-Tab oder auf einem anderen Gerät offen ist, zeigt weiter, was sie zeigt, bis sie neu lädt; die Seite, auf der du den Schalter gespeichert hast, verwirft den Namen sofort.

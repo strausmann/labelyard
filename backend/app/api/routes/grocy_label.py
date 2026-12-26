@@ -48,6 +48,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.api.bounded_body import read_bounded
 from app.api.dependencies.token_auth import require_print_token
+from app.api.print_errors import with_hub_stopping
 from app.api.webhook_call_log import record as record_call
 from app.auth.dependencies import AuthContext
 from app.db.session import get_session
@@ -183,7 +184,7 @@ _RESPONSES: dict[int | str, dict[str, Any]] = {
         "``grocy_label_mismatch``)."
     ),
     openapi_extra=_OPENAPI_EXTRA,
-    responses=_RESPONSES,
+    responses=with_hub_stopping(_RESPONSES),
 )
 async def grocy_label_webhook(
     request: Request, session: SessionDep, auth: TokenAuth
@@ -205,12 +206,15 @@ async def grocy_label_webhook(
         body_hash=grocy_execute.body_hash_of(raw),
         on_rule=lambda rule_id: record_call(request, integration=SOURCE_APP, rule_id=rule_id),
     )
-    if result.reason is not None:
+    if result.outcome == "rejected":  # a content error: the label could not be built
         record_call(request, outcome="rejected", reason=result.reason, job_ids=result.job_ids)
     else:
+        # ``reason`` is ``hub_stopping`` when the stop signal came between two copies: what was
+        # accepted is queued and printed, the call is recorded as what it did.
         record_call(
             request,
             outcome=result.outcome,
+            reason=result.reason,
             inbox_item_ids=result.item_ids,
             job_ids=result.job_ids,
         )

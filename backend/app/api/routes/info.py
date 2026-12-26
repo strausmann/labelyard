@@ -21,9 +21,12 @@ from app.auth.scope_deps import require_admin
 from app.build_info import PROJECT_LICENSE, source_url
 from app.config import get_settings
 from app.db.session import get_session
+from app.integrations.base import DetailsPlugin
 from app.integrations.capabilities import capabilities_of
 from app.integrations.registry import IntegrationRegistry
+from app.models.printer import is_page_printer
 from app.observability.log_buffer import LOG_BUFFER, LOG_BUFFER_CAPACITY
+from app.repositories import printers as printers_repo
 from app.schemas.info import Info, InfoAuth, InfoIntegration, LogEntry
 
 router = APIRouter(tags=["info"])
@@ -42,14 +45,29 @@ _STATIC_FEATURES: dict[str, bool] = {
 }
 
 
-async def _asn_available(request: Request) -> bool:  # noqa: ARG001 (Task 28 reads it)
-    """Whether ASN labels can be printed. Filled in with the ASN job (false until then)."""
-    return False
+async def _asn_available(request: Request, db: AsyncSession) -> bool:
+    """Whether the ASN job can be offered: a Paperless connection is **configured** (an address
+    and a token; the default connection counts) and an enabled page printer exists.
+
+    **Reachability is not part of it** (review of Task 28a, G7): the approved "Paperless is not
+    answering" view, with the last known numbers, must stay reachable while Paperless is down, and
+    a probe that is still running at start (``/info`` never probes) would hide the page for the
+    first seconds. So this reads what is saved and the printer list, never a probe or the cached
+    status. The page printer is read like the job does: ``is_page_printer`` and ``enabled``.
+    """
+    holder = getattr(request.app.state, "paperless_connections", None)
+    if holder is None or not holder.any_configured():
+        return False  # a hub that has not built its connections (yet) offers no ASN job
+    # The request's own session: ``get_info`` already holds a pooled connection on it, and a
+    # second session here would make parallel requests wait for each other's second connection.
+    printers = await printers_repo.list_all(db)  # the enabled ones
+    return any(is_page_printer(printer) for printer in printers)
 
 
-async def compute_features(request: Request) -> dict[str, bool]:
-    """The feature flags for this request; nothing is cached across requests."""
-    return {**_STATIC_FEATURES, "asn": await _asn_available(request)}
+async def compute_features(request: Request, db: AsyncSession) -> dict[str, bool]:
+    """The feature flags for this request; nothing is cached across requests. ``db`` is the
+    request's own session (never open another one on this path)."""
+    return {**_STATIC_FEATURES, "asn": await _asn_available(request, db)}
 
 
 #: The integrations the web UI knows, in the order its navigation lists them. Kept in step
@@ -93,12 +111,30 @@ def _integration_status(request: Request) -> list[InfoIntegration]:
                 details=caps.details,
                 asn=caps.asn,
                 label_defaults=caps.label_defaults,
+                person_facts=(
+                    sorted(plugin.person_fact_keys) if isinstance(plugin, DetailsPlugin) else []
+                ),
             )
         )
     return out
 
 
-@router.get("/api/v1/info", response_model=Info)
+@router.get(
+    "/api/v1/info",
+    response_model=Info,
+    summary="Version, language, sign-in hints, feature flags and integration status",
+    description=(
+        "Public: the web shell and the sign-in screen read it before anyone is signed in. It "
+        "returns no secret, only booleans and build facts. `features.asn` is true when a "
+        "Paperless connection has an address and a token (the default connection or one of the "
+        "table) and an enabled page printer exists, so a stranger learns before the sign-in "
+        "that a Paperless connection is set up at all, the same class of fact as `integrations`. "
+        "Reachability is never part of it: nothing is probed and no Paperless is asked, so the "
+        "page stays reachable while Paperless is down. A key with the `read` scope sees "
+        "`asn: true` like everyone else; the web app decides by the key's scope whether to show "
+        "the page."
+    ),
+)
 async def get_info(request: Request, db: SessionDep) -> Info:
     # Imported lazily: app.main imports this module.
     from app.main import HUB_BUILD_DATE, HUB_REPO_URL, HUB_REVISION, HUB_VERSION
@@ -122,7 +158,7 @@ async def get_info(request: Request, db: SessionDep) -> Info:
             bootstrap_open=bootstrap_open,
             first_run=first_run,
         ),
-        features=await compute_features(request),
+        features=await compute_features(request, db),
         integrations=_integration_status(request),
     )
 

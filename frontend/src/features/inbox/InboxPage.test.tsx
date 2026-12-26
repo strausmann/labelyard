@@ -188,7 +188,7 @@ describe("InboxPage", () => {
     expect(within(bar).getByRole("button", { name: "Clear selection" })).toBeVisible();
     expect(bar.className).toContain("fixed");
     // Above the shell's tab bar (5.5 rem + the home indicator) and above the keyboard, like the other action bars.
-    expect(bar.className).toContain("bottom-[max(calc(5.5rem_+_env(safe-area-inset-bottom,0px))");
+    expect(bar.className).toContain("bottom-[max(calc(6rem_+_env(safe-area-inset-bottom,0px))");
     expect(bar.className).toContain("var(--vvh)");
     expect(bar.className).not.toContain("bottom-0");
     // Focus scrolling keeps clear of it (index.css: html:has(.action-bar)).

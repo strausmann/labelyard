@@ -26,7 +26,14 @@ from app.sheets.geometry import Geometry
 from sqlalchemy import select
 from sqlmodel import col
 
-from tests.integration.api.test_sheet_print_api import Rig, _err, _printer, _type, running
+from tests.integration.api.test_sheet_print_api import (
+    Rig,
+    _err,
+    _printer,
+    _type,
+    producer_answered,
+    running,
+)
 from tests.integration.api.test_sheet_types_api import _factory, _insert_key
 
 pytestmark = pytest.mark.asyncio
@@ -325,6 +332,10 @@ async def test_margin_check_and_id_placement_match_the_probe_beside_the_mark() -
     from app.calibration import probe
 
     async with running() as rig:
+        # The check reads the printer's margins from its status. Until the producer's first answer
+        # is in, there are none and the 5 mm default edge applies, while the probe built later
+        # sees the printer's own: both must be computed from the same status.
+        await producer_answered(rig)
         admin = await _admin()
         async with _factory()() as s:
             await ts.create_type(

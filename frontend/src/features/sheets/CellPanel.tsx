@@ -192,6 +192,9 @@ function Recorded({
   const withheld = label !== null && line !== null && codeWithheld(label, line);
   // The read came back, but without a label (it went missing since the sheet was read): nothing to print again.
   const nothingStored = !!answer && !label;
+  // An ASN label is never printed one cell at a time: the hub refuses its source in a print request, which also keeps one
+  // number from being printed twice. The page it was on is printed again from the jobs list.
+  const asnLabel = source === "paperless-asn";
   const partsOf = useLabelParts();
   const parts = label ? partsOf(label) : "";
   return (
@@ -216,9 +219,9 @@ function Recorded({
           </Button>
         </div>
       ) : null}
-      {canPrint || href ? (
+      {(canPrint && !asnLabel) || href ? (
         <div className="flex flex-wrap gap-3">
-          {canPrint ? (
+          {canPrint && !asnLabel ? (
             <Button
               isDisabled={!line || withheld}
               aria-describedby={withheld ? `cell-withheld-${cell.cell}` : nothingStored ? `cell-nothing-${cell.cell}` : undefined}
@@ -237,7 +240,10 @@ function Recorded({
           ) : null}
         </div>
       ) : null}
-      {canPrint && withheld ? (
+      {canPrint && asnLabel ? (
+        <p className="text-small text-ink-2">{t`An ASN label is not printed again on its own. Print the whole page again from its job in the jobs list, or print new labels from the ASN page.`}</p>
+      ) : null}
+      {canPrint && withheld && !asnLabel ? (
         <p id={`cell-withheld-${cell.cell}`} className="text-small text-ink-2">
           {t`The code on this label names an address the hub keeps from your key, so only an admin key can print it again.`}
         </p>

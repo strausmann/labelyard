@@ -74,7 +74,13 @@ from app.schemas.content_type import ContentType, has_qr
 from app.schemas.kept_label import KeptLabelPayload, copies_for_line
 from app.schemas.label_data import LabelDefaults
 from app.schemas.print_request import PrintOptions, RawLabelData
-from app.services.errors import WebAddressRequiredError
+from app.services.errors import (
+    HUB_STOPPING_CODE,
+    HUB_STOPPING_MESSAGE,
+    HUB_STOPPING_RETRY_AFTER_S,
+    HubStoppingError,
+    WebAddressRequiredError,
+)
 from app.services.rate_limiter import RateLimiter
 
 logger = logging.getLogger(__name__)
@@ -232,14 +238,34 @@ async def early_tape_mm(request: Request, service: Any, seen: dict[int, int | No
     return tape_mm
 
 
+def _stopping(request: Request) -> HTTPException:
+    """The answer of a delivery the stop refuses, at the door or later at the print queue."""
+    return _refuse(
+        request,
+        status.HTTP_503_SERVICE_UNAVAILABLE,
+        HUB_STOPPING_CODE,
+        HUB_STOPPING_MESSAGE,
+        "hub_stopping",
+        headers={"Retry-After": str(HUB_STOPPING_RETRY_AFTER_S)},
+    )
+
+
 @asynccontextmanager
 async def admission(request: Request) -> AsyncIterator[None]:
     """A place among the ``ADMISSION`` deliveries worked on at once, after the signature check.
 
     Waits at most ``ADMISSION_WAIT_S``, then raises ``429 rate_limit_exceeded`` (``Retry-After``,
     call-log reason ``admission_busy``): nothing was stored and no cap token was taken.
+
+    From the stop signal on a delivery is refused at the door, ``503 hub_stopping`` with
+    ``Retry-After`` (call-log reason ``hub_stopping``): nothing is stored or printed, and the
+    delivery is not remembered, so Kept's Try again after the restart is a new print, not a
+    duplicate (1.9.0 P4, #151).
     """
     state = request.app.state
+    queue = getattr(state, "print_queue", None)
+    if queue is not None and getattr(queue, "draining", False) is True:
+        raise _stopping(request)
     gate: asyncio.Semaphore | None = getattr(state, "kept_admission", None)
     if gate is None:
         gate = state.kept_admission = asyncio.Semaphore(ADMISSION)
@@ -790,6 +816,8 @@ async def _run_units(
             # Part of the label is out: the answer says so, so the person checks the printer
             # instead of reading a plain failure. A repeat with the same delivery id resumes.
             raise _incomplete(request, run) from None
+        if isinstance(exc, HubStoppingError):
+            raise _stopping(request) from None
         if isinstance(exc, InboxFullError):
             raise _refuse(
                 request,

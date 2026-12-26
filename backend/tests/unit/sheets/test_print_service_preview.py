@@ -1664,6 +1664,75 @@ class _SpoolLookup(FakeLookup):
         )
 
 
+def _asn_request(code: str, number: int = 107) -> SheetPrintRequest:
+    """The request as the job builds it: source ``paperless-asn``, the head in ``title``, the
+    whole request validated with the job's context. An item instance is validated again when it
+    is put into a request (the after-validator runs on instances in this pydantic), so the job
+    cannot build ``SheetItem`` objects first and wrap them: it validates the whole body."""
+    from app.schemas.sheet_print import ASN_JOB_CONTEXT
+
+    text = f"ASN{number:05d}"
+    return SheetPrintRequest.model_validate(
+        {
+            "items": [
+                {
+                    "content_type": "qr_one_line",
+                    "data": {"title": "ASN", "primary_id": text, "qr_payload": text},
+                    "source": "paperless-asn",
+                    "purpose": text,
+                    "ref": str(number),
+                }
+            ],
+            "placements": [{"sheet": code}],
+        },
+        context=ASN_JOB_CONTEXT,
+    )
+
+
+async def test_preview_draws_an_asn_item_in_its_label_box_by_its_own_design(
+    session: AsyncSession,
+) -> None:
+    """The preview builds the cell job from the item's source (``paperless-asn``), so the cell is
+    the ASN design in the whole label, placed at the label's corner (review 28a, I1: the generic
+    path would draw it below the module floor, in the content box)."""
+    from app.asn.labels import render_asn_cell
+    from app.sheets.cell_dispatch import cell_box
+
+    printer = await make_printer(session, record(dpis=[600]))
+    code = await make_sheet(session, key=KEY_SMALL_QR)
+
+    out = await run_preview(session, printer, _asn_request(code), lookup=FakeLookup())
+
+    (cell,) = [c for c in out.pages[0].cells if c.state == "new"]
+    box = cell_box(G_SMALL, cell.cell, "paperless-asn")
+    w, h = cell_render.box_px(box.w / 100, box.h / 100, 600)
+    data = LabelData(source_app="manual", title="ASN", primary_id="ASN00107", qr_payload="ASN00107")
+    drawn = render_asn_cell(
+        data, width_px=w, height_px=h, dpi=600, qr_mask=cell_render.PREVIEW_QR_MASK
+    )
+    expected = print_service.downscale_to_preview(drawn, box)
+    page = png_of(out.pages[0]).convert("1")
+    left, top = px(box.x), px(box.y)
+    crop = page.crop((left, top, left + expected.width, top + expected.height))
+    assert crop.tobytes() == expected.convert("1").tobytes()
+
+
+async def test_preview_refuses_an_asn_item_on_a_sheet_type_without_qr_codes(
+    session: AsyncSession,
+) -> None:
+    """Review 28a, I1: the preview asks the same fit check as the print, so a type the job refuses
+    (no QR codes: the item would be mapped to text) is refused in the preview too, with the item
+    and ``qr_payload``, and not drawn as if it would print. Round cells are the same call
+    (``test_cell_dispatch``)."""
+    printer = await make_printer(session, record(dpis=[600]))
+    code = await make_sheet(session, key=KEY_SMALL)  # QR switched off on the type
+
+    with pytest.raises(ItemContentMismatchError) as err:
+        await run_preview(session, printer, _asn_request(code), lookup=FakeLookup())
+
+    assert err.value.detail == {"item_index": 0, "missing_fields": ["qr_payload"]}
+
+
 async def test_cut_swatch_cell_is_marked_shortened(session: AsyncSession) -> None:
     from tests.helpers.spool_swatch import Z6121, seed_geometry
 

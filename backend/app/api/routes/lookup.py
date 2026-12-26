@@ -5,8 +5,11 @@
 
 Routes
 ------
+GET /api/v1/lookup/search — search across all integrations (AggregateSearch)
 GET /api/v1/lookup/{app} — list or search the integration's items, newest first (LookupPage)
 GET /api/v1/lookup/{app}/{id} — resolve an integration entity and return LookupResult
+GET /api/v1/lookup/{app}/{id}/details — the item's facts, person names hidden (ItemDetails)
+GET /api/v1/lookup/snipeit/loc/{id}/assets — the assets at a Snipe-IT location (LocationAssetsPage)
 GET /api/v1/lookup/grocy/batteries/{id} — a few facts about one Grocy battery
 GET /api/v1/lookup/grocy/chores/{id} — a few facts about one Grocy chore
 
@@ -57,17 +60,24 @@ from app.schemas.label_data import LabelData
 from app.schemas.lookup import (
     LOOKUP_PAGE_SIZE_MAX,
     LOOKUP_QUERY_MAX,
+    AggregateSearch,
+    ItemDetails,
+    LocationAssetsPage,
+    LookupHit,
     LookupPage,
     LookupResult,
 )
 from app.schemas.print_request import LOOKUP_IDENTIFIER_MAX
-from app.services.errors import LookupRefusedError
+from app.services.errors import AppLookupNotFoundError, LookupRefusedError
 from app.services.lookup_service import (
     AppLookupService,
+    DetailsUnsupportedError,
     LookupFailedError,
     SearchUnsupportedError,
     UnknownAppError,
+    typed_id,
 )
+from app.services.search_service import search_all
 
 router = APIRouter(prefix="/api/v1/lookup", tags=["lookup"])
 
@@ -162,6 +172,68 @@ def _label_data_to_result(app: AppLiteral, entity_id: str, data: LabelData) -> L
 #: Deepest page the listing serves; with the largest page size that is a million items.
 LOOKUP_PAGE_MAX = 10_000
 
+#: Shortest text the search across integrations takes (the per-integration listing takes none).
+AGGREGATE_QUERY_MIN = 2
+#: Most hits per integration in the search across integrations.
+AGGREGATE_LIMIT_MAX = 20
+
+
+def _query_refused(code: str, message: str) -> HTTPException:
+    """A 422 with a fixed text: the framework's own 422 would repeat the query."""
+    return HTTPException(422, detail={"error_code": code, "error_message": message})
+
+
+# Declared before ``/{app}``: the path ``/search`` must not be read as an app.
+@router.get(
+    "/search",
+    response_model=AggregateSearch,
+    responses={
+        422: {
+            "description": "The query is too short or too long, or ``apps`` names an unknown app."
+        }
+    },
+    summary="Search across all integrations",
+    description=(
+        "Asks every configured integration with a search at once and answers one group each: "
+        "its first ``limit`` hits, its ``total`` and a ``status`` (``ok``, ``unreachable``, "
+        "``timeout`` or ``error``). A slow or failing integration is a group with a status, "
+        "never an error of the request; the answer is 200 even when every group failed. "
+        "``more`` marks a ``total`` that is a lower bound (Kept). "
+        "When the text is an id of an integration (a tag, ``#12``, a label link) its item "
+        "comes first in ``exact`` and is left out of its group; ``query_is_exact_id`` is true "
+        "when the text is recognised as an id, whether or not the item exists. "
+        "``apps`` is a comma list that limits the search to those integrations. "
+        "``q`` takes 2 to 200 characters; it is never echoed or logged. Counts as one request."
+    ),
+)
+async def search_all_integrations(
+    request: Request,
+    _auth: ReadAuthDep,
+    q: Annotated[str | None, Query(description="Words or an id; 2 to 200 characters")] = None,
+    limit: Annotated[int, Query(ge=1, le=AGGREGATE_LIMIT_MAX)] = 5,
+    apps: Annotated[str | None, Query(description="Comma list of integrations")] = None,
+) -> AggregateSearch:
+    text = (q or "").strip()
+    if len(text) < AGGREGATE_QUERY_MIN:
+        raise _query_refused("query_too_short", "The search text needs at least 2 characters.")
+    if len(text) > LOOKUP_QUERY_MAX:
+        raise _query_refused("query_too_long", "The search text is too long.")
+    wanted = frozenset(a.strip() for a in apps.split(",") if a.strip()) if apps else None
+    found = await answered(search_all(text, limit, wanted))
+
+    def moved[H: LookupHit](hit: H, app: str) -> H:
+        return hit.model_copy(update={"url": _public_link(app, hit.url, request)})
+
+    return found.model_copy(
+        update={
+            "exact": [moved(h, h.app) for h in found.exact],
+            "groups": [
+                g.model_copy(update={"hits": [moved(h, g.app) for h in g.hits]})
+                for g in found.groups
+            ],
+        }
+    )
+
 
 @router.get(
     "/{app}",
@@ -236,6 +308,8 @@ async def lookup(
 ) -> LookupResult:
     """Resolve ``entity_id`` via the integration named ``app``."""
     # AppLookupNotFoundError propagates to the global handler → 404 ProblemDetail.
+    # ``#12`` is item 12 (``typed_id``): the answer carries the id the item really has.
+    entity_id = typed_id(entity_id)
     data = await answered(_lookup_service.lookup(app, entity_id))
     result = _label_data_to_result(app, entity_id, data)
     url = _public_link(app, data.qr_payload, request)
@@ -253,6 +327,113 @@ async def lookup(
             if source.get("line") == "qr":
                 source["value"] = url
     return result.model_copy(update={"url": url})
+
+
+@router.get(
+    "/{app}/{entity_id}/details",
+    response_model=ItemDetails,
+    responses={
+        **_ERROR_RESPONSES,
+        404: {
+            "description": "The item does not exist, or the integration has no item details "
+            "(``integration_details_unsupported``)."
+        },
+    },
+    summary="Read the details of an integration item",
+    description=(
+        "The facts the item page shows (#244): a fixed set of fields per integration, empty "
+        "ones left out, money and dates as typed values for the client to format.  A field "
+        "that names a person (for Snipe-IT: assigned to) has ``value: null`` and its key in "
+        "``restricted`` unless an admin turned on the integration's "
+        "``integrations.<app>.show_person_names`` (ADR 0080).  ``image`` says whether the image "
+        "route has a picture.  404 when the item does not exist or the integration gives no "
+        "details (``integration_details_unsupported``); 503 when it is not set up; 502 with a "
+        "fixed text when it fails or does not answer in time.  Needs read scope."
+    ),
+)
+async def item_details(
+    app: AppLiteral,
+    entity_id: Annotated[str, Path(max_length=LOOKUP_IDENTIFIER_MAX)],
+    _auth: ReadAuthDep,
+) -> ItemDetails:
+    try:
+        return await answered(_lookup_service.details(app, entity_id))
+    except DetailsUnsupportedError as exc:
+        raise HTTPException(
+            404,
+            detail={
+                "error_code": "integration_details_unsupported",
+                "error_message": "This integration has no item details.",
+            },
+        ) from exc
+
+
+@router.get(
+    "/snipeit/loc/{code_or_id}/assets",
+    response_model=LocationAssetsPage,
+    responses={
+        **_ERROR_RESPONSES,
+        404: {"description": "No Snipe-IT location has the code (``location_not_found``)."},
+        409: {"description": "Several locations have the code (``app-lookup-ambiguous``)."},
+        422: {
+            "description": "The text is no location code (``location_code_invalid``), or the "
+            "code matches too many locations (``app-lookup-too-broad``)."
+        },
+    },
+    summary="List the assets at a Snipe-IT location",
+    description=(
+        "The location a scanned location label names (a code, or the numeric id), its child "
+        "locations (named ``<code>-...``, at most 200, as ``loc:<id>`` links) and one page of "
+        "its assets. ``include_sublocations`` adds the assets of the child locations, each "
+        "showing the child code as its location. At most 1000 assets are read per request; "
+        "``total`` counts what was read and ``truncated`` says a bound or a read limit cut "
+        "the answer. Person fields of an asset are never read or returned (ADR 0080). "
+        "404 ``location_not_found`` (fixed text), 409 ``app-lookup-ambiguous`` with the "
+        "candidates (``error_detail``), 422 ``app-lookup-too-broad``, 503 when Snipe-IT is "
+        "not set up, 502 with a fixed text when it fails. Needs read scope; one request, "
+        "one lookup slot, one deadline."
+    ),
+)
+async def snipeit_location_assets(
+    code_or_id: Annotated[str, Path(max_length=LOOKUP_IDENTIFIER_MAX)],
+    request: Request,
+    _auth: ReadAuthDep,
+    page: Annotated[int, Query(ge=1, le=LOOKUP_PAGE_MAX)] = 1,
+    page_size: Annotated[int, Query(ge=1, le=LOOKUP_PAGE_SIZE_MAX)] = 50,
+    include_sublocations: bool = False,
+) -> LocationAssetsPage:
+    try:
+        found = await answered(
+            _lookup_service.location_assets(
+                "snipeit",
+                code_or_id,
+                offset=(page - 1) * page_size,
+                limit=page_size,
+                include_sublocations=include_sublocations,
+            )
+        )
+    except AppLookupNotFoundError as exc:
+        # A fixed text: the exception text names the code the caller sent.
+        raise HTTPException(
+            404,
+            detail={
+                "error_code": "location_not_found",
+                "error_message": "No location with this code was found.",
+            },
+        ) from exc
+
+    def moved(hit: LookupHit) -> LookupHit:
+        return hit.model_copy(update={"url": _public_link("snipeit", hit.url, request)})
+
+    return LocationAssetsPage(
+        location=moved(found.location),
+        sublocations=[moved(h) for h in found.sublocations],
+        items=[moved(h) for h in found.hits],
+        page=page,
+        page_size=page_size,
+        total=found.total,
+        truncated=found.truncated,
+    )
 
 
 @router.get(

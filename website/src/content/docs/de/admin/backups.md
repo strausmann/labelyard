@@ -35,6 +35,8 @@ sqlite3 data/printer-hub.db ".backup 'labelyard-backup.db'"
 3. Sorg dafür, dass der Container denselben `LABELYARD_SECRET_KEY` wie vorher bekommt.
 4. Starte den Container. Datenbankmigrationen laufen beim Start, eine Sicherung aus einer älteren Version wird also automatisch auf den aktuellen Stand gebracht. Mit einer neueren Datenbank zurück auf eine ältere Version zu gehen, wird nicht unterstützt.
 
+Eine Wiederherstellung vergisst alles, was nach der Sicherung geschah, **auch welche [ASN-Nummern](/de/using/asn-labels/) gedruckt wurden**: Eine Nummer auf einem Etikett, das du noch nicht gescannt hast, kann noch einmal gedruckt werden. Scanne oder vernichte offene ASN-Etiketten vorher, oder setz die erste Nummer der Serie über die höchste Nummer, die du je gedruckt hast.
+
 ## Einstellungen exportieren
 
 Admins können die Laufzeit-Einstellungen außerdem auf der Einstellungsseite als Datei exportieren. Dieser Export erleichtert das Umziehen von Einstellungen, ersetzt aber keine Sicherung des Volumes.

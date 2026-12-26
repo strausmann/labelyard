@@ -100,5 +100,5 @@ export function useSettingsDraft(views: SettingView[] | undefined) {
     });
   }, []);
 
-  return { valueOf, set, isDirty, payload, clear, snapshot, clearSettled, view: (key: string) => byKey.get(key) };
+  return { valueOf, set, isDirty, hasEdits: Object.keys(draft).length > 0, payload, clear, snapshot, clearSettled, view: (key: string) => byKey.get(key) };
 }

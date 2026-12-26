@@ -10,6 +10,7 @@ import { createQueryClient } from "./app/queryClient";
 import { createAppRouter } from "./app/router";
 import { INFO_KEY, SESSION_KEY, type InfoData, type SessionData } from "./app/session";
 import { initI18n } from "./i18n";
+import capabilities from "./test-fixtures/info-capabilities.json";
 
 export const INFO: InfoData = {
   version: "0.0.0-test",
@@ -22,11 +23,8 @@ export const INFO: InfoData = {
   time_zone: "UTC",
   auth: { sso_configured: false, bootstrap_open: false, first_run: false },
   features: { jobs: true, lookup: true, scan: true, sheets: false, calibration: false, asn: false, label_defaults: false },
-  integrations: [
-    { name: "snipeit", configured: true, searchable: false, lookup: true, search: false, details: false, asn: false, label_defaults: false },
-    { name: "grocy", configured: true, searchable: false, lookup: true, search: false, details: false, asn: false, label_defaults: false },
-    { name: "spoolman", configured: true, searchable: true, lookup: true, search: true, details: false, asn: false, label_defaults: false },
-  ],
+  // The capabilities come from the committed snapshot that the backend checks against the live /info.
+  integrations: capabilities.filter((c) => ["snipeit", "grocy", "spoolman"].includes(c.name)).map((c) => ({ ...c, configured: true })) as InfoData["integrations"],
 };
 
 export const SIGNED_IN: SessionData = {

@@ -11,13 +11,28 @@ from __future__ import annotations
 import base64
 import os
 import pathlib
+from collections.abc import Iterator
 
 import pytest
 import pytest_asyncio
+from app.compat import aiosqlite_stop_once
+from app.printer_backends import BackendRegistry
+from app.printer_models.registry import ModelRegistry
 from app.repositories.write_lock import install_statement_counter
 from sqlalchemy import Engine, event
 from sqlalchemy.ext.asyncio import async_sessionmaker, create_async_engine
 from sqlmodel import SQLModel
+
+from tests.helpers import hang_dump
+from tests.helpers.fastapi_callable_cache import release_callable_caches
+from tests.helpers.mapper_statement_cache import release_mapper_caches
+
+# Imported here so that pytest registers them as hooks: every test leaves the process-wide
+# registries as it found them (tests/helpers/registry_guard.py).
+from tests.helpers.registry_guard import (  # noqa: F401
+    pytest_runtest_setup,
+    pytest_runtest_teardown,
+)
 
 # app.main and app.db.engine call get_settings() at import time, so the required
 # settings must exist before any test module is imported (a fixture is too late).
@@ -60,6 +75,40 @@ def clean_legacy_env(monkeypatch: pytest.MonkeyPatch) -> None:
 # the ``Engine`` class because the tests create their engines in many places; a test of an
 # engine without the counter removes it for its own duration.
 install_statement_counter(Engine)
+# The same for the aiosqlite workaround (omnilib/aiosqlite#403): on the ``Pool`` class, so every
+# engine a test builds has it, not only the app's (a test that hung the CI teardown had its own).
+aiosqlite_stop_once.install()
+# The drivers and backends are loaded once per process, the way the app's lifespan loads them,
+# so the registry guard compares against one state whatever ran first on a worker.
+ModelRegistry.ensure_discovered()
+BackendRegistry.ensure_discovered()
+
+
+@pytest.fixture(autouse=True)
+def _release_process_caches() -> Iterator[None]:
+    """The app a test built is freed with the test, not at the end of the process.
+
+    FastAPI caches the callables of every app in process-wide ``lru_cache`` functions, and the
+    callables of ``create_app`` hold their app and everything it started: each integration test
+    left about 8 MB behind, a worker grew to 4.5 GB and the CI runner was lost (1.9.0 P4, #151).
+    The whole chain and the way it is pinned: ``tests/helpers/fastapi_callable_cache.py``. The
+    mappers' statement caches keep the dialect of every engine a test built, the same way
+    (``tests/helpers/mapper_statement_cache.py``). ``tests/unit/test_release_is_wired.py`` fails
+    when one of the two calls below is gone.
+    """
+    yield
+    release_callable_caches()
+    release_mapper_caches()
+
+
+@pytest.hookimpl(wrapper=True)
+def pytest_runtest_protocol(item: pytest.Item, nextitem: pytest.Item | None) -> object:
+    """Write the stacks of a test that runs too long before pytest-timeout ends the worker.
+
+    Setup, call and teardown are all inside the watch (``tests/helpers/hang_dump.py``).
+    """
+    with hang_dump.watch(item.nodeid):
+        return (yield)
 
 
 def pytest_addoption(parser: pytest.Parser) -> None:

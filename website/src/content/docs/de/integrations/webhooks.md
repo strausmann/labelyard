@@ -49,7 +49,7 @@ Setz es als `LABELYARD_WEBHOOK_API_KEY` (oder unter Einstellungen > Zugang und S
 | `413` | Der Inhalt ist größer als 2 MiB (`body_too_large`) |
 | `422` | Ein Pflichtfeld im Inhalt fehlt, oder eine ID oder ein Ereignistyp ist länger als 64 Zeichen |
 | `502` | Das Plugin konnte den Eintrag in seiner App nicht nachschlagen |
-| `503` | Kein Webhook-Schlüssel gesetzt oder kein Banddrucker eingeschaltet |
+| `503` | Kein Webhook-Schlüssel gesetzt, kein Banddrucker eingeschaltet oder der Hub wird angehalten (`hub_stopping`, mit `Retry-After`: Es wurde nichts gespeichert, sende das Ereignis nach dem Neustart noch einmal) |
 
 ## Grocys Etikettendrucker-Funktion
 
@@ -65,7 +65,7 @@ Was mit dem Etikett geschieht, kommt aus den **Druckregeln** und dem Standard un
 | `413` | `body_too_large`: Der Inhalt ist größer als 1 MiB |
 | `415` | `json_required`: Setz in Grocy `LABEL_PRINTER_HOOK_JSON` auf `true` |
 | `429` | `rate_limit_exceeded`: das Limit des Schlüssels pro Minute, mit `Retry-After` |
-| `503` | `grocy_label_disabled` (in den Einstellungen ausgeschaltet), `grocy_label_printer_unavailable` (der zugeordnete Drucker ist unbekannt oder ausgeschaltet), `grocy_label_sheet_type_unavailable` (ein Seitendrucker, dessen Bogentyp nicht gesetzt, unbekannt oder archiviert ist) oder kein Banddrucker eingeschaltet |
+| `503` | `grocy_label_disabled` (in den Einstellungen ausgeschaltet), `grocy_label_printer_unavailable` (der zugeordnete Drucker ist unbekannt oder ausgeschaltet), `grocy_label_sheet_type_unavailable` (ein Seitendrucker, dessen Bogentyp nicht gesetzt, unbekannt oder archiviert ist), kein Banddrucker eingeschaltet oder der Hub wird angehalten (`hub_stopping`, mit `Retry-After`: Es wurde nichts gespeichert, drucke das Etikett nach dem Neustart noch einmal) |
 
 Scheitert der Drucker nach der Antwort (keine Verbindung, kein Band), wird der Auftrag mit demselben Code als fehlgeschlagen markiert, den `POST /api/v1/print` antworten würde. Keine Antwort nennt einen Drucker.
 
@@ -81,7 +81,7 @@ Ein Etikett, das eine Regel in den Eingang legt, erreicht den Drucker nie; Druck
 | `Kept-Delivery` | Die Lieferungs-ID, 1 bis 128 druckbare ASCII-Zeichen; die Wiederholung desselben Drucks trägt dieselbe ID |
 | `Kept-Event`, `Kept-Test` | Nur zur Information. Eine Lieferung ist nur dann ein Test, wenn der signierte Inhalt `"test": true` sagt |
 
-Was mit dem Etikett geschieht, kommt aus den Druckregeln und dem Standard im Kept-Reiter. Antworten: `202` (`outcome`: `printed`, `parked`, `mixed` oder `skipped`, mit `item_ids` und `job_ids`), `200` (`outcome`: `test` oder `duplicate`), `400 delivery_id_invalid`, `401 invalid_signature` (eine Antwort für jede Ursache; der Grund steht im Protokoll), `409` (`kept_delivery_incomplete`, `kept_rules_changed`, `inbox_full`), `413 body_too_large` (über 64 KiB), `415 json_required`, `422` (`kept_label_invalid`, `kept_copies_too_many`, `web_address_required`), `429 rate_limit_exceeded` (über 120 angenommene Lieferungen pro Minute oder zu viele auf einmal: es wurde nichts getan, versuch es noch einmal), `500 kept_label_failed` und `503` (`kept_label_disabled`, `kept_label_printer_unavailable`, `kept_label_sheet_type_unavailable`). Der Endpunkt ist bis zum Audit vor dem Release 1.9.0 öffentlich erreichbar.
+Was mit dem Etikett geschieht, kommt aus den Druckregeln und dem Standard im Kept-Reiter. Antworten: `202` (`outcome`: `printed`, `parked`, `mixed` oder `skipped`, mit `item_ids` und `job_ids`), `200` (`outcome`: `test` oder `duplicate`), `400 delivery_id_invalid`, `401 invalid_signature` (eine Antwort für jede Ursache; der Grund steht im Protokoll), `409` (`kept_delivery_incomplete`, `kept_rules_changed`, `inbox_full`), `413 body_too_large` (über 64 KiB), `415 json_required`, `422` (`kept_label_invalid`, `kept_copies_too_many`, `web_address_required`), `429 rate_limit_exceeded` (über 120 angenommene Lieferungen pro Minute oder zu viele auf einmal: es wurde nichts getan, versuch es noch einmal), `500 kept_label_failed` und `503` (`kept_label_disabled`, `kept_label_printer_unavailable`, `kept_label_sheet_type_unavailable` oder `hub_stopping` mit `Retry-After`, während der Hub angehalten wird: Es wurde nichts gespeichert oder gedruckt, nimm nach dem Neustart in Kept „Try again“). Der Endpunkt ist bis zum Audit vor dem Release 1.9.0 öffentlich erreichbar.
 
 ## Das Webhook-Protokoll
 

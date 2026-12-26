@@ -142,6 +142,8 @@ async def running_hub(*, raise_app_exceptions: bool = True) -> AsyncIterator[Hub
             base_url="http://t",
         ) as client:
             await client.get("/healthz")  # runs the lifespan: settings store, event bus
+            # The lifespan returns after the cleanup run at start ended (the autouse
+            # ``_cleanup_settled_at_start``, tests/helpers/startup.py).
             yield Hub(client, app._app, plugin)
     finally:
         IntegrationRegistry._plugins.pop(FAKE_APP, None)

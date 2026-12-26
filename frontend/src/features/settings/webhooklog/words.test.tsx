@@ -8,7 +8,7 @@ import { describe, expect, it } from "vitest";
 import { i18n, initI18n } from "../../../i18n";
 import { useLogWords } from "./words";
 
-const REASONS = ["signature_missing", "signature_malformed", "signature_mismatch", "timestamp_stale", "secret_not_set", "delivery_id_invalid", "payload_invalid", "rules_changed_partial", "delivery_incomplete", "copies_too_many", "admission_busy", "rate_limited", "storage_failed", "inbox_full", "web_address_required", "kept_label_printer_unavailable", "kept_label_sheet_type_unavailable"];
+const REASONS = ["signature_missing", "signature_malformed", "signature_mismatch", "timestamp_stale", "secret_not_set", "delivery_id_invalid", "payload_invalid", "rules_changed_partial", "delivery_incomplete", "copies_too_many", "admission_busy", "hub_stopping", "rate_limited", "storage_failed", "inbox_full", "web_address_required", "kept_label_printer_unavailable", "kept_label_sheet_type_unavailable"];
 
 const words = async (language: "en" | "de") => {
   await initI18n(language);
@@ -72,6 +72,8 @@ describe("the words of a Kept delivery reason", () => {
     expect(english["delivery_incomplete"]).toMatch(/printer first/);
     expect(english["delivery_incomplete"]).toMatch(/new print/);
     expect(english["admission_busy"]).not.toBe(english["rate_limited"]);
+    expect(english["hub_stopping"]).toMatch(/stopping|restart/i);
+    expect(english["hub_stopping"]).toMatch(/nothing was printed/i);
     expect(englishGeneric).not.toBe("some_new_code");
     expect(englishGeneric).toMatch(/not handled/);
     expect(de.keptReason("some_new_code")).not.toBe(englishGeneric);

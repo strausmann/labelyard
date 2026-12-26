@@ -49,7 +49,7 @@ Set it as `LABELYARD_WEBHOOK_API_KEY` (or in Settings > Access and keys) and con
 | `413` | The body is larger than 2 MiB (`body_too_large`) |
 | `422` | A required field of the body is missing, or an id or event type is longer than 64 characters |
 | `502` | The plugin could not look the item up in its app |
-| `503` | No webhook key is set, or no tape printer is enabled |
+| `503` | No webhook key is set, no tape printer is enabled, or the hub is stopping (`hub_stopping`, with `Retry-After`: nothing was stored, send the event again after the restart) |
 
 ## Grocy's label printer
 
@@ -65,7 +65,7 @@ What happens to the label comes from the **print rules** and the default of **Se
 | `413` | `body_too_large`: the body is larger than 1 MiB |
 | `415` | `json_required`: set `LABEL_PRINTER_HOOK_JSON` to `true` in Grocy |
 | `429` | `rate_limit_exceeded`: the key's limit per minute, with `Retry-After` |
-| `503` | `grocy_label_disabled` (switched off in the settings), `grocy_label_printer_unavailable` (the mapped printer is unknown or disabled), `grocy_label_sheet_type_unavailable` (a page printer whose sheet type is not set, unknown or archived), or no tape printer is enabled |
+| `503` | `grocy_label_disabled` (switched off in the settings), `grocy_label_printer_unavailable` (the mapped printer is unknown or disabled), `grocy_label_sheet_type_unavailable` (a page printer whose sheet type is not set, unknown or archived), no tape printer is enabled, or the hub is stopping (`hub_stopping`, with `Retry-After`: nothing was stored, print the label again after the restart) |
 
 A printer failure after the answer (offline, no tape) sets the job to failed with the same code `POST /api/v1/print` would answer. No answer names a printer.
 
@@ -81,7 +81,7 @@ A label that a rule parks never reaches the printer, so the printer, its tape an
 | `Kept-Delivery` | The delivery id, 1 to 128 printable ASCII characters; a repeat of the same print carries the same id |
 | `Kept-Event`, `Kept-Test` | Informational. A delivery is a test only when the signed body says `"test": true` |
 
-What happens to the label comes from the print rules and the default of the Kept tab. Answers: `202` (`outcome`: `printed`, `parked`, `mixed` or `skipped`, with `item_ids` and `job_ids`), `200` (`outcome`: `test` or `duplicate`), `400 delivery_id_invalid`, `401 invalid_signature` (one answer for every cause; the log has the reason), `409` (`kept_delivery_incomplete`, `kept_rules_changed`, `inbox_full`), `413 body_too_large` (over 64 KiB), `415 json_required`, `422` (`kept_label_invalid`, `kept_copies_too_many`, `web_address_required`), `429 rate_limit_exceeded` (over 120 accepted deliveries a minute, or too many at once: nothing was done, try again), `500 kept_label_failed` and `503` (`kept_label_disabled`, `kept_label_printer_unavailable`, `kept_label_sheet_type_unavailable`). The endpoint is public until the 1.9.0 release audit.
+What happens to the label comes from the print rules and the default of the Kept tab. Answers: `202` (`outcome`: `printed`, `parked`, `mixed` or `skipped`, with `item_ids` and `job_ids`), `200` (`outcome`: `test` or `duplicate`), `400 delivery_id_invalid`, `401 invalid_signature` (one answer for every cause; the log has the reason), `409` (`kept_delivery_incomplete`, `kept_rules_changed`, `inbox_full`), `413 body_too_large` (over 64 KiB), `415 json_required`, `422` (`kept_label_invalid`, `kept_copies_too_many`, `web_address_required`), `429 rate_limit_exceeded` (over 120 accepted deliveries a minute, or too many at once: nothing was done, try again), `500 kept_label_failed` and `503` (`kept_label_disabled`, `kept_label_printer_unavailable`, `kept_label_sheet_type_unavailable`, or `hub_stopping` with `Retry-After` while the hub stops: nothing was stored or printed, use Try again in Kept after the restart). The endpoint is public until the 1.9.0 release audit.
 
 ## The webhook log
 

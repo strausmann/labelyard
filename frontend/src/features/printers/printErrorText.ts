@@ -88,6 +88,9 @@ export function printErrorText(code: string | null | undefined, detail: Record<s
     case "printer_offline":
     case "snmp_query_failed":
       return t(msg`The printer is not reachable. Check that it is switched on and connected, then try again.`);
+    case "hub_stopping":
+      // 1.9.0 P4 (#151): the hub was told to stop; nothing was stored, a restart is under way.
+      return t(msg`The hub is restarting and takes no new print. Nothing was printed. Try again in a minute.`);
     case "qr_payload_too_long": {
       const length = Number(detail?.length);
       const max = Number(detail?.max_bytes);

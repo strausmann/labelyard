@@ -33,6 +33,15 @@ __all__ = ["hub"]
 #: an integration's web address.
 OWN_ADDRESS = {"/api/v1/integrations/kept/label-webhook"}
 
+#: The Paperless connection routes. Their ``url`` is the connection's own address, which an admin
+#: reads and edits (``ConnectionDetail``, admin scope: create, read and change): it is not a link
+#: into an integration, and it is meant to be the internal address (there is no web address of a
+#: Paperless connection). The list a print key reads (``ConnectionView``) has no ``url`` at all;
+#: ``test_asn_connections.py::test_default_connection_listed_first_without_token`` pins that, and
+#: ``test_the_print_list_shows_nothing_of_a_failed_probe`` pins that no host is in it. The
+#: detail routes are admin-only (``test_series_and_connection_writes_are_admin_only_and_audited``).
+ADMIN_CONNECTION_ADDRESS = {"/api/v1/asn/connections", "/api/v1/asn/connections/{connection}"}
+
 #: path template -> a request path the harness's upstreams answer.
 SAMPLES = {
     "/api/v1/lookup/{app}/{entity_id}": [
@@ -42,6 +51,15 @@ SAMPLES = {
     ],
     # #243: every hit of a listing or search carries its link.
     "/api/v1/lookup/{app}": ["/api/v1/lookup/spoolman"],
+    # #343: the hits and the exact hit of the search across integrations carry links too.
+    "/api/v1/lookup/search": [
+        "/api/v1/lookup/search?q=PLA&apps=spoolman",
+        "/api/v1/lookup/search?q=%233&apps=spoolman",
+    ],
+    # 1.9.0 P4 Task 10: the location, its children and the assets carry links.
+    "/api/v1/lookup/snipeit/loc/{code_or_id}/assets": [
+        "/api/v1/lookup/snipeit/loc/SH-A01/assets?include_sublocations=true"
+    ],
     "/api/v1/lookup/grocy/batteries/{battery_id}": ["/api/v1/lookup/grocy/batteries/4"],
     "/api/v1/lookup/grocy/chores/{chore_id}": ["/api/v1/lookup/grocy/chores/7"],
     # #248: the stored label of a cell. ``_labelled_sheet`` stores, on the first sheet of its
@@ -82,7 +100,7 @@ def _routes_with_url() -> set[str]:
         route.path
         for route in iter_api_routes(inner.routes)
         if route.response_model is not None
-        and route.path not in OWN_ADDRESS
+        and route.path not in OWN_ADDRESS | ADMIN_CONNECTION_ADDRESS
         and any(_has_url(m) for m in _models(route.response_model))
     }
 
@@ -91,6 +109,14 @@ async def test_every_route_with_a_url_field_has_a_sample() -> None:
     found = _routes_with_url()
     assert found, "the walk over the response models found nothing"
     assert found == set(SAMPLES), f"routes with a url field: {sorted(found)}"
+
+
+async def test_the_connection_list_a_print_key_reads_carries_no_address() -> None:
+    """The exemption above holds only because the list has its own schema without ``url``."""
+    from app.schemas.asn import ConnectionDetail, ConnectionView
+
+    assert not _has_url(ConnectionView)
+    assert _has_url(ConnectionDetail)  # the admin detail does: it is the exempt one
 
 
 def _urls(node: Any) -> list[Any]:

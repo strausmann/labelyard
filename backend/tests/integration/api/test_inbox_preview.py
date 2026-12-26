@@ -742,19 +742,24 @@ async def test_a_line_of_another_app_without_a_code_still_has_no_data(hub: Hub) 
 
 
 async def test_the_web_address_is_read_from_the_apps_settings_not_a_module_global(
-    hub: Hub, monkeypatch: pytest.MonkeyPatch
+    hub: Hub,
 ) -> None:
     from app.integrations import links
 
     await _tape_printer()
     await _set_kept_web_address(hub, KEPT_WEB)
-    monkeypatch.setattr(links, "_bound", None)  # the module-level binding is not consulted
     item_id = await _kept_line()
     headers = await hub.make_key("read")
 
-    response = await _check(
-        hub, headers, items=[{"id": str(item_id), "version": 1}], printer_key=TAPE_SLUG
-    )
+    # The module-level binding is not consulted. Put back here, before the app stops: a later
+    # restore (``monkeypatch``) would bind the stopped app's settings for the tests after this one.
+    previous = links.bind_settings(None)
+    try:
+        response = await _check(
+            hub, headers, items=[{"id": str(item_id), "version": 1}], printer_key=TAPE_SLUG
+        )
+    finally:
+        links.bind_settings(previous)
 
     assert response.json()["results"][0]["ok"] is True, response.text
 

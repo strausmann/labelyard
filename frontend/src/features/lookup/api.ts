@@ -170,6 +170,16 @@ export function usePreviewImage(item: LookupResult, contentType: ContentType, ta
   };
 }
 
+/** Print several items now, as one batch (the labels picked on a list page). */
+export function usePrintMany() {
+  const client = useQueryClient();
+  return useMutation({
+    mutationFn: ({ printerKey, items, layout }: { printerKey: string; items: CartItem[]; layout?: LayoutOptions }) => submitBatch(printerKey, items, layout),
+    onSuccess: (accepted) => void watchBatch("item", accepted),
+    onSettled: () => void client.invalidateQueries({ queryKey: ["jobs"] }),
+  });
+}
+
 /** Print one item now: a batch of one. */
 export function usePrintNow() {
   const client = useQueryClient();

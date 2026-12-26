@@ -22,10 +22,10 @@ test.describe("integrations", () => {
     await expect(page).toHaveURL(/\/integrations\/snipeit$/);
     await expect(page.getByRole("heading", { level: 1, name: "Snipe-IT" })).toBeVisible();
     await expect(page.getByRole("main").getByText("Configured", { exact: true })).toBeVisible();
-    await expect(page.getByRole("textbox", { name: "Find an asset or location" })).toBeFocused();
+    await expect(page.getByRole("searchbox", { name: "Search or enter an ID", exact: true })).toBeFocused();
     await shot(page, "eint-snipeit-desktop-empty.png");
 
-    await page.getByRole("textbox", { name: "Find an asset or location" }).fill("42");
+    await page.getByRole("searchbox", { name: "Search or enter an ID", exact: true }).fill("42");
     await page.keyboard.press("Enter");
     await expect(page).toHaveURL(/\/lookup\/snipeit\/42$/);
     await expect(page.getByRole("heading", { level: 1, name: "Snipe-IT item" })).toBeVisible();
@@ -50,8 +50,11 @@ test.describe("integrations", () => {
     const apps = await lookupIntegrations(page);
     await page.getByRole("combobox", { name: "Search" }).fill("HH-AK0042");
     const options = page.getByRole("option");
-    await expect(options).toHaveCount(apps.length);
+    // One lookup per integration come first; an identifier is also offered the search across integrations after them.
+    await expect(options.filter({ hasText: /^Look up / })).toHaveCount(apps.length);
+    await expect(options).toHaveCount(apps.length + 1);
     await expect(options.first()).toHaveText(`Look up HH-AK0042 in ${apps[0]!.label}`);
+    await expect(options.last()).toHaveText("Search all integrations for HH-AK0042");
     await shot(page, "eint-search-desktop.png");
 
     // On a phone the search is a magnifier that opens a dialog (#320).
@@ -78,14 +81,14 @@ test.describe("integrations", () => {
 
     await tiles.getByRole("link", { name: /Grocy/ }).click();
     await expect(page).toHaveURL(/\/integrations\/grocy$/);
-    await expect(page.getByRole("textbox", { name: "Find a product" })).toBeVisible();
+    await expect(page.getByRole("searchbox", { name: "Search or enter an ID", exact: true })).toBeVisible();
     await shot(page, "eint-grocy-phone.png");
     expect(await noSideScroll(page)).toBe(true);
   });
 
   test("a pasted label link is routed to its item", async ({ signedInPage: page }) => {
     await page.goto("/integrations/grocy");
-    const field = page.getByRole("textbox", { name: "Find a product" });
+    const field = page.getByRole("searchbox", { name: "Search or enter an ID", exact: true });
     await field.fill("https://hub.example.invalid/spool/7");
     await page.keyboard.press("Enter");
     await expect(page).toHaveURL(/\/lookup\/spoolman\/7$/);
@@ -112,7 +115,7 @@ test.describe("Spoolman spool list (#383)", () => {
     await page.goto("/integrations/spoolman");
     const list = page.getByRole("list", { name: "All spools" });
     await expect(list.getByRole("listitem")).toHaveCount(7);
-    await page.getByRole("searchbox", { name: "Filter the spools" }).fill("tecbears");
+    await page.getByRole("searchbox", { name: "Filter this list" }).fill("tecbears");
     await expect(list.getByRole("listitem")).toHaveCount(3);
     await page.getByRole("checkbox", { name: "Select all shown (3)" }).check();
     // The list has its own printer picker, and what it picks is the printer the print inbox opens on (#491).

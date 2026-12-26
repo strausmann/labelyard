@@ -28,6 +28,7 @@ import sys
 from collections.abc import AsyncIterator, MutableMapping
 from contextlib import asynccontextmanager, suppress
 from datetime import UTC, datetime
+from functools import partial
 from pathlib import Path
 from typing import Annotated, Any
 
@@ -98,6 +99,7 @@ from app.api.error_handlers import (
     SHEET_ERROR_SCHEMA,
     SHEET_ERROR_SCHEMA_NAME,
     answers_with_envelope,
+    is_asn_path,
     is_inbox_path,
     is_rules_path,
     is_sheet_path,
@@ -125,6 +127,8 @@ from app.api.routes import test_print as test_print_routes
 from app.api.routes import webhooks as webhooks_routes
 from app.api.routes.admin_api_keys import router as admin_api_keys_router
 from app.api.routes.admin_printers_api import router as admin_printers_api_router
+from app.api.routes.asn import router as asn_router
+from app.api.routes.asn_admin import router as asn_admin_router
 from app.api.routes.backing_designs import router as backing_designs_router
 from app.api.routes.calibration import router as calibration_router
 from app.api.routes.capabilities import router as capabilities_router
@@ -145,10 +149,12 @@ from app.api.routes.sheets import router as sheets_router
 from app.api.routes.tray_loading import router as tray_loading_router
 from app.api.routes.webhook_calls import router as webhook_calls_router
 from app.api.webhook_call_log import install_webhook_call_log
+from app.asn.connections import PaperlessConnections
 from app.auth.dependencies import AuthContext
 from app.auth.scope_deps import require_read
 from app.auth.sessions import purge_expired as purge_expired_sessions
 from app.auth.sessions import warn_if_insecure as warn_if_insecure_cookies
+from app.bindings import Bindings, Slot
 from app.build_info import PROJECT_LICENSE, public_repo_url
 from app.calibration.page import render_calibration_page
 from app.calibration.probe import render_probe_page
@@ -180,19 +186,17 @@ from app.printer_models.registry import ModelRegistry
 from app.repositories import printer_status_cache as printer_status_cache_repo
 from app.repositories import printers as printers_repo
 from app.schemas.readiness import ReadinessResponse
+from app.security.secret_box import secret_box_from_settings
 from app.services import lookup_gate, render_slots
 from app.services.cleanup_task import CleanupTask
 from app.services.event_bus import EventBus
 from app.services.job_store_sqlite import SQLiteJobStore
 from app.services.layout_engine import LayoutEngine
 from app.services.page_jobs import (
-    register_media_source_listener,
-    register_outcome_handler,
     register_page_renderer,
-    register_recovery_check,
-    unregister_media_source_listener,
-    unregister_outcome_handler,
-    unregister_recovery_check,
+    swap_media_source_listener,
+    swap_outcome_handler,
+    swap_recovery_check,
 )
 from app.services.print_queue import PrintQueue, load_manual_pauses
 from app.services.printer_runtime import PrinterRuntime
@@ -208,6 +212,7 @@ from app.sheets.naming import reserve_static_segments
 from app.sheets.outcome import SheetCellsOutcome, sweep_orphan_reservations
 from app.sheets.sheet_page import render_sheet_page
 from app.sheets.sweep import SheetReservationSweep
+from app.shutdown import ShutdownSteps, ShutdownWatch
 from app.web.api_docs import mount_api_docs
 from app.web.no_store import add_no_store
 from app.web.spa import add_security_headers, mount_spa
@@ -305,6 +310,7 @@ def _declare_sheet_error_envelope(schema: dict[str, Any]) -> None:
             or is_inbox_path(path)
             or is_rules_path(path)
             or is_webhook_calls_path(path)
+            or is_asn_path(path)
         )
         for operation in item.values():
             for status_code, response in operation.get("responses", {}).items():
@@ -316,8 +322,75 @@ def _declare_sheet_error_envelope(schema: dict[str, Any]) -> None:
                     response["content"] = ref
 
 
+async def _close_integration_plugins() -> None:
+    """Close the shared HTTP clients held by integration plugins that support it.
+
+    Plugins that pre-date connection pooling may not have ``aclose()``; they are skipped, and one
+    plugin that fails to close does not keep the others from closing.
+    """
+    for name, plugin in list(IntegrationRegistry.all().items()):
+        aclose = getattr(plugin, "aclose", None)
+        if callable(aclose):
+            try:
+                await aclose()
+            except Exception:
+                _log.exception("Closing the integration plugin '%s' failed", name)
+
+
+#: The settings store the integration plugins are bound to.
+_plugin_store: SettingsStore | None = None
+
+
+def _bind_integration_plugins(store: SettingsStore | None) -> None:
+    """Point every integration plugin at ``store`` (D4: they read URL, key and timeout live).
+
+    ``None`` (no app left that holds them): the registry is cleared, the next start discovers
+    fresh instances. That is what a clean stop does anyway, after closing them.
+    """
+    global _plugin_store
+    _plugin_store = store
+    if store is None:
+        IntegrationRegistry.clear()
+        return
+    for plugin in IntegrationRegistry.all().values():
+        bind = getattr(plugin, "bind", None)
+        if callable(bind):
+            bind(store)
+
+
+_PLUGIN_STORE_SLOT = Slot("integration plugins", lambda: _plugin_store, _bind_integration_plugins)
+
+
 @asynccontextmanager
 async def lifespan(app: FastAPI) -> AsyncIterator[None]:
+    """The app's lifespan: the stop watch and the signal wrapper around :func:`_serve`.
+
+    Told to stop (SIGTERM from ``docker stop``), the hub refuses new prints, the open event
+    streams end themselves (or uvicorn would wait for them, up to their idle timeout, before it
+    reached the shutdown) and a print in flight gets until the signal plus
+    ``PRINT_WAIT_AFTER_SIGNAL_S`` (``app.shutdown``). The signal handlers are put back when the
+    lifespan ends, also when its startup failed.
+    """
+    shutdown_watch = ShutdownWatch()
+    app.state.shutdown_watch = shutdown_watch
+    stop_following_signals = shutdown_watch.follow_uvicorn_signals()
+    try:
+        # Everything bound into module level slots is put back on every way out, a start that
+        # fails half way included (``app.bindings``).
+        with Bindings() as setting_bindings, Bindings() as page_bindings:
+            async with _serve(app, shutdown_watch, setting_bindings, page_bindings):
+                yield
+    finally:
+        stop_following_signals()
+
+
+@asynccontextmanager
+async def _serve(
+    app: FastAPI,
+    shutdown_watch: ShutdownWatch,
+    setting_bindings: Bindings,
+    page_bindings: Bindings,
+) -> AsyncIterator[None]:
     """Wire all application-level singletons into app.state.
 
     Startup sequence
@@ -337,8 +410,14 @@ async def lifespan(app: FastAPI) -> AsyncIterator[None]:
     Shutdown sequence
     -----------------
     The reservation sweep stops first. ``PrinterRuntime.stop()`` stops the producers, then
-    ``queue.stop()`` once (it drains in-flight jobs up to the longest attached queue timeout,
-    then cancels the rest), then closes the page clients.
+    ``queue.stop()`` once (it lets a tape job in flight finish until the print deadline of
+    ``app.shutdown`` and, of the page jobs, only one whose document is being uploaded, then
+    cancels the rest at once; a job cut off is recorded as outcome unknown, or as not started
+    when it surely never reached the printer), then closes the page clients. The deadline is the
+    signal plus ``PRINT_WAIT_AFTER_SIGNAL_S``; a stop that no signal started (another launcher, a
+    test) has ``NO_SIGNAL_WAIT_S`` from its own start and closes the queue's gate itself. Every
+    step has a cap (``app.shutdown.STEP_CAPS_S``); a step that fails or runs out of time is logged
+    by name and the later ones still run.
     """
     settings = get_settings()
     warn_legacy_env(report_from_process(), _log)
@@ -397,11 +476,14 @@ async def lifespan(app: FastAPI) -> AsyncIterator[None]:
         settings_store = SettingsStore()
         await settings_store.load(s)
         app.state.settings_store = settings_store
+        # 1.9.0 P4 (#151): the Paperless connections and the one holder of their clients.
+        paperless_connections = PaperlessConnections(
+            settings_store, secret_box_from_settings(get_settings())
+        )
+        await paperless_connections.load(s)
+        app.state.paperless_connections = paperless_connections
     # D4: integrations read URL/key/timeout from the store and follow changes live.
-    for _plugin in IntegrationRegistry.all().values():
-        _bind = getattr(_plugin, "bind", None)
-        if callable(_bind):
-            _bind(settings_store)
+    setting_bindings.bind(_PLUGIN_STORE_SLOT, settings_store)
     # ADR 0078: the picture cache follows the settings; a changed address or token purges it.
     image_cache = ImageCache(
         Path(get_settings().image_cache_dir),
@@ -414,25 +496,36 @@ async def lifespan(app: FastAPI) -> AsyncIterator[None]:
     except OSError:
         _log.warning("The image cache directory is not writable; pictures are served uncached")
     app.state.image_service = ImageService(image_cache)
-    _previous_image_purge = live_config.bind_image_purge(app.state.image_service.purge)
+    setting_bindings.bind(
+        Slot.swapping("image purge", live_config.bind_image_purge),
+        app.state.image_service.purge,
+    )
     # #247, ADR 0033: the print paths read the integrations' web addresses from the store.
-    _previous_link_settings = integration_links.bind_settings(settings_store)
+    setting_bindings.bind(
+        Slot.swapping("link settings", integration_links.bind_settings), settings_store
+    )
     # #405: the deadline over the lookups of one fan-out request follows the setting live.
-    lookup_gate.bind_batch_deadline(
-        lambda: float(settings_store.get("integrations.lookup_batch_deadline_s"))
+    setting_bindings.bind(
+        Slot.swapping("batch deadline", lookup_gate.bind_batch_deadline),
+        lambda: float(settings_store.get("integrations.lookup_batch_deadline_s")),
     )
     # P3 (M14): the summary's "expiring soon" window follows the daily warning's setting.
-    _previous_warning_days = inbox_events.bind_warning_days(
-        lambda: int(settings_store.get("inbox.expiry_warning_days"))
+    setting_bindings.bind(
+        Slot.swapping("warning days", inbox_events.bind_warning_days),
+        lambda: int(settings_store.get("inbox.expiry_warning_days")),
     )
     # #405: the number of concurrent renders follows the setting (applies once idle).
-    render_slots.bind_max_concurrent(lambda: int(settings_store.get("render.max_concurrent")))
+    setting_bindings.bind(
+        Slot.swapping("render slots", render_slots.bind_max_concurrent),
+        lambda: int(settings_store.get("render.max_concurrent")),
+    )
     # #204: the caps on active sheets follow the settings live.
-    _previous_sheet_caps = sheet_limits.bind_caps(
+    setting_bindings.bind(
+        Slot.swapping("sheet caps", sheet_limits.bind_caps),
         lambda: sheet_limits.SheetCaps(
             max_active=int(settings_store.get("sheets.max_active")),
             max_active_per_type=int(settings_store.get("sheets.max_active_per_type")),
-        )
+        ),
     )
     # -------------------------------------------------------------------------
 
@@ -462,6 +555,10 @@ async def lifespan(app: FastAPI) -> AsyncIterator[None]:
         on_run_change=pq_producer.handle_run_change,
     )
     app.state.print_queue = queue
+    # From the moment of the stop signal no way into the queue accepts a print (``app.shutdown``).
+    shutdown_watch.on_signal(
+        queue.begin_drain, if_it_fails="no print is refused from now on and the streams still end"
+    )
     # #281 R-281-16: Grocy labels onto the sheets of page printers (deferred, tracked tasks).
     grocy_sheet_labels = GrocySheetLabels(
         async_session, queue, job_store, event_bus, settings_store
@@ -501,13 +598,23 @@ async def lifespan(app: FastAPI) -> AsyncIterator[None]:
     # D15: restart recovery calls the handler's ``on_unknown`` from inside ``start()``, so the
     # handler is registered first (a registry without it would hand the call to a no-op).
     sheet_outcome = SheetCellsOutcome(async_session, event_bus)
-    register_outcome_handler("sheet_page", sheet_outcome)
-    sheet_recovery = sheet_outcome.may_recover  # one bound method: unregister compares by identity
-    register_recovery_check("sheet_page", sheet_recovery)
+    page_bindings.bind(
+        Slot.swapping("outcome handler", partial(swap_outcome_handler, "sheet_page")),
+        sheet_outcome,
+    )
+    page_bindings.bind(
+        Slot.swapping("recovery check", partial(swap_recovery_check, "sheet_page")),
+        sheet_outcome.may_recover,
+    )
     # #336: the tray a calibration page was really printed from goes to its run (ADR 0061).
     run_media_source = RunMediaSource(async_session)
     for _run_kind in RUN_PAGE_KINDS:  # calibration and check pages, probe pages (#241)
-        register_media_source_listener(_run_kind, run_media_source)
+        page_bindings.bind(
+            Slot.swapping(
+                f"media source {_run_kind}", partial(swap_media_source_listener, _run_kind)
+            ),
+            run_media_source,
+        )
     # Persisted manual pauses must be in place before any worker task exists.
     async with async_session() as _pause_session:
         _initially_paused = await load_manual_pauses(_pause_session)
@@ -529,34 +636,31 @@ async def lifespan(app: FastAPI) -> AsyncIterator[None]:
         await reservation_sweep.start()
         yield
     finally:
+        # Every step has a cap and a name in the log; one that fails or runs out of time never
+        # keeps the later ones from running (``engine.dispose()`` always does). The caps add up
+        # to clearly less than ``docker stop``'s 10 s (``app/shutdown.py``).
+        steps = ShutdownSteps()
         # The sweep first: it asks the queue, which the runtime stops. Then the producers, the
-        # queue (once, longest attached timeout), then the page clients.
-        await reservation_sweep.stop()
+        # queue (once, until the print deadline), then the page clients.
+        await steps.run("sheet reservation sweep", reservation_sweep.stop)
         # Before the runtime and the outcome handler go: a Grocy sheet label not handed off
         # yet ends ``deferred_interrupted`` and frees its cell (R-281-16).
-        await grocy_sheet_labels.cancel_pending()
-        await runtime.stop()
-        await cleanup_task.stop()
-        unregister_outcome_handler("sheet_page", sheet_outcome)
-        unregister_recovery_check("sheet_page", sheet_recovery)
-        for _run_kind in RUN_PAGE_KINDS:
-            unregister_media_source_listener(_run_kind, run_media_source)
-        await engine.dispose()
-        # Close shared HTTP clients held by integration plugins that support it.
-        # Plugins that pre-date connection pooling may not have aclose(); skip them.
-        for _plugin in IntegrationRegistry.all().values():
-            _aclose = getattr(_plugin, "aclose", None)
-            if callable(_aclose):
-                await _aclose()
+        await steps.run("pending Grocy sheet labels", grocy_sheet_labels.cancel_pending)
+        # The runtime's cap follows the print's deadline, not a fixed number.
+        await steps.run("printer runtime", runtime.stop, cap_s=runtime.stop_step_cap_s())
+        await steps.run("cleanup task", cleanup_task.stop)
+        # Every Paperless client of every connection; a call after this is "unavailable".
+        await steps.run("Paperless connections", paperless_connections.aclose)
+        page_bindings.undo()  # the page job handlers, before the engine they write to goes
+        await steps.run("database engine", engine.dispose)
+        await steps.run("integration plugins", _close_integration_plugins)
         # Clear the registry so that subsequent lifespan runs (e.g. during test
         # suite execution or server hot-reload) discover and instantiate fresh
         # plugin instances rather than reusing stale ones whose httpx pools have
         # already been closed.
         IntegrationRegistry.clear()
-        live_config.bind_image_purge(_previous_image_purge)
-        integration_links.bind_settings(_previous_link_settings)
-        inbox_events.bind_warning_days(_previous_warning_days)
-        sheet_limits.bind_caps(_previous_sheet_caps)
+        setting_bindings.undo()
+        steps.finish()  # a cancel of the whole shutdown is passed on after the steps ran
 
 
 class _LifespanManager:
@@ -875,6 +979,8 @@ def create_app() -> _LifespanManager:
         print_rules_router,
         webhook_calls_router,
         kept_webhook_admin_router,
+        asn_admin_router,
+        asn_router,
     ]
     for api_router in api_routers:
         app.include_router(api_router)

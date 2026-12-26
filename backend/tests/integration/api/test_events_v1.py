@@ -607,6 +607,55 @@ async def test_disconnect_releases_subscriptions(hub_app):
     assert _bus(app).subscriber_count(f"printer:{printer_id}:queue") == 0
 
 
+@pytest.mark.asyncio
+async def test_the_lifespan_provides_the_shutdown_watch(hub_app):
+    from app.shutdown import ShutdownWatch
+
+    app, _ = hub_app
+    assert isinstance(app._app.state.shutdown_watch, ShutdownWatch)
+
+
+@pytest.mark.asyncio
+async def test_an_open_stream_ends_by_itself_when_the_hub_is_told_to_stop(hub_app):
+    """Uvicorn waits for open streams before it stops the lifespan: they must end on SIGTERM."""
+    from app.shutdown import ShutdownWatch
+
+    app, _ = hub_app
+    watch = ShutdownWatch()
+    app._app.state.shutdown_watch = watch
+    key, _ = await _insert_key(["read"])
+    await _insert_printer("alpha")
+    stream = await _open(app, _key_header(key))
+    await _connected(stream)
+    assert _bus(app).subscriber_count("hub") == 1
+
+    watch.trigger()
+
+    while await stream.frame(timeout=10.0) is not None:  # the remaining snapshot, then the end
+        pass
+    await asyncio.sleep(0.1)
+    assert _bus(app).subscriber_count("hub") == 0  # its subscriptions are released
+    await stream.close()
+
+
+@pytest.mark.asyncio
+async def test_a_stream_opened_after_the_stop_signal_ends_at_once(hub_app):
+    from app.shutdown import ShutdownWatch
+
+    app, _ = hub_app
+    watch = ShutdownWatch()
+    watch.trigger()
+    await asyncio.sleep(0)
+    app._app.state.shutdown_watch = watch
+    key, _ = await _insert_key(["read"])
+    stream = await _open(app, _key_header(key))
+    assert await stream.wait_started() == 200
+
+    while await stream.frame(timeout=10.0) is not None:
+        pass
+    await stream.close()
+
+
 # --------------------------------------------------------------------------
 # Fix round 1
 # --------------------------------------------------------------------------

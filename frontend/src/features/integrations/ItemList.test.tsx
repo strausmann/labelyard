@@ -4,10 +4,10 @@
 import { screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { renderApp, SIGNED_IN, widenAppWaits } from "../../test-utils";
+import { INFO, renderApp, SIGNED_IN, widenAppWaits } from "../../test-utils";
 import { reloadRecent } from "../lookup/recent";
 import { statusKey } from "../printers/api";
-import { mockApi, PAGE_PRINTER, pageStatus, pngResponse, PRINTER_A, PRINTER_B, respond, status, seedCart, storedCart } from "../test-api";
+import { apiErrorBody, mockApi, PAGE_PRINTER, pageStatus, pngResponse, PRINTER_A, PRINTER_B, respond, status, seedCart, storedCart } from "../test-api";
 import { byLabelOrder, swatchBackground } from "./listApi";
 import { focusManager } from "@tanstack/react-query";
 
@@ -63,14 +63,14 @@ describe("spool list", () => {
     expect(within(all[1]!).getByText("PLA · 851 g left · Shelf A")).toBeVisible();
     expect(within(all[3]!).getByText("PLA")).toBeVisible(); // no weight, no location
     expect(screen.getByText("4 in all")).toBeVisible();
-    expect(screen.getByRole("searchbox", { name: "Filter the spools" })).toHaveAccessibleDescription(/41-50 a range of IDs/);
+    expect(screen.getByRole("searchbox", { name: "Filter this list" })).toHaveAccessibleDescription(/41-50 a range of IDs/);
   });
 
   it("filters as you type and sends the words to the hub", async () => {
     const { calls } = mockApi({ "GET /api/v1/lookup/spoolman": listing() });
     await renderApp({ path: "/integrations/spoolman" });
     await list();
-    await userEvent.type(screen.getByRole("searchbox", { name: "Filter the spools" }), "bambu red");
+    await userEvent.type(screen.getByRole("searchbox", { name: "Filter this list" }), "bambu red");
     await waitFor(async () => expect(await rows()).toHaveLength(1));
     expect(screen.getByRole("link", { name: "Bambu Lab PLA Basic Red" })).toBeVisible();
     expect(screen.getByText("1 match")).toBeVisible();
@@ -83,7 +83,7 @@ describe("spool list", () => {
     mockApi({ "GET /api/v1/lookup/spoolman": listing() });
     await renderApp({ path: "/integrations/spoolman" });
     await list();
-    await userEvent.type(screen.getByRole("searchbox", { name: "Filter the spools" }), "nylon");
+    await userEvent.type(screen.getByRole("searchbox", { name: "Filter this list" }), "nylon");
     expect(await screen.findByText("Nothing matches.")).toBeVisible();
   });
 
@@ -239,7 +239,7 @@ describe("spool list", () => {
     mockApi({ "GET /api/v1/lookup/spoolman": listing() });
     await renderApp({ path: "/integrations/spoolman" });
     await list();
-    const field = screen.getByRole("searchbox", { name: "Filter the spools" });
+    const field = screen.getByRole("searchbox", { name: "Filter this list" });
     await userEvent.type(field, "elegoo");
     await waitFor(async () => expect(await rows()).toHaveLength(1));
     await userEvent.click(screen.getByRole("checkbox", { name: "Select ELEGOO PETG-CF Black (#13)" }));
@@ -294,7 +294,7 @@ describe("spool list", () => {
     });
     await renderApp({ path: "/integrations/spoolman" });
     await list();
-    const field = screen.getByRole("searchbox", { name: "Filter the spools" });
+    const field = screen.getByRole("searchbox", { name: "Filter this list" });
     await userEvent.type(field, "bambu");
     await waitFor(() => expect(signals.has("bambu")).toBe(true));
     expect(signals.get("bambu")?.aborted).toBe(false);
@@ -318,12 +318,14 @@ describe("spool list", () => {
     expect(calls.filter((c) => c.path === "/api/v1/lookup/spoolman").length).toBe(before);
   });
 
-  it("says so when the search read only the newest spools", async () => {
+  it("says so when the search read only a part of the items", async () => {
     mockApi({ "GET /api/v1/lookup/spoolman": listing(SPOOLS, { truncated: true }) });
     await renderApp({ path: "/integrations/spoolman" });
-    expect(await screen.findByText(/Only the newest items were searched\./)).toBeVisible();
-    // A word or an ID range cannot reach the older spools (the search reads the newest ones only): the hint points to the lookup by ID.
-    expect(screen.getByText(/enter its ID in the lookup field above/)).toBeVisible();
+    // Which part differs per app (newest, by name, locations first), so the hint names none.
+    expect(await screen.findByText("Only a part of the items was searched. To open one that is missing here, enter its ID in the search field above.")).toBeVisible();
+    expect(screen.queryByText(/newest/)).toBeNull();
+    // A word or an ID range cannot reach what was not read: the hint points to the lookup by ID.
+    expect(screen.getByText(/enter its ID in the search field above/)).toBeVisible();
     expect(screen.queryByText(/Add a word or an ID range/)).toBeNull();
   });
 
@@ -335,9 +337,10 @@ describe("spool list", () => {
 
   it("is not shown for an integration that cannot list its items", async () => {
     const { calls } = mockApi({});
-    await renderApp({ path: "/integrations/snipeit" });
-    expect(screen.getByRole("textbox", { name: "Find an asset or location" })).toBeVisible();
-    expect(screen.queryByRole("searchbox")).toBeNull();
+    await renderApp({ path: "/integrations/snipeit", info: { integrations: INFO.integrations.map((i) => ({ ...i, searchable: i.name === "snipeit" ? false : i.searchable })) } });
+    expect(screen.getByRole("searchbox", { name: "Search or enter an ID" })).toBeVisible();
+    expect(screen.queryByRole("list", { name: "All items" })).toBeNull();
+    expect(screen.queryByRole("searchbox", { name: "Filter this list" })).toBeNull();
     expect(calls.some((c) => c.path === "/api/v1/lookup/snipeit")).toBe(false);
   });
 });
@@ -569,6 +572,69 @@ describe("spool list: open in Spoolman (#243)", () => {
     for (const row of found.slice(0, 4)) expect(open(row)).toBeNull();
     // Counter-case: surrounding space is trimmed by the URL parser, so a real address still links.
     expect(open(found[4]!)).toHaveAttribute("href", "https://spools.example.com/spool/show/9");
+  });
+
+  describe("a Kept list", () => {
+    const UUID = "0199b0a2-6c1e-7a4b-9f00-2b6d8e1c4a31";
+    const KEPT = { name: "kept", configured: true, searchable: true, lookup: true, search: true, details: false, asn: false, label_defaults: true } as never;
+    const items = [
+      hit("7KQ4MZ", "BOX-022-001", { kind: "container", colors: [], remaining_g: null, detail: null }),
+      hit(`place:${UUID}`, "Shelf B", { kind: "place", colors: [], remaining_g: null, detail: null }),
+    ];
+    const label = { style: "name_first", classic_content_type: "qr_three_lines", classic_layout_preset: "compact", orientation: "across", copies: 2, kind: "container", has_facts: true, sources: [] };
+    const ql = { ...PRINTER_B, paused: false, layout_defaults: { "62": { orientation: "along", preset: "small_qr" } } };
+
+    async function open(preview: () => Response = () => pngResponse()) {
+      localStorage.setItem("lph.printer", PRINTER_B.id);
+      const api = mockApi({
+        "GET /api/v1/lookup/kept": () => ({ app: "kept", items, page: 1, page_size: 50, total: 2, truncated: false }),
+        "GET /api/v1/lookup/kept/7KQ4MZ": { app: "kept", id: "7KQ4MZ", name: "BOX-022-001", url: null, extra: { secondary: [], label_defaults: label } },
+        "GET /api/v1/printers": [ql],
+        [`GET /api/v1/printers/${PRINTER_B.id}/status`]: status(PRINTER_B.id, { tape_loaded: "62mm", tape_width_mm: 62 }),
+        "POST /api/v1/render/preview": preview,
+      });
+      await renderApp({ path: "/integrations/kept", info: { integrations: [...INFO.integrations, KEPT] } });
+      return api;
+    }
+    const asked = (calls: { path: string; body?: string | undefined }[]) => calls.filter((c) => c.path === "/api/v1/render/preview").map((c) => JSON.parse(c.body!) as Record<string, unknown>);
+    const pane = () => screen.getByRole("complementary", { name: "Preview" });
+
+    it("shows the short code, or the kind where the id is a database id, and never that id", async () => {
+      await open();
+      const all = within(await screen.findByRole("list", { name: "All items" })).getAllByRole("listitem");
+      expect(within(all[0]!).getByText("#7KQ4MZ").tagName).toBe("CODE");
+      expect(within(all[1]!).getByText("Place")).toBeVisible();
+      expect(all[1]!.textContent).not.toContain(UUID);
+      expect(within(all[1]!).getByRole("checkbox")).toHaveAccessibleName("Select Shelf B");
+      expect(all[1]!.querySelector(`[title*="${UUID}"]`)).toBeNull();
+      // The link still opens that item.
+      expect(within(all[1]!).getByRole("link", { name: "Shelf B" })).toHaveAttribute("href", `/lookup/kept/place%3A${UUID}`);
+    });
+
+    it("draws the label a print gives while the layout is left to Kept, and names that layout", async () => {
+      const { calls } = await open();
+      expect(await within(await screen.findByRole("complementary", { name: "Preview" })).findByRole("img", { name: "Label preview" })).toBeVisible();
+      const body = asked(calls).at(-1)!;
+      expect(body).toMatchObject({ content_type: "kept_label", kept_layout: { kind: "kept_style", style: "name_first", orientation: "across" }, data: {}, item: { app: "kept", id: "7KQ4MZ" } });
+      // Nothing of the printer's own stored layout travels with a Kept label.
+      expect(body).not.toHaveProperty("preset");
+      expect(within(pane()).getByText("As Kept prints it, for example BOX-022-001.")).toBeVisible();
+      expect(within(pane()).queryByText(/QR code/)).toBeNull();
+    });
+
+    it("draws and names a layout a person picks instead", async () => {
+      const { calls } = await open();
+      await screen.findByRole("img", { name: "Label preview" });
+      await userEvent.selectOptions(screen.getByRole("combobox", { name: "Layout" }), "qr_only");
+      await waitFor(() => expect(asked(calls).at(-1)).toMatchObject({ content_type: "qr_only" }));
+      expect(asked(calls).at(-1)).not.toHaveProperty("kept_layout");
+      expect(within(pane()).getByText("QR code only, for example BOX-022-001.")).toBeVisible();
+    });
+
+    it("says why when the label needs a web address that is not set", async () => {
+      await open(() => respond(422, apiErrorBody("web_address_required", "Kept needs its public web address.")));
+      expect(await screen.findByText("The label cannot be drawn until its QR code has an address.")).toBeVisible();
+    });
   });
 
   it("names the app in the link of a Grocy list", async () => {

@@ -5,17 +5,20 @@ sidebar:
   label: Overview
 ---
 
-There are three ways an app and Labelyard work together:
+There are four ways an app and Labelyard work together:
 
 | Way | Who starts it | Apps |
 |---|---|---|
 | **Plugin** | You, in Labelyard: you scan or type an ID, the plugin looks the item up in its app and the hub prints its label | [Snipe-IT](/integrations/snipe-it/), [Grocy](/integrations/grocy/), [Spoolman](/integrations/spoolman/), [Kept](/integrations/kept/) |
 | **Webhook** | The app: an event in it sends a request, and the hub prints | [Spoolman and Grocy](/integrations/webhooks/) |
-| **API** | The app: it calls the hub's REST API with its own key | [Paperless](/integrations/paperless/), [Kept](/integrations/kept/) (which can also print through the API), your own scripts |
+| **ASN labels** | You, in Labelyard: you print a sheet of numbered labels for your documents. Labelyard only reads Paperless to see which numbers are taken; it is no lookup source | [Paperless](/integrations/paperless/) ([ASN labels](/using/asn-labels/)) |
+| **API** | The app: it calls the hub's REST API with its own key | [Kept](/integrations/kept/) (which can also print through the API), your own scripts |
+
+Kept is a read-only integration: Labelyard looks items up and never changes them.
 
 ## Connecting an app
 
-Open **Settings > Integrations** with an admin key. The page shows one tile per app with its state: **Connected**, **Access denied** (the app answered but refused the sign-in), **Not reachable**, an error, or **Not set up** for an app without an address. Open a tile to reach the page of that app, at `/settings/integrations/<app>/<tab>`. Its **Connection** tab takes the address and, where the app needs one, its API key or token, and has a test button that reports the same states. Grocy and Spoolman also have a **Labels** tab. The change applies at the next request; no restart.
+Open **Settings > Integrations** with an admin key. The page shows one tile per app with its state: **Connected**, **Access denied** (the app answered but refused the sign-in), **Not reachable**, an error, or **Not set up** for an app without an address. Open a tile to reach the page of that app, at `/settings/integrations/<app>/<tab>`. Its **Connection** tab takes the address and, where the app needs one, its API key or token, and has a test button that reports the same states. Grocy and Spoolman also have a **Labels** tab, Kept has **Label format** and **Webhook** tabs, and Paperless lists its connections and series. The change applies at the next request; no restart.
 
 The same values can be set as environment variables, for example `LABELYARD_SNIPEIT_URL` and `LABELYARD_SNIPEIT_API_KEY` (all of them are in the [configuration reference](/reference/configuration/)). A variable wins and locks the field in the UI.
 
@@ -23,7 +26,7 @@ A secret belongs to the address it was saved with: when you change an app's addr
 
 ## Public web address
 
-The address the hub uses to reach an app is often internal (a container name or a LAN host) and is not the one people open. On the **Connection** tab of Snipe-IT, Grocy, Spoolman and Kept there is a second field, **Public web address**, for the address people reach the app on, for example `https://inventory.example.com`. Paperless has none, because the hub prints no Paperless items.
+The address the hub uses to reach an app is often internal (a container name or a LAN host) and is not the one people open. On the **Connection** tab of Snipe-IT, Grocy, Spoolman and Kept there is a second field, **Public web address**, for the address people reach the app on, for example `https://inventory.example.com`. Paperless has none, because an ASN label carries only the number and no link.
 
 - **Links:** the "Open in …" link on an item is built from it. While the field is empty there is no link, and the card says "No links shown".
 - **Printed codes:** once it is set, the QR codes on printed labels use it too, because a code scanned with a phone has to lead somewhere the phone can reach. Empty, printed codes stay as they are, except for Kept: its code is its web address, so no Kept label is printed without one.

@@ -190,6 +190,12 @@ class Sheet(SQLModel, table=True):
         sa_column=Column(Boolean, nullable=False, server_default=false()),
     )
     note: str | None = Field(default=None, sa_column=Column(String, nullable=True))
+    # A sheet printed by the Paperless ASN job (1.9.0 P4, spec 10.1): only that job puts labels on
+    # it, every other filler and explicit target skips it. Sheets of earlier releases are false.
+    asn: bool = Field(
+        default=False,
+        sa_column=Column(Boolean, nullable=False, server_default=false()),
+    )
     # #246: where the printed margin code sits (``{"x", "y", "w", "h"}`` in hmm, page
     # coordinates), recorded with ``id_printed``; a feed mark printed later keeps it free.
     # ``None`` for a code printed by 1.7.x or not printed in the margin.

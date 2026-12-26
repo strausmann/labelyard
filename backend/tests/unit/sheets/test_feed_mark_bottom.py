@@ -221,7 +221,7 @@ def test_preview_and_pdf_draw_the_mark_where_it_was_planned(key: str) -> None:
     assert mark is not None
     payload = feed_mark_payload(mark)
 
-    png = render_preview_png(g, [], None, render_dpi=600, feed_mark=payload)
+    png = render_preview_png(g, [], None, render_dpi=600, sources={}, feed_mark=payload)
     ink = Image.open(io.BytesIO(png)).convert("L").point(lambda v: 255 - v)
     k = PREVIEW_DPI / 2540
     bbox = ink.getbbox()

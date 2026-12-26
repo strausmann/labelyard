@@ -74,6 +74,32 @@ async def test_lookup_routes_spoolman() -> None:
 
 
 @pytest.mark.asyncio
+@pytest.mark.parametrize("app", ["snipeit", "spoolman", "grocy"])
+async def test_a_number_typed_with_a_hash_is_looked_up_as_that_number(app: str) -> None:
+    result = await AppLookupService().lookup(app, "#12")
+    assert result.primary_id == "12"
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize(
+    ("typed", "taken"),
+    [("#7KQ4MZ", "7KQ4MZ"), (" #AT-0188 ", "AT-0188"), ("#loc:12", "loc:12")],
+)
+async def test_the_hash_before_an_id_that_is_no_number_is_taken_away_too(
+    typed: str, taken: str
+) -> None:
+    result = await AppLookupService().lookup("grocy", typed)
+    assert result.primary_id == taken
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("typed", ["AB#12", "##12", "# 12", "#", "0012", "loc:12"])
+async def test_everything_else_is_looked_up_as_typed(typed: str) -> None:
+    result = await AppLookupService().lookup("grocy", typed)
+    assert result.primary_id == typed
+
+
+@pytest.mark.asyncio
 async def test_lookup_unknown_app_raises_unknownapperror() -> None:
     svc = AppLookupService()
     with pytest.raises(UnknownAppError, match="nope"):

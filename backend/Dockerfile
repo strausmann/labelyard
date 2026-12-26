@@ -272,6 +272,11 @@ HEALTHCHECK --interval=30s --timeout=5s --start-period=30s --retries=3 \
 # deployments can change them without rebuilding the image. --http h11 picks the pure-Python
 # parser because only it bounds the bytes of one incomplete request line or header block
 # (--h11-max-incomplete-event-size, 16 KiB); a reverse proxy in front stays recommended (#405).
+# --timeout-graceful-shutdown: uvicorn waits for open connections before it stops the hub, and an
+# event stream is open for up to 5 minutes; the hub ends its streams itself on SIGTERM (in well
+# under a second), this bounds whatever else is still open to 1 s so a print in flight keeps its
+# 5 s from the signal and the stop fits into the 10 s of `docker stop` (app/shutdown.py
+# UVICORN_GRACEFUL_S, guarded by tests/unit/test_shutdown_budget.py).
 ENTRYPOINT ["/usr/bin/tini", "--"]
 CMD ["sh", "-c", "exec uvicorn app.main:app \
     --host 0.0.0.0 \
@@ -281,4 +286,5 @@ CMD ["sh", "-c", "exec uvicorn app.main:app \
     --proxy-headers \
     --forwarded-allow-ips=\"${FORWARDED_ALLOW_IPS}\" \
     --no-access-log \
-    --no-server-header"]
+    --no-server-header \
+    --timeout-graceful-shutdown 1"]

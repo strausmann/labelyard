@@ -34,6 +34,12 @@ export const useItemList = (app: LookupApp, query: string) =>
     refetchOnWindowFocus: false,
   });
 
+/**
+ * Kept pages by cursor and counts nothing: while there is more than what was read, its total is only a lower bound and
+ * is written with a plus, as the search across integrations does.
+ */
+export const isLowerBound = (app: LookupApp, more: boolean): boolean => app === "kept" && more;
+
 /** The items of all loaded pages, each id once (the first one wins): the list can move between two pages. */
 export function distinctItems(pages: readonly LookupPage[]): LookupHit[] {
   const seen = new Set<string>();

@@ -27,7 +27,7 @@ Website: <https://labelyard.app>
 [![semantic-release](https://img.shields.io/badge/%20%20%F0%9F%93%A6%F0%9F%9A%80-semantic--release-e10079.svg)](https://github.com/semantic-release/semantic-release)
 [![GitHub Issues](https://img.shields.io/github/issues/strausmann/labelyard)](https://github.com/strausmann/labelyard/issues)
 
-> Self-hosted print server for Brother PT-Series and QL-Series label printers and for page printers over IPP (label sheets). Pull-mode (scan a barcode, print) and push-mode (Spoolman/Grocy webhooks). Integrates with Snipe-IT, Grocy and Spoolman. Plugin-based architecture for additional printer models. Installable as a PWA on a phone.
+> Self-hosted print server for Brother PT-Series and QL-Series label printers and for page printers over IPP (label sheets). Pull-mode (scan a barcode, print) and push-mode (Spoolman/Grocy webhooks). Integrates with Snipe-IT, Grocy, Spoolman and Kept, and prints ASN labels for Paperless-ngx. Plugin-based architecture for additional printer models. Installable as a PWA on a phone.
 
 ## Features
 
@@ -50,7 +50,9 @@ Website: <https://labelyard.app>
 - **Calibration** per printer and tray: print a test page, read the offsets, the hub corrects every print
 
 **Integrations**
-- **Snipe-IT** (assets), **Grocy** (products), **Spoolman** (3D-printer filament spools): look an item up by its ID or barcode and print its label
+- **Snipe-IT** (assets and locations), **Grocy** (products), **Spoolman** (3D-printer filament spools), **Kept** (things and places, read only): look an item up by its ID or barcode and print its label
+- **Search across all of them** at once, and see an item's details and picture before printing
+- **Paperless-ngx** ASN labels on sheets, with numbers that are not in use yet (not a lookup source; it is only read)
 
 **Running it**
 - **One container**, multi-arch (amd64, arm64), on GHCR and Docker Hub
@@ -194,18 +196,18 @@ How to read the calibration page: the guide in step 2 explains one crossing, whi
 
 ### Grocy's own labels
 
-Grocy can send its own labels (products, stock entries, chores, batteries and recipes) to the hub. Under **Settings > Integrations > Grocy > Labels** you switch this on, choose the default printer and a layout and printer for each label type, and copy the lines for Grocy's `config.php`.
+Grocy can send its own labels (products, stock entries, chores, batteries and recipes) to the hub. Under **Settings > Integrations > Grocy > Labels** you switch this on, choose what happens by default (print, keep in the print inbox or skip), add rules for single label types, and copy the lines for Grocy's `config.php`.
 
 <p>
   <picture>
     <source media="(prefers-color-scheme: dark)" srcset="docs/screenshots/grocy-labels-dark.png">
-    <img src="docs/screenshots/grocy-labels-light.png" alt="Grocy labels: the switch, the default printer and a layout and printer for each label type.">
+    <img src="docs/screenshots/grocy-labels-light.png" alt="Grocy labels: the switch, the default decision, the rules in order and the last calls.">
   </picture>
 </p>
 
 ### Public web address of an integration
 
-Snipe-IT, Grocy and Spoolman each have a **Public web address** on the **Connection** tab of their page under **Settings > Integrations**: the address people open, which is often not the one the hub uses. The "Open in …" link on an item and, once it is set, the QR codes on printed labels use it. Without it no link is shown and printed codes stay as they are.
+Snipe-IT, Grocy, Spoolman and Kept each have a **Public web address** on the **Connection** tab of their page under **Settings > Integrations**: the address people open, which is often not the one the hub uses. The "Open in …" link on an item and, once it is set, the QR codes on printed labels use it. Without it no link is shown and printed codes stay as they are.
 
 <p>
   <picture>
@@ -257,8 +259,8 @@ What comes next, by release. Each release is a [GitHub milestone](https://github
 | Release | Main content |
 |---|---|
 | [1.8.0](https://github.com/strausmann/labelyard/milestone/8) | Sheets and calibration: the sheet ID placed around the vendor's **preprinted keep-out zones**, a **sheet-type catalog** (a fresh install starts empty and adds types with one click), calibration runs with a print number and cell QR codes, check passes and a history you can restore, a probe print and a measurement sheet, a print record per cell, freeing the cells of a failed job, limits for the sheet archive; a public web URL for integration links; the **Brother QL-1110NWB** with DK rolls from 12 to 102 mm; written highlights in the release notes |
-| [1.9.0](https://github.com/strausmann/labelyard/milestone/9) | **Calibration from photos of the calibration page**; a **print inbox** other apps can fill (including Fridge Assistant); **Kept**, with six label styles that follow the loaded roll, tape or sheet cell, also receiving its labels by signed webhook; integrations: free-text search and search across all of them, item details before printing, links into the apps, a list per integration with bulk printing, Snipe-IT locations and new assets, **Paperless-ngx** ASN labels on sheets, Grocy pantry stickers and built-in layouts, Spoolman labels from its own label editor, automatic labels for new spools, colour samples and authentication; rolls and tapes registered by QR code with their consumption; a settings page with a tab per integration |
-| [1.10.0](https://github.com/strausmann/labelyard/milestone/10) | Printers and printing: every DK width and die-cut DK labels, black and red on DK-22251, 36 mm TZe tape, the **DYMO LabelWriter 550** family, the Brother PT-E550W and PT-P710BT, detection by IP address, a printer test kit, printer status in the print panel, a **redesigned tape label layout**, printing a ready-made label image, job priorities and pausing, chunked batches and queue limits |
+| [1.9.0](https://github.com/strausmann/labelyard/milestone/9) | A **print inbox** other apps can fill; **Kept**, with six label styles that follow the loaded roll, tape or sheet cell, also receiving its labels by signed webhook; integrations: free-text search and search across all of them, item details and pictures before printing, links into the apps, a list per integration, Snipe-IT locations, **Paperless-ngx** ASN labels on sheets, sign-in for Spoolman behind a proxy; a settings page with a tab per integration |
+| [1.10.0](https://github.com/strausmann/labelyard/milestone/10) | Printers and printing: every DK width and die-cut DK labels, black and red on DK-22251, 36 mm TZe tape, the **DYMO LabelWriter 550** family, the Brother PT-E550W and PT-P710BT, detection by IP address, a printer test kit, printer status in the print panel, a **redesigned tape label layout**, printing a ready-made label image, job priorities and pausing, chunked batches and queue limits; **calibration from photos of the calibration page**, **rolls and tapes registered by QR code** with their consumption, several label layouts to choose per medium, the cut chosen per job, bulk printing with defaults per type, a Fridge Assistant endpoint, labels for new Snipe-IT assets, Grocy pantry stickers and built-in layouts, Spoolman labels from its label editor, automatic labels for new spools and colour samples, example stacks, a Debian trixie base image |
 | [1.11.0](https://github.com/strausmann/labelyard/milestone/11) | A **label designer** in the browser, e-mail and browser notifications, notices about new and security releases, API key details with refused calls, a device diagnostics page, monitoring through SNMP, a hardened image with a CVE scan, regular privacy checks, an in-browser demo on labelyard.app |
 
 ## Supported hardware

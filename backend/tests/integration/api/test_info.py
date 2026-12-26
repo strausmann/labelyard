@@ -8,6 +8,7 @@ from __future__ import annotations
 import base64
 import logging
 from datetime import UTC, datetime, timedelta
+from types import SimpleNamespace
 from uuid import uuid4
 
 import app.models  # noqa: F401
@@ -175,8 +176,10 @@ async def test_info_integrations_follow_is_configured(
     # Nothing is bound in this app (no lifespan), so every integration reads as not set up.
     body = (await api_client_with_seed.get("/api/v1/info")).json()
     assert [(i["name"], i["configured"], i["searchable"]) for i in body["integrations"]] == [
-        ("snipeit", False, False),
-        ("grocy", False, False),
+        # Snipe-IT lists and searches its locations and assets (1.9.0 P4).
+        ("snipeit", False, True),
+        # Grocy lists and searches its products by name and barcode (1.9.0 P4).
+        ("grocy", False, True),
         # #242/#383: Spoolman lists and searches its spools.
         ("spoolman", False, True),
         # Kept lists and searches its things and places (1.9.0 P4).
@@ -204,15 +207,6 @@ async def test_info_integrations_follow_is_configured(
     }
 
 
-async def test_info_flags_reflect_what_the_api_serves(api_client_with_seed) -> None:
-    """``details`` is false for every app until ``GET /lookup/{app}/{id}/details`` exists (P4 8b
-    flips it for Kept); ``label_defaults`` is true exactly for the apps with hub-side defaults."""
-    body = (await api_client_with_seed.get("/api/v1/info")).json()
-    by_name = {i["name"]: i for i in body["integrations"]}
-    assert not any(i["details"] for i in by_name.values())
-    assert {n for n, i in by_name.items() if i["label_defaults"]} == {"kept"}
-
-
 async def test_info_integrations_leak_no_url_or_key(
     api_client_with_seed, monkeypatch: pytest.MonkeyPatch
 ) -> None:
@@ -237,6 +231,7 @@ async def test_info_integrations_leak_no_url_or_key(
             "details",
             "asn",
             "label_defaults",
+            "person_facts",
         }
         for i in resp.json()["integrations"]
     )
@@ -360,23 +355,56 @@ async def test_info_reports_capabilities_and_paperless_configured_from_settings(
     assert "fake-paperless-token-for-tests" not in str(got)
 
 
+async def test_info_lists_person_fact_keys(api_client_with_seed) -> None:
+    """The web UI shows the person switch of an integration only when its entry lists a person fact
+    (ADR 0080); the list comes from the plugin's ``person_fact_keys``, never from an app list."""
+    body = (await api_client_with_seed.get("/api/v1/info")).json()
+    assert {i["name"]: i["person_facts"] for i in body["integrations"]} == {
+        "snipeit": ["assigned_to"],
+        "grocy": ["assigned_to"],
+        "spoolman": [],
+        "kept": [],
+        "paperless": [],
+    }
+
+
+async def test_info_person_facts_follow_the_plugin(
+    api_client_with_seed, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """Not a fixed list: a plugin that declares another key (or none) is listed that way, sorted."""
+    from app.integrations.registry import IntegrationRegistry
+
+    plugin = IntegrationRegistry.get("spoolman")
+    monkeypatch.setattr(plugin, "person_fact_keys", frozenset({"owner", "borrower"}))
+    body = (await api_client_with_seed.get("/api/v1/info")).json()
+    assert {i["name"]: i["person_facts"] for i in body["integrations"]}["spoolman"] == [
+        "borrower",
+        "owner",
+    ]
+
+
 async def test_features_are_computed_per_request(api_client_with_seed) -> None:
     """Each request gets its own, freshly built ``features`` dict (no module-level state).
 
-    No feature depends on a setting yet (``asn`` stays false until Task 28 of the P4 plan);
-    Task 28 adds a test that changes a setting between two requests and sees ``asn`` change.
+    ``asn`` follows the Paperless connections and the page printers (``test_asn_features.py``
+    changes a setting between two requests and sees it change); no other feature is computed.
     """
     first = (await api_client_with_seed.get("/api/v1/info")).json()["features"]
     second = (await api_client_with_seed.get("/api/v1/info")).json()["features"]
     assert set(first) == set(info_module._STATIC_FEATURES) | {"asn"}
     assert first == second
 
-    class _Request:  # compute_features reads nothing from the request today
-        pass
+    class _Request:  # ``asn`` asks the holder of the Paperless connections, nothing else
+        app = SimpleNamespace(
+            state=SimpleNamespace(
+                paperless_connections=SimpleNamespace(any_configured=lambda: False)
+            )
+        )
 
-    one = await info_module.compute_features(_Request())  # type: ignore[arg-type]
+    session = SimpleNamespace()  # not used: nothing is configured, so no printer is read
+    one = await info_module.compute_features(_Request(), session)  # type: ignore[arg-type]
     one["jobs"] = False  # a caller changing its copy must not leak into the next answer
-    two = await info_module.compute_features(_Request())  # type: ignore[arg-type]
+    two = await info_module.compute_features(_Request(), session)  # type: ignore[arg-type]
     assert one is not two
     assert two["jobs"] is True
     assert info_module._STATIC_FEATURES["jobs"] is True

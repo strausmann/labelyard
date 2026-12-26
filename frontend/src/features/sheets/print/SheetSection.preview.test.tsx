@@ -5,7 +5,7 @@ import { act, fireEvent, screen, waitFor, within } from "@testing-library/react"
 import userEvent from "@testing-library/user-event";
 import { describe, expect, it, vi } from "vitest";
 import { renderApp } from "../../../test-utils";
-import { SHEET_TYPE, mockApi, type Call } from "../../test-api";
+import { SHEET_TYPE, mockApi, respond, type Call } from "../../test-api";
 import { NEW_9, P, USED_17, body, expectType, previewFor, previewPage, routes, sheet } from "./testkit";
 import { itemView, previews, resetBetweenTests } from "./SheetSection.kit";
 import type * as Debounced from "./useDebounced";
@@ -285,9 +285,31 @@ describe("the preview", () => {
     // The first ask and five automatic ones, then it stops.
     expect(previews(calls)).toHaveLength(6);
     busy = false;
-    await userEvent.click(screen.getByRole("button", { name: "Try again" }));
+    await userEvent.click(screen.getByRole("button", { name: "Try again: preview" }));
     expect(await screen.findByText("9 printed now")).toBeVisible();
     expect(screen.queryByText(/Too many previews/)).toBeNull();
+  }, 20_000);
+
+  it("the details and the preview each have a retry button of their own name, both visibly 'Try again'", async () => {
+    const preview = () =>
+      new Response(JSON.stringify({ detail: { error_code: "too-many-previews", error_message: "Busy.", retry_after_seconds: 1 } }), {
+        status: 429,
+        headers: { "Content-Type": "application/json", "Retry-After": "1" },
+      });
+    // Grocy supports details; the hub fails to read them while the preview is rate limited: both buttons are on the page.
+    const failing = { "GET /api/v1/lookup/grocy/7/details": () => respond(502, { detail: { error_code: "upstream_error", error_message: "No." } }) };
+    await itemView(routes({ preview, extra: failing }));
+    await screen.findByRole("alert", undefined, { timeout: 9000 });
+    const details = await screen.findByRole("button", { name: "Try again: details from Grocy" });
+    const previewButton = screen.getByRole("button", { name: "Try again: preview" });
+    expect(details).not.toBe(previewButton);
+    // WCAG 2.5.3: the visible words are the start of the accessible name
+    expect(details).toHaveTextContent(/^Try again$/);
+    expect(previewButton).toHaveTextContent(/^Try again$/);
+    // no two buttons on the page share a name
+    const names = screen.getAllByRole("button").map((b) => b.getAttribute("aria-label") ?? b.textContent);
+    expect(names.filter((n) => n?.startsWith("Try again"))).toHaveLength(2);
+    expect(new Set(names.filter((n) => n?.startsWith("Try again"))).size).toBe(2);
   }, 20_000);
 
   it("shows the feed mark entry, the margin ID with its band, and the not-printed warning", async () => {

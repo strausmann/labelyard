@@ -22,7 +22,7 @@ const NEW_KEY = "__new__";
 export interface SheetPickerProps {
   typeKey: string;
   typeLabel: string;
-  /** Sheets of the type that are active and have a free cell. */
+  /** Sheets of the type that are active and have a free cell. A sheet the ASN job printed is left out here too. */
   sheets: readonly SheetSummary[];
   /** Labels in the print: decides which sheets "fit". */
   needed: number;
@@ -56,6 +56,8 @@ function useScanNote(typeKey: string, typeLabel: string) {
         return { note: t`The hub does not know a sheet ${code}.` };
       case "discarded":
         return { note: t`${code} is discarded and cannot take labels any more.` };
+      case "asn":
+        return { note: t`${code} is reserved for ASN labels and takes no other label.` };
       case "full":
         return { note: t`${code} has no free cell left.` };
       case "other_type":

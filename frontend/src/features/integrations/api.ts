@@ -15,6 +15,12 @@ export interface IntegrationState {
 /** Only an admin can change the settings, so only an admin is sent there. */
 export const useIsAdmin = (): boolean => useSession().scope === "admin";
 
+/** Whether the session may print: the ASN pages read the numbers and hold them, which the hub allows to a print or admin key only. */
+export const useCanPrint = (): boolean => {
+  const scope = useSession().scope;
+  return scope === "print" || scope === "admin";
+};
+
 /** The state of each integration as `/api/v1/info` reports it, in the navigation's order. */
 export function useIntegrationStates(): IntegrationState[] {
   const info = useInfo().data;

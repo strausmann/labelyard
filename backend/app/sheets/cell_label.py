@@ -23,10 +23,14 @@ from typing import Any, Final
 from PIL import Image
 from pydantic import ValidationError
 
+from app.asn.labels import AsnLabelDoesNotFitError
+from app.asn.settle import ASN_CELL_SOURCE
 from app.schemas.content_type import ContentType, is_spool_label
 from app.schemas.label_data import LabelData
+from app.sheets import cell_dispatch
 from app.sheets.cell_render import (
     DEFAULT_CELL_RENDERER,
+    BoxHmm,
     QrDoesNotFitError,
     box_px,
     map_content_type,
@@ -171,17 +175,34 @@ def render_cell_preview(
     box_w_mm: float,
     box_h_mm: float,
     geometry: Geometry | None = None,
+    source: str | None = None,
 ) -> bytes:
     """The stored label drawn into the cell's content box at :data:`PREVIEW_DPI`, as a PNG.
 
     CPU work: the route runs it under the render slots, never on the event loop. The caller
     passes the label data a viewer may see (the QR payload already chosen for them).
     ``geometry`` is the sheet's: the Kept label chooses its variant by the cell, not its box.
+
+    ``source`` is the cell's source (``None``: not a cell of a sheet, the inbox's picture). An ASN
+    cell (``paperless-asn``) is drawn by its own design and the box passed is the **label**
+    (``cell_dispatch.cell_box``); the generic path refuses that source and every label that says
+    it is an ASN label.
     """
     data = LabelData.model_validate(label_data)
+    if (
+        source is not None
+        and not cell_dispatch.is_asn_cell(source)
+        and cell_dispatch.is_asn_cell(data.source_app)
+    ):
+        # A cell stored before the dispatch by source whose label alone kept the ASN name (an
+        # inbox line that named it): an ordinary label, as the inbox stores it now.
+        data = data.model_copy(update={"source_app": "manual"})
     kind = ContentType(content_type)
     size = box_px(box_w_mm, box_h_mm, PREVIEW_DPI)
     image: Image.Image
+    if cell_dispatch.is_asn_cell(source):
+        return _asn_preview(data, box_w_mm, box_h_mm, size)
+    cell_dispatch.refuse_generic(source, data)
     try:
         image = _draw(data, kind, box_w_mm, box_h_mm, PREVIEW_DPI, geometry)
     except QrDoesNotFitError:
@@ -190,6 +211,35 @@ def render_cell_preview(
         # the print (Codex and Copilot on #461).
         fine = _draw(data, kind, box_w_mm, box_h_mm, FINE_DPI, geometry)
         image = fine.convert("L").resize(size, Image.Resampling.LANCZOS)
+    out = io.BytesIO()
+    image.save(out, format="PNG", optimize=True)
+    return out.getvalue()
+
+
+def _asn_preview(data: LabelData, box_w_mm: float, box_h_mm: float, size: tuple[int, int]) -> bytes:
+    """The picture of an ASN cell: its own design in the label box, at the preview's resolution,
+    or at the finest print resolution and reduced when the symbol is too fine for the preview's
+    (the same rule as the generic cells). A label that the design refuses at the finest
+    resolution too raises ``AsnLabelDoesNotFitError``, a ``ContentTypeDataMismatchError``.
+
+    The picture is made at 300 dpi whatever the printer's resolution, like the spool cells'
+    (re-review 28a, N2): whether a text fits is not monotone in the resolution (ten capital ``A``
+    fit at 300 dpi and not at 600), so a cell printed at 300 dpi whose text fits only there
+    answers ``cell_preview_unavailable`` when the picture falls back to 600 dpi. The print itself
+    is decided at the page job's own resolution."""
+    box = BoxHmm(0, 0, round(box_w_mm * 100), round(box_h_mm * 100))
+    drawn = None
+    try:
+        drawn = cell_dispatch.draw(ASN_CELL_SOURCE, data, box, PREVIEW_DPI)
+    except AsnLabelDoesNotFitError:
+        fine = cell_dispatch.draw(ASN_CELL_SOURCE, data, box, FINE_DPI)
+        if fine is None:  # the source is the ASN source: never reached, never an ``assert``
+            raise AssertionError("the ASN source was not drawn by its own design") from None
+        image = fine.image.convert("L").resize(size, Image.Resampling.LANCZOS)
+    else:
+        if drawn is None:
+            raise AssertionError("the ASN source was not drawn by its own design")
+        image = drawn.image
     out = io.BytesIO()
     image.save(out, format="PNG", optimize=True)
     return out.getvalue()

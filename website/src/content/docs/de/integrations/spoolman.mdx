@@ -39,7 +39,7 @@ Unter dem Suchfeld listet **Alle Spulen** deine Spulen auf, die neuesten zuerst,
 4. Wähle den **Drucker**, dieselbe Auswahl wie im Druck-Eingang und in der Einzelansicht. **Vorschau**, angebotene Layouts und die hinzugefügten Etiketten richten sich nach ihm, und der Druck-Eingang öffnet sich mit demselben Drucker. Bei einem Seitendrucker zeigt die Liste keine Bandvorschau: der Druck-Eingang legt die Etiketten auf einen Bogen. Wähle dann **Layout** und **Kopien** für diese Etiketten, dieselbe Wahl wie in der Ansicht einer einzelnen Spule. Die Vorschau zeichnet die erste angehakte Spule (oder die erste der Liste) in diesem Layout, für das Band dieses Druckers. Solange du kein Layout wählst, richtet es sich wie in der Einzelansicht nach dem Drucker: das erste Spulen-Layout, das sein Band trägt (Classic, auf P-touch unter 12 mm eine Zeile). Dann wähle **N in den Druck-Eingang**. Sie kommen in ID-Reihenfolge in den Druck-Eingang; Spulen, die schon im Warenkorb sind, kommen nicht doppelt hinein.
 5. Öffne den Druck-Eingang. Dort hat jede Zeile ihr eigenes **Layout**, du kannst also einzelne Etiketten noch ändern und in der Vorschau prüfen. Drucke sie als einen Stapel.
 
-Eine Suche liest höchstens die 2 000 neuesten Spulen. Hast du mehr, steht in der Liste **Nur die neuesten Einträge wurden durchsucht**: Ein Wort oder ein ID-Bereich erreicht ältere Spulen nicht, denn die Suche liest nur die neuesten. Eine ältere Spule öffnest du, indem du ihre ID unter **Spule suchen** über der Liste eingibst. Der Hub behält das Gelesene 30 Sekunden lang, eine eben angelegte Spule kann deshalb bis zu 30 Sekunden brauchen, bis die Suche sie findet.
+Eine Suche liest höchstens die 2 000 neuesten Spulen. Hast du mehr, steht in der Liste **Durchsucht wurde nur ein Teil der Einträge. Um einen zu öffnen, der hier fehlt, gib oben im Suchfeld seine ID ein.** Ein Wort oder ein ID-Bereich erreicht ältere Spulen nicht, denn die Suche liest nur die neuesten. Eine ältere Spule öffnest du, indem du ihre ID im Suchfeld über der Liste eingibst. Der Hub behält das Gelesene 30 Sekunden lang, eine eben angelegte Spule kann deshalb bis zu 30 Sekunden brauchen, bis die Suche sie findet.
 
 Aus einem Skript liefert `GET /api/v1/lookup/spoolman?q=<wörter>&page=1&page_size=50` dieselbe Liste (Scope `read`).
 
@@ -192,6 +192,12 @@ Der QR-Code von Classic und Tower behält Module aus ganzen Pixeln, auf dem Boge
 | QL 38 bis 102 mm | 504 Bytes und mehr |
 
 Der QR-Code nutzt die Fehlerkorrektur M. Nur auf P-touch-Band mit 12 mm nutzt er die niedrigere Stufe L, damit ein üblicher Spoolman-Link von 43 bis 53 Bytes, etwa `https://spoolman.example.org/spool/show/123` (43 Bytes), in derselben Größe mit Modulen von mindestens 2 Pixeln passt; ein Link mit mehr als 53 Bytes wird dort abgewiesen. In einer Bogenzelle, die höher als breit ist, wird der Classic-QR-Code kleiner, wo er dem Text sonst keinen Platz ließe; eine Zelle, die für Code und Textspalte zu schmal ist, weist das Etikett ab.
+
+## Details zum Eintrag
+
+`GET /api/v1/lookup/spoolman/{id}/details` liefert die Angaben einer Spule für die Eintragsseite: Hersteller, Filament, Material, Farbe (als `#RRGGBB`, bei mehrfarbigem Filament mehrere), das Restgewicht in Gramm, den Lagerort und die Chargennummer. Eine Angabe, zu der Spoolman keinen Wert hat, entfällt, und `image` sagt, ob die Spule eine Farbfläche hat.
+
+Spoolman nennt keine Person, es gibt also nichts zu verbergen und keine Einstellung dafür. Der Freitext-**Kommentar** der Spule und ihre Zusatzfelder fließen nie in die Details, weil Menschen Namen dort hineinschreiben. Der Hub sendet nur `GET`-Anfragen, und ein Fehler von Spoolman erreicht dich als fester Text ohne Spoolmans eigene Meldung.
 
 ## Drucken, wenn sich eine Spule ändert
 

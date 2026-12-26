@@ -31,7 +31,7 @@ Scan or type a spool ID on the lookup page, or a label link the hub printed earl
 
 ### Many spools at once
 
-Below the lookup field, **All spools** lists your spools, newest first, with colour, material, remaining weight and location. Archived spools are left out.
+Below the search field, **All spools** lists your spools, newest first, with colour, material, remaining weight and location. Archived spools are left out.
 
 1. Type in the filter field to narrow the list. Every word must match: the vendor, the filament name, the material, the location or the lot. Case does not matter, so `bambu pla red` finds a red Bambu Lab PLA.
 2. A number matches the spool ID (and text that contains it), `#12` only the spool with ID 12, and `41-50` the spools with IDs 41 to 50: handy after adding ten new spools.
@@ -39,7 +39,7 @@ Below the lookup field, **All spools** lists your spools, newest first, with col
 4. Pick the **Printer**, the same picker the print inbox and the item view have. The **Preview**, the layouts on offer and the labels you add follow it, and the print inbox opens on the same printer. On a page printer the list shows no tape preview: the print inbox places the labels on a sheet. Then pick the **Layout** and the **Copies** for these labels, the same choice the item view of one spool offers. The preview draws the first ticked spool (or the first listed one) in that layout, for the tape of that printer. Until you pick a layout, it follows the printer like the item view: the first spool layout its tape carries (Classic, on a P-touch below 12 mm one line). Then choose **Add N to the print inbox**. They go into the print inbox in ID order; spools already in the cart are not added twice.
 5. Open the print inbox. Each line has its own **Layout** there, so you can still change single labels and check them in the preview. Print them as one batch.
 
-A search reads at most the 2 000 newest spools. With more spools than that, the list says **Only the newest items were searched.** A word or an ID range does not reach older spools, because the search reads the newest ones only. Open an older spool by typing its ID in **Find a spool** above the list. The hub keeps what it read for 30 seconds, so a spool you just added can take up to 30 seconds to show up in a search.
+A search reads at most the 2 000 newest spools. With more spools than that, the list says **Only a part of the items was searched. To open one that is missing here, enter its ID in the search field above.** A word or an ID range does not reach older spools, because the search reads the newest ones only. Open an older spool by typing its ID in the search field above the list. The hub keeps what it read for 30 seconds, so a spool you just added can take up to 30 seconds to show up in a search.
 
 From a script, `GET /api/v1/lookup/spoolman?q=<words>&page=1&page_size=50` answers the same list (read scope).
 
@@ -192,6 +192,12 @@ The QR code of Classic and Tower keeps modules of whole pixels, at least 0.25 mm
 | QL 38 to 102 mm | 504 bytes and more |
 
 The QR code uses error correction M. Only on P-touch 12 mm tape it uses the lower level L, so that a typical Spoolman link of 43 to 53 bytes, such as `https://spoolman.example.org/spool/show/123` (43 bytes), fits at the same size with modules of at least 2 pixels; a link of more than 53 bytes is refused there. On a sheet cell that is taller than wide, the Classic QR code is made smaller where it would otherwise leave no room for the text; a cell too narrow for the code and a text column refuses the label.
+
+## Item details
+
+`GET /api/v1/lookup/spoolman/{id}/details` answers the facts of one spool for the item page: vendor, filament, material, colour (as `#RRGGBB`, several for a multi-colour filament), the remaining weight in grams, the location and the lot number. A fact Spoolman has no value for is left out, and `image` says whether the spool has a colour swatch.
+
+Spoolman names no person, so there is nothing to hide and no setting for it. The spool's free-text **comment** and its extra fields are never read into the details, because people write names into them. The hub sends only `GET` requests, and an error from Spoolman reaches you as a fixed text without Spoolman's own message.
 
 ## Printing when a spool changes
 

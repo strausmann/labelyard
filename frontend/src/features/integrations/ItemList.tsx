@@ -14,18 +14,26 @@ import { usePrinters, usePrinterStatus, usePrinterStatuses } from "../printers/a
 import { tapeWidthOf } from "../printers/model";
 import { contentTypesFor, defaultContentTypeFor, isSpoolLabel, safeHref, useAppName, useContentTypeLabel, useUsesServerDefaults } from "../lookup/apps";
 import { useInboxErrorText } from "../inbox/errors";
+import { shownId } from "../lookup/shownId";
+import { useKindWord } from "./SearchHitRow";
 import { clampCopies, MAX_COPIES, useCart, type ContentType, type LookupApp } from "../lookup/cart";
 import { ItemPreview } from "../lookup/ItemPreview";
 import { PrinterPicker, usePrinterChoice } from "../lookup/PrinterPicker";
 import { PANEL, PRIMARY_BUTTON, SECONDARY_BUTTON, SECTION_HEADING } from "../ui";
 import { useIsAdmin } from "./api";
-import { byLabelOrder, distinctItems, swatchBackground, useItemList, type LookupHit } from "./listApi";
+import { byLabelOrder, distinctItems, isLowerBound, swatchBackground, useItemList, type LookupHit } from "./listApi";
 
 /** Typing settles for this long before the list asks again. */
 export const FILTER_DEBOUNCE_MS = 300;
 
 const HEADING = { snipeit: msg`All items`, grocy: msg`All items`, spoolman: msg`All spools`, kept: msg`All items` };
-const FILTER_LABEL = { snipeit: msg`Filter the items`, grocy: msg`Filter the items`, spoolman: msg`Filter the spools`, kept: msg`Filter the items` };
+/** The list's own field narrows this list: it asks the hub for the items matching the words (`q`, every word must match). The field above the list searches the integration for hits to open or add one by one. */
+const FILTER_LABEL = {
+  snipeit: msg`Filter this list`,
+  grocy: msg`Filter this list`,
+  spoolman: msg`Filter this list`,
+  kept: msg`Filter this list`,
+};
 const FILTER_HINT = {
   snipeit: msg`Every word must match.`,
   grocy: msg`Every word must match.`,
@@ -35,20 +43,80 @@ const FILTER_HINT = {
 
 const CHECKBOX = "size-5 shrink-0 accent-accent";
 
+/** The words for `app`; an app this build does not know (only `/info` names it) gets the generic ones. */
+const wordsFor = <T,>(table: Record<"snipeit" | "grocy" | "spoolman" | "kept", T>, app: string): T => (table as Partial<Record<string, T>>)[app] ?? table.snipeit;
+
+export interface ItemListProps {
+  app: LookupApp;
+  /** The `q` of the address: it fills the filter, and what is typed there is written back to it. */
+  q?: string | undefined;
+  onQuery?: (q: string | undefined) => void;
+  /** An exact match of this integration stood apart in the search that led here: the count can hold it too. */
+  exact?: boolean;
+  /** "Show all" of the search field above: take this text and go to the list. `n` counts the presses. */
+  jump?: { text: string; n: number } | undefined;
+}
+
 /**
  * The integration's items, newest first, filtered as you type, with checkboxes to put several into the cart at
  * once (#242, #383). The selection survives a new filter, so "bambu", pick three, "elegoo", pick two, add all five.
  */
-export function ItemList({ app }: { app: LookupApp }) {
+export function ItemList({ app, q, onQuery, exact = false, jump }: ItemListProps) {
   const { t } = useMacroLingui();
   const { _ } = useLingui();
   const id = useId();
   const appName = useAppName()(app);
   const admin = useIsAdmin();
   const cart = useCart();
-  const [filter, setFilter] = useState("");
+  const [filter, setFilter] = useState(q ?? "");
   const query = useDebounced(filter.trim(), FILTER_DEBOUNCE_MS);
   const list = useItemList(app, query);
+  // Counts the arrivals with a text (the address brought one, or "Show all" above): each moves the focus and the view here.
+  const [arrival, setArrival] = useState(q ? 1 : 0);
+  // `own` is what this list itself wrote to the address last; anything else there came from outside (a link, back and
+  // forward), and the box follows it. (React's pattern for state that follows an input: set it while rendering.)
+  const [address, setAddress] = useState({ seen: q, own: q });
+  if (address.seen !== q) {
+    setAddress({ seen: q, own: q });
+    if (address.own !== q) {
+      setFilter(q ?? "");
+      if (q) setArrival(arrival + 1);
+    }
+  }
+  const [seenJump, setSeenJump] = useState(jump?.n ?? 0);
+  if (jump && jump.n !== seenJump) {
+    setSeenJump(jump.n);
+    setFilter(jump.text);
+    setArrival(arrival + 1);
+  }
+  useEffect(() => {
+    const typed = filter.trim() === "" ? undefined : filter.trim();
+    if (typed === q) return;
+    // The address changes once the typing rests, like the list itself.
+    const timer = setTimeout(() => {
+      setAddress((current) => ({ ...current, own: typed }));
+      onQuery?.(typed);
+    }, FILTER_DEBOUNCE_MS);
+    return () => clearTimeout(timer);
+  }, [filter, q, onQuery]);
+
+  const section = useRef<HTMLElement>(null);
+  const field = useRef<HTMLInputElement>(null);
+  const heading = useRef<HTMLHeadingElement>(null);
+  useEffect(() => {
+    if (arrival === 0) return;
+    // A desktop goes on in the filter; on a phone that would open the keyboard over the matches, so the heading takes it.
+    const desktop = window.matchMedia?.("(pointer: fine)").matches ?? true;
+    (desktop ? field.current : heading.current)?.focus({ preventScroll: true });
+  }, [arrival]);
+  // The list is below the search field: bring it into view once its matches are there (before that the page is too short).
+  const scrolled = useRef(0);
+  const ready = query === filter.trim() && !list.isPending && !list.isPlaceholderData;
+  useEffect(() => {
+    if (arrival === scrolled.current || !ready) return;
+    scrolled.current = arrival;
+    section.current?.scrollIntoView?.({ block: "start" });
+  }, [arrival, ready]);
   const [selected, setSelected] = useState<ReadonlyMap<string, string>>(new Map());
   const [added, setAdded] = useState<{ added: number; already: number } | null>(null);
   const [addError, setAddError] = useState<string | null>(null);
@@ -86,7 +154,9 @@ export function ItemList({ app }: { app: LookupApp }) {
 
   const pages = list.data?.pages ?? [];
   const items = distinctItems(pages);
-  const total = pages[0]?.total ?? 0;
+  // The newest page's count: an app that does not count (Kept) raises it with every page read.
+  const total = pages[pages.length - 1]?.total ?? 0;
+  const atLeast = isLowerBound(app, list.hasNextPage);
   const truncated = pages.some((p) => p.truncated);
   const shownSelected = items.filter((item) => selected.has(item.id)).length;
   // A row links to its item in the app only with a public web address (#243); without any, an admin is told where to set it.
@@ -161,27 +231,35 @@ export function ItemList({ app }: { app: LookupApp }) {
   const sample = firstChosen !== undefined ? { id: firstChosen, name: selected.get(firstChosen)! } : items[0];
 
   return (
-    <section aria-labelledby={`${id}-h`} className={`${PANEL} flex flex-col gap-4`}>
+    <section ref={section} aria-labelledby={`${id}-h`} className={`${PANEL} flex scroll-mt-20 flex-col gap-4`}>
       <div className="flex flex-wrap items-baseline justify-between gap-x-4 gap-y-1">
-        <h2 id={`${id}-h`} className={SECTION_HEADING}>{_(HEADING[app])}</h2>
+        <h2 ref={heading} id={`${id}-h`} tabIndex={-1} className={`${SECTION_HEADING} outline-none`}>{_(wordsFor(HEADING, app))}</h2>
         {list.data ? (
           <span className="text-small text-ink-2 tabular-nums">
-            {query === "" ? t`${total} in all` : plural(total, { one: "# match", other: "# matches" })}
+            {query === ""
+              ? atLeast
+                ? t`${total}+ in all`
+                : t`${total} in all`
+              : atLeast
+                ? t`${total}+ matches`
+                : plural(total, { one: "# match", other: "# matches" })}
           </span>
         ) : null}
       </div>
+      {exact && q !== undefined && filter.trim() === q ? <p className="text-small text-ink-2">{t`This list can include the exact match, which the search showed apart.`}</p> : null}
 
       <div className="flex flex-col gap-2">
         <input
+          ref={field}
           type="search"
           value={filter}
           onChange={(event) => {
             setFilter(event.target.value);
             setAdded(null);
           }}
-          aria-label={_(FILTER_LABEL[app])}
+          aria-label={_(wordsFor(FILTER_LABEL, app))}
           aria-describedby={`${id}-hint`}
-          placeholder={_(FILTER_LABEL[app])}
+          placeholder={_(wordsFor(FILTER_LABEL, app))}
           enterKeyHint="search"
           autoComplete="off"
           autoCapitalize="none"
@@ -189,7 +267,7 @@ export function ItemList({ app }: { app: LookupApp }) {
           spellCheck={false}
           className={`${FIELD} focus-visible:outline-3 focus-visible:outline-offset-2 focus-visible:outline-link`}
         />
-        <p id={`${id}-hint`} className="text-small text-ink-2">{_(FILTER_HINT[app])}</p>
+        <p id={`${id}-hint`} className="text-small text-ink-2">{_(wordsFor(FILTER_HINT, app))}</p>
       </div>
 
       <PrinterPicker printers={usable} value={printer?.id ?? null} onChange={choose} loading={printers.isPending} statuses={statuses} />
@@ -234,7 +312,8 @@ export function ItemList({ app }: { app: LookupApp }) {
             placeholder={serverDefaults ? t`Default` : undefined}
             onChange={(event) => setCopiesText(event.target.value)}
             onBlur={() => !(serverDefaults && copiesText.trim() === "") && setCopiesText(String(copies))}
-            className={`${FIELD} code w-20`}
+            // Wide enough for the word an empty field shows: a minimum, because the field's own `w-full` beats a width.
+            className={`${FIELD} code w-20 ${serverDefaults ? "min-w-36" : ""}`}
           />
         </label>
         {count > 0 ? (
@@ -316,14 +395,14 @@ export function ItemList({ app }: { app: LookupApp }) {
           ) : null}
 
           {items.length > 0 ? (
-            <ul aria-label={_(HEADING[app])} className={`m-0 flex list-none flex-col p-0 ${list.isPlaceholderData ? "opacity-60" : ""}`}>
+            <ul aria-label={_(wordsFor(HEADING, app))} className={`m-0 flex list-none flex-col p-0 ${list.isPlaceholderData ? "opacity-60" : ""}`}>
               {items.map((item) => (
                 <ItemRow key={item.id} app={app} appName={appName} item={item} checked={selected.has(item.id)} onToggle={(on) => toggle(item, on)} />
               ))}
             </ul>
           ) : null}
 
-          {truncated ? <p className="text-small text-ink-2">{t`Only the newest items were searched. To open an older one, enter its ID in the lookup field above.`}</p> : null}
+          {truncated ? <p className="text-small text-ink-2">{t`Only a part of the items was searched. To open one that is missing here, enter its ID in the search field above.`}</p> : null}
           {list.hasNextPage ? (
             <Button onPress={() => void list.fetchNextPage()} isDisabled={list.isFetchingNextPage} className={`${SECONDARY_BUTTON} self-start`}>
               {list.isFetchingNextPage ? t`Loading…` : t`Show more`}
@@ -337,6 +416,8 @@ export function ItemList({ app }: { app: LookupApp }) {
 
 function ItemRow({ app, appName, item, checked, onToggle }: { app: LookupApp; appName: string; item: LookupHit; checked: boolean; onToggle: (on: boolean) => void }) {
   const { t } = useMacroLingui();
+  const kindWord = useKindWord();
+  const id = shownId(app, item.id);
   const swatch = swatchBackground(item.colors ?? []);
   // The same http(s) check as every other outward link: a stored or hostile address never becomes a `javascript:` href.
   const href = safeHref(item.url);
@@ -349,16 +430,23 @@ function ItemRow({ app, appName, item, checked, onToggle }: { app: LookupApp; ap
   return (
     <li className="flex items-center gap-3 border-t border-line py-2 first:border-t-0">
       <label className="flex min-h-11 min-w-11 items-center justify-center">
-        <input type="checkbox" checked={checked} onChange={(event) => onToggle(event.target.checked)} aria-label={t`Select ${item.name} (#${item.id})`} className={CHECKBOX} />
+        <input type="checkbox" checked={checked} onChange={(event) => onToggle(event.target.checked)} aria-label={id === null ? t`Select ${item.name}` : t`Select ${item.name} (#${item.id})`} className={CHECKBOX} />
       </label>
       <span
         aria-hidden="true"
         className={`size-6 shrink-0 rounded-full border border-line-strong ${swatch ? "" : "bg-sunken"}`}
         style={swatch ? { background: swatch } : undefined}
       />
-      <code className="w-12 shrink-0 text-code tabular-nums" title={item.id}>
-        #{item.id}
-      </code>
+      {/* The column keeps its width, so the names stand in one line; a long id without a break wraps inside it. */}
+      {id === null ? (
+        <span data-item-id className="w-16 shrink-0 text-small text-ink-2 [overflow-wrap:anywhere] sm:w-28">
+          {kindWord(item.kind)}
+        </span>
+      ) : (
+        <code data-item-id className="w-16 shrink-0 text-code tabular-nums [overflow-wrap:anywhere] sm:w-28" title={item.id}>
+          #{item.id}
+        </code>
+      )}
       <span className="flex min-w-0 flex-1 flex-col">
         <Link to="/lookup/$app/$id" params={{ app, id: item.id }} className="truncate font-bold text-ink hover:underline">
           {item.name}

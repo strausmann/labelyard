@@ -53,7 +53,7 @@ Directory of the built web UI that the backend serves. The image sets it; change
 
 Default: empty
 
-Paperless-ngx base address for the connection test under Settings > Integrations.
+Paperless-ngx base address of the connection **default**, used for [ASN labels](/using/asn-labels/) and the connection test under Settings > Integrations.
 
 Also set in the web UI; a value set here wins and locks the field there.
 

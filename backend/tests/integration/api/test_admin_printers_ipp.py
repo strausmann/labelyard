@@ -993,6 +993,40 @@ async def test_probe_log_line_cannot_be_forged_through_the_name(
 
 
 @pytest.mark.asyncio
+async def test_probe_log_line_keeps_the_word_breaks_of_the_name_and_marks_hidden_characters(
+    caplog: pytest.LogCaptureFixture,
+) -> None:
+    """A printer name with a no-break or ideographic space keeps its word break in the log, and a
+    zero-width or bidirectional control shows as ``?`` instead of vanishing."""
+    import logging
+
+    from app.schemas.printer_admin import IppConnection
+    from app.services.printer_admin_service import probe_ipp
+    from app.sheets.errors import IppUnreachableApiError
+
+    with (
+        caplog.at_level(logging.WARNING, logger="app.services.printer_admin_service"),
+        pytest.raises(IppUnreachableApiError),
+    ):
+        await probe_ipp(
+            IppConnection(uri=URI),
+            queue_timeout_s=5,
+            transport_factory=lambda _uri: _unreachable_transport(),
+            log_name="front"
+            + chr(0xA0)
+            + "desk"
+            + chr(0x3000)
+            + "two"
+            + chr(0x200B)
+            + "x"
+            + chr(0x202E)
+            + "y",
+        )
+    (record,) = [r for r in caplog.records if "IPP probe for" in r.getMessage()]
+    assert "IPP probe for front desk two?x?y:" in record.getMessage()
+
+
+@pytest.mark.asyncio
 async def test_half_cut_is_refused_for_a_model_without_a_half_cutter(hub: Hub) -> None:
     headers = await _created(hub)
     refused = await hub.client.post(

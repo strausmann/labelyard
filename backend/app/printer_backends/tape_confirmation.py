@@ -466,6 +466,9 @@ class TapeSendState:
     record: ConfirmationRecord | None = None
     sink: RecordSink | None = None
     labels_sent: int = 0
+    # 1.9.0 P4 (#151): ``send`` was entered since ``mark_unsent``: the raster bytes may have
+    # reached the printer. A stop that cuts a job off before this knows nothing was printed.
+    entered: bool = False
     ipp_jobs: list[tuple[int, int]] = field(default_factory=list)
     detecting: bool = False
     detect_ipp_failed: bool = False
@@ -548,6 +551,10 @@ class TapeSendState:
         except asyncio.CancelledError:
             task.cancel()  # the caller gave up waiting: the write does not outlive the backend
             raise
+
+    def mark_unsent(self) -> None:
+        """A print starts, before its read of the printer: nothing of it has been sent yet."""
+        self.entered = False
 
     def begin(self, *, detect: bool = False) -> None:
         """A new send starts (right after the read before sending)."""
@@ -684,6 +691,7 @@ class TapeSendState:
         raises ``PrintFailedError``. *raw* is the backend's 9100 send. An accepted job is never
         sent again over 9100.
         """
+        self.entered = True  # before the first await: a cancel from here may have printed
         if await self.use_ipp():
             try:
                 job_id = await self.ipp.submit(data, labels, length_mm)

@@ -42,6 +42,13 @@ from uuid import UUID
 
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 
+from app.asn.settle import (
+    ASN_CELL_SOURCE,
+    SettleCause,
+    SettledCell,
+    settle_asn_reservations,
+    settle_pending_without_cell,
+)
 from app.models.job import Job, JobState
 from app.models.sheet import Sheet, SheetCell, SheetTypeVersion
 from app.repositories import sheets as repo
@@ -106,12 +113,21 @@ async def _settle_locked(
     jobs: dict[UUID, Job],
     *,
     actor: str = ACTOR,
+    cause: SettleCause,
+    undecided: Sequence[SheetCell] = (),
 ) -> list[SheetTouched]:
     """Apply the decisions. The caller holds the write lock and commits.
 
     ``id_printed`` and ``feed_mark_printed`` are set only by a decision that moves a cell
     reserved -> used (T5-2): a late or contradicting call finds no reserved row and changes
     nothing. Nothing is committed here, so cells and the flags always land together.
+
+    The ASN reservations of the settled ``paperless-asn`` cells are settled in the same
+    transaction (``settle_asn_reservations``; ``cause`` says why the cells are settled and has no
+    default: ``job_outcome`` with a freed cell deletes the number, so a caller must choose it), so a
+    failure of either rolls back both. A cell of another source costs no query. ``undecided`` are
+    cells of the same call that stay as they are (a sweep spared them): their reservations are not
+    settled with the job.
     """
     now = datetime.now(UTC)
     changed: dict[UUID, list[int]] = {}
@@ -120,6 +136,16 @@ async def _settle_locked(
     margin_rects: dict[UUID, dict[str, int]] = {}
     mark_rects: dict[UUID, dict[str, int]] = {}
     feed_mark_on: set[UUID] = set()
+    await settle_asn_reservations(
+        session,
+        [
+            SettledCell(row.sheet_id, row.cell_no, row.job_id, outcome)
+            for row, outcome in decisions
+            if row.source == ASN_CELL_SOURCE
+        ],
+        cause,
+        undecided={(r.sheet_id, r.cell_no) for r in undecided if r.source == ASN_CELL_SOURCE},
+    )
     for row, outcome in decisions:
         changed.setdefault(row.sheet_id, []).append(row.cell_no)
         if outcome == "free":
@@ -230,7 +256,9 @@ class SheetCellsOutcome:
         async with self._factory() as session, write_transaction(session):
             rows = await repo.reserved_cells_of_job(session, job_id)
             jobs = await repo.jobs_by_id(session, [job_id])
-            touched = await _settle_locked(session, [(r, outcome) for r in rows], jobs)
+            touched = await _settle_locked(
+                session, [(r, outcome) for r in rows], jobs, cause="job_outcome"
+            )
             await session.commit()
         publish_touched(self._bus, touched)
         if touched:
@@ -251,6 +279,9 @@ class SweepReport:
     """Cells of jobs that are still queued or printing."""
     spared: int = 0
     """Cells younger than the grace period whose job has no ``jobs`` row yet."""
+    held: int = 0
+    """Pending ASN reservations older than the grace period that no reserved cell stands behind,
+    held as ``printed`` (``settle_pending_without_cell``)."""
 
 
 def _possibly_printed(*, started: bool, error: str | None) -> bool:
@@ -325,11 +356,13 @@ async def sweep_reservations(
         jobs = await repo.jobs_by_id(session, sorted({r.job_id for r in reserved if r.job_id}))
         cutoff = datetime.now(UTC) - grace
         decisions: list[tuple[SheetCell, Outcome]] = []
+        left: list[SheetCell] = []
         for row in reserved:
             job = jobs.get(row.job_id) if row.job_id is not None else None
             if job is None:
                 if not settle_jobless or _aware(row.updated_at) > cutoff:
                     report.spared += 1
+                    left.append(row)
                 else:
                     # T5-1: the row may have been purged by retention after the page printed,
                     # so "never saved" cannot be told from "printed and forgotten": say so.
@@ -338,9 +371,20 @@ async def sweep_reservations(
             outcome = _decide(job)
             if outcome is None or (keep is not None and keep(job)):
                 report.untouched += 1
+                left.append(row)
             else:
                 decisions.append((row, outcome))
-        touched = await _settle_locked(session, decisions, jobs)
+        touched = await _settle_locked(
+            session, decisions, jobs, cause="job_outcome", undecided=left
+        )
+        # The repair of the crash window (Task 28): a pending ASN reservation that no reserved
+        # cell stands behind. After the cell decisions, whose pass 2 settled the rows of every
+        # decided job; before the commit, so it lands with them.
+        report.held = await settle_pending_without_cell(
+            session,
+            jobs_with_cell={r.job_id for r in reserved if r.job_id is not None},
+            cutoff=cutoff,
+        )
         await session.commit()
     for _, outcome in decisions:
         if outcome == "used":
@@ -350,15 +394,16 @@ async def sweep_reservations(
         else:
             report.freed += 1
     publish_touched(bus, touched)
-    if decisions or (report.spared and settle_jobless):
+    if decisions or report.held or (report.spared and settle_jobless):
         logger.info(
-            "%s: %d used, %d unconfirmed, %d freed, %d untouched, %d spared",
+            "%s: %d used, %d unconfirmed, %d freed, %d untouched, %d spared, %d held",
             name,
             report.used,
             report.unconfirmed,
             report.freed,
             report.untouched,
             report.spared,
+            report.held,
         )
     return report
 
@@ -460,7 +505,9 @@ async def release_job_cells(
             job.finished_at = now
             job.error = CELLS_RELEASED_ERROR  # the row says why it ended
             ended = job
-        touched = await _settle_locked(session, [(r, decided) for r in rows], jobs, actor=actor)
+        touched = await _settle_locked(
+            session, [(r, decided) for r in rows], jobs, actor=actor, cause="job_outcome"
+        )
         if job is not None:
             job.result = {
                 **(job.result or {}),

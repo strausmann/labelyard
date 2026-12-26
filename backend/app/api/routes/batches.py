@@ -12,6 +12,7 @@ from fastapi import APIRouter, Depends, HTTPException, Request
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.api.job_views import job_read
+from app.api.print_errors import with_hub_stopping
 from app.api.tape_guard import require_tape_printer_http
 from app.auth.dependencies import AuthContext, check_printer_access
 from app.auth.ownership import may_see
@@ -237,7 +238,7 @@ _HELD_NOTE = (
         "only after this call, for example after the user checked or changed the tape (#277)."
         + _HELD_NOTE
     ),
-    responses=_RUN_ERRORS,
+    responses=with_hub_stopping(_RUN_ERRORS),
 )
 async def continue_batch(
     batch_id: UUID, http: Request, session: SessionDep, auth: PrintAuthDep
@@ -270,7 +271,7 @@ async def continue_batch(
         "in `skipped_job_ids`. The batch then lists the run's labels (`GET` shows the new jobs). "
         "`from_label` outside the range answers 422 `label_out_of_range`." + _HELD_NOTE
     ),
-    responses={**_RUN_ERRORS, 422: {"description": "`label_out_of_range`."}},
+    responses=with_hub_stopping({**_RUN_ERRORS, 422: {"description": "`label_out_of_range`."}}),
 )
 async def reprint_batch(
     batch_id: UUID,

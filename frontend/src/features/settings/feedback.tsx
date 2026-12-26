@@ -19,6 +19,8 @@ export function useErrorText(): (error: unknown, fallback?: string) => string {
           return t`A secret is saved for the old URL. Enter the secret again to use the new URL.`;
         case "url_required_for_secret":
           return t`Set the URL first; a secret belongs to its URL.`;
+        case "secret_address_required":
+          return t`The secret was sent without the address it belongs to. Reload the page and enter it again.`;
         case "duplicate_slug":
           return t`That slug is already used by another printer.`;
         case "duplicate_name":
@@ -53,7 +55,7 @@ export function useErrorText(): (error: unknown, fallback?: string) => string {
 }
 
 /** A line under a form: what went wrong (alert) or that it worked (status). */
-export function SaveFeedback({ error, saved }: { error: string | null; saved: boolean }) {
+export function SaveFeedback({ error, saved, savedText }: { error: string | null; saved: boolean; savedText?: string | undefined }) {
   const { t } = useLingui();
   if (error) {
     return (
@@ -64,7 +66,7 @@ export function SaveFeedback({ error, saved }: { error: string | null; saved: bo
   }
   return (
     <p role="status" className="min-h-5 text-small text-ink-2">
-      {saved ? t`Saved` : ""}
+      {saved ? (savedText ?? t`Saved`) : ""}
     </p>
   );
 }

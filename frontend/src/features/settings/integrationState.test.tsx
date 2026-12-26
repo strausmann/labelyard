@@ -232,6 +232,8 @@ describe("test result line (#174)", () => {
     await userEvent.click(testButton(card, true));
     const line = await resultLine(card);
     expect(line).toHaveTextContent(/^Funktioniert\s*Zuletzt geprüft\s/);
+    // The time goes on the sentence in lower case: "Zuletzt geprüft gerade eben", not "Zuletzt geprüft Gerade eben".
+    expect(line).toHaveTextContent(/Zuletzt geprüft gerade eben/);
     expect(line).not.toHaveTextContent(/HTTP|200|\bok\b/);
   });
 

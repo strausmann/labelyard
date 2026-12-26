@@ -88,7 +88,7 @@ export function IntegrationSettingsPage() {
           <p className="text-small text-ink-2">
             {status.checked_at ? (
               <Trans>
-                Last checked <RelativeTime iso={status.checked_at} />
+                Last checked <RelativeTime iso={status.checked_at} inSentence />
               </Trans>
             ) : (
               t`Last checked: none yet`

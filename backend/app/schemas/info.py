@@ -47,6 +47,10 @@ class InfoIntegration(BaseModel):
     #: The hub decides how this integration's items are printed (layout and copies); the web UI
     #: leaves both to it (``Capabilities.label_defaults``).
     label_defaults: bool = False
+    #: The fact keys of this integration that name a person (``DetailsPlugin.person_fact_keys``),
+    #: sorted; empty when it has none. The settings page offers the person-names switch (ADR 0080)
+    #: only when this is not empty. Keys only, never a name.
+    person_facts: list[str] = Field(default_factory=list)
 
 
 class Info(BaseModel):

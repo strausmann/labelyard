@@ -2,7 +2,7 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 
 import { Trans, useLingui } from "@lingui/react/macro";
-import { useState } from "react";
+import { useRef, useState } from "react";
 import { Button } from "react-aria-components";
 import { ApiError } from "../../../api/client";
 import { useInfo } from "../../../app/session";
@@ -19,14 +19,23 @@ import { WithSettings } from "../sections";
 import { webUrlHost, webUrlProblem } from "../webUrl";
 import { EXAMPLE_HOST, INTEGRATION_NAMES, SECRET_SUFFIX, type IntegrationApp } from "./apps";
 import { SPOOLMAN_AUTH_KEYS, SPOOLMAN_AUTH_KEY_LIST, SpoolmanAuthFields, activeSecretKey, authMode } from "./SpoolmanAuthFields";
-import { ACTION_BAR } from "./styles";
+import { ItemDetailsPanel } from "./ItemDetailsPanel";
+import { ConflictNote } from "./ConnectionEditor";
+import { NOTE_BOX, useAddressSavedText, useShowNote } from "./editorKit";
+import { PaperlessConnections } from "./PaperlessConnections";
+import { addressRow, changedMeanwhile, conflictKey, readSettingsNow, settingText, typesSecret, withShownAddress, type Meanwhile } from "./saveCheck";
+import { ACTION_BAR, ACTION_BAR_LOOSE } from "./styles";
 import { useCheckNow } from "./useIntegrationStatus";
 import { useUnsavedGuard } from "./useUnsavedGuard";
 
 const isRedirect = (status: number | null | undefined): boolean => status != null && status >= 300 && status < 400;
 
-/** The connection of one integration: the address the hub uses, the public web address, the secret, the timeout, and the test. */
+/**
+ * The connection of one integration: the address the hub uses, the public web address, the secret, the timeout, and the test.
+ * Paperless has several connections, each with its series, and its own page for them.
+ */
 export function ConnectionTab({ app }: { app: IntegrationApp }) {
+  if (app === "paperless") return <PaperlessConnections />;
   return <WithSettings>{(views) => <ConnectionForm app={app} views={views} />}</WithSettings>;
 }
 
@@ -36,12 +45,25 @@ function ConnectionForm({ app, views }: { app: IntegrationApp; views: SettingVie
   // The probe's detail in words, unless it only repeats the status shown next to it ("HTTP 302 HTTP 302").
   const distinctDetail = (result: IntegrationTestResult) => probeDetailText(result, (d) => i18n._(d));
   const errorText = useErrorText();
-  const draft = useSettingsDraft(views);
+  const addressSavedText = useAddressSavedText();
+  // Once something is typed the form stays on the values it was typed into: the settings are read again in the background
+  // (focus, an event) and would move an untouched address under the person, and a secret typed beside it would go to an address
+  // never seen. With nothing typed it follows them again.
+  const [held, setHeld] = useState<SettingView[] | null>(null);
+  const draft = useSettingsDraft(held ?? views);
+  if (held !== null && !draft.hasEdits) setHeld(null);
   const save = useSaveSettings();
   const test = useTestIntegration(app);
   const checkNow = useCheckNow();
   const info = useInfo().data?.integrations.find((i) => i.name === app);
   const [saved, setSaved] = useState(false);
+  // The address said after a save that could not read the hub first.
+  const [savedAddress, setSavedAddress] = useState<string | null>(null);
+  const [checking, setChecking] = useState(false);
+  // What someone else changed meanwhile; `seen` makes a second press on the same button the decision to go on.
+  const [conflict, setConflict] = useState<{ found: Meanwhile[]; action: "save" | "test" } | null>(null);
+  const seen = useRef<string | null>(null);
+  const notes = useShowNote(conflict);
   // What the last test ran against: a result only describes the configuration it tested.
   const [testedSignature, setTestedSignature] = useState<string | null>(null);
   // When the last test answered; the hub's answer carries no time of its own.
@@ -58,9 +80,13 @@ function ConnectionForm({ app, views }: { app: IntegrationApp; views: SettingVie
   const mode = authMode(draft);
   const authKeys = isSpoolman ? [SPOOLMAN_AUTH_KEYS.mode, ...(mode === "basic" ? [SPOOLMAN_AUTH_KEYS.username, SPOOLMAN_AUTH_KEYS.password] : mode === "header" ? [SPOOLMAN_AUTH_KEYS.headerName, SPOOLMAN_AUTH_KEYS.headerValue] : [])] : [];
   const connectionKeys = [urlKey, ...(isSpoolman ? authKeys : secretKey ? [secretKey] : []), timeoutKey];
-  // Paperless prints no items, so its settings carry no web address and the field is not offered.
   const webUrlView = draft.view(webUrlKey);
-  const keys = [...connectionKeys, ...(webUrlView ? [webUrlKey] : [])];
+  // The person-names switch (ADR 0080): offered when /info lists a person fact for this integration and the hub has the
+  // setting. It is saved with the page but is no part of the connection, so a test never carries it.
+  const personKey = `integrations.${app}.show_person_names`;
+  const personView = draft.view(personKey);
+  const showDetails = (info?.person_facts?.length ?? 0) > 0 && personView !== undefined;
+  const keys = [...connectionKeys, ...(webUrlView ? [webUrlKey] : []), ...(showDetails ? [personKey] : [])];
   const urlView = draft.view(urlKey);
   const secretView = secretKey ? draft.view(secretKey) : undefined;
 
@@ -79,28 +105,74 @@ function ConnectionForm({ app, views }: { app: IntegrationApp; views: SettingVie
   const webUrlNow = String(draft.valueOf(webUrlKey) ?? "");
   const webUrlRefusal = webUrlView && !webUrlView.locked ? webUrlProblem(webUrlNow) : null;
   const canSave = dirty && invalid.length === 0 && webUrlRefusal === null && !secretRequired && !secretRefused;
+  // A typed secret travels with the address the form shows (see `saveCheck.ts`).
+  const secretTyped = typesSecret(values, secretKey);
+  const shownUrl = String(draft.valueOf(urlKey));
 
-  const doSave = () =>
-    new Promise<boolean>((resolve) => {
-      setSaved(false);
-      // What this save carries: an edit typed while it is in flight is not in it and must outlive it.
-      const sent = draft.snapshot([...keys, ...SPOOLMAN_AUTH_KEY_LIST]);
-      save.mutate(values, {
-        onSuccess: () => {
-          draft.clearSettled(sent);
-          setSaved(true);
-          resolve(true);
-        },
-        onError: () => resolve(false),
-      });
-    });
+  /** Whether someone else changed what is about to be sent, and it is said now: nothing goes until the next press. */
+  const heldBack = (found: Meanwhile[], action: "save" | "test"): boolean => {
+    if (found.length === 0 || seen.current === conflictKey(found)) return false;
+    seen.current = conflictKey(found);
+    setConflict({ found, action });
+    return true;
+  };
+
+  const doSave = async (): Promise<boolean> => {
+    setSaved(false);
+    setSavedAddress(null);
+    // What this save carries: an edit typed while it is in flight is not in it and must outlive it.
+    const sent = draft.snapshot([...keys, ...SPOOLMAN_AUTH_KEY_LIST]);
+    const opened = held ?? views;
+    const labelOf: Record<string, string> = {
+      [urlKey]: label("url"),
+      [webUrlKey]: t`Public web address`,
+      [timeoutKey]: label("timeout"),
+      [SPOOLMAN_AUTH_KEYS.mode]: t`Authentication`,
+      [SPOOLMAN_AUTH_KEYS.username]: t`Username`,
+      [SPOOLMAN_AUTH_KEYS.headerName]: t`Header name`,
+    };
+    const overwritten = Object.keys(values).filter((key) => key in labelOf);
+    let readFailed = false;
+    if (overwritten.length > 0 || secretTyped) {
+      setChecking(true);
+      try {
+        const fresh = await readSettingsNow();
+        const compared = overwritten.map((key) => {
+          const now = settingText(fresh, key);
+          const typed = String(values[key] ?? "");
+          return draft.view(key)?.kind === "url" ? addressRow(labelOf[key]!, settingText(opened, key), now, typed) : { field: labelOf[key]!, was: settingText(opened, key), now, typed };
+        });
+        // The address is compared whenever a secret goes with it, changed by this person or not.
+        if (secretTyped && !(urlKey in values)) compared.push(addressRow(labelOf[urlKey]!, settingText(opened, urlKey), settingText(fresh, urlKey), shownUrl));
+        if (heldBack(changedMeanwhile(compared), "save")) return false;
+      } catch {
+        /* the read failed: the save goes on, and the address in the request binds the secret */
+        readFailed = true;
+      } finally {
+        setChecking(false);
+      }
+    }
+    try {
+      const fresh = await save.mutateAsync(withShownAddress(values, secretTyped, urlView, shownUrl));
+      draft.clearSettled(sent);
+      // What was typed meanwhile is now typed into the saved values.
+      setHeld(fresh);
+      setSaved(true);
+      setConflict(null);
+      seen.current = null;
+      if (readFailed && secretTyped && !urlView!.locked && !(urlKey in values)) setSavedAddress(shownUrl.trim());
+      return true;
+    } catch {
+      return false;
+    }
+  };
   const guard = useUnsavedGuard(dirty, { save: doSave, canSave });
   if (!urlView) return null;
 
   const linksShown = Boolean(webUrlView?.is_set && String(webUrlView.value ?? "") !== "");
   const savedHost = webUrlView ? webUrlHost(String(webUrlView.value ?? "")) : null;
   const savedInSettings = urlView.is_set && (!secretView || secretView.is_set);
-  // One source with the sidebar: /api/v1/info says whether the integration is usable (Paperless has no entry there).
+  // One source with the sidebar: /api/v1/info says whether the integration is usable.
   const configured = info ? info.configured : savedInSettings;
   const savedButUnusable = !configured && (urlView.is_set || Boolean(secretView?.is_set));
   // The probe uses URL, secret and timeout. A secret's value is not readable here, only that one is present.
@@ -166,93 +238,113 @@ function ConnectionForm({ app, views }: { app: IntegrationApp; views: SettingVie
   const refusedKeys = shownErrorKeys.filter((key) => fieldRefusal(key) !== null);
   const authErrors = Object.fromEntries(SPOOLMAN_AUTH_KEY_LIST.map((key) => [key, fieldRefusal(key)]));
 
+  const runTest = async () => {
+    // An address the container sets cannot travel with the secret, so it goes to whatever the container says now: that is
+    // compared first, as Save does it, and the form may have been open for a long time.
+    if (secretTyped && urlView.locked) {
+      setChecking(true);
+      try {
+        const now = settingText(await readSettingsNow(), urlKey);
+        if (heldBack(changedMeanwhile([addressRow(label("url"), settingText(held ?? views, urlKey), now, shownUrl)]), "test")) return;
+      } catch {
+        /* the read failed: the test goes on */
+      } finally {
+        setChecking(false);
+      }
+    }
+    setTestedSignature(signature);
+    // A working connection is news for the header and the overview: the hub probes again and they follow.
+    test.mutate(withShownAddress(probe.values, secretTyped, urlView, shownUrl), {
+      onSuccess: (result) => {
+        setCheckedAt(new Date().toISOString());
+        if (result.ok) checkNow.mutate();
+      },
+    });
+  };
+
   const change = (key: string) => (value: string | boolean | null) => {
     setSaved(false);
+    // The person edited: what the next press would overwrite is a new question, so the note comes again.
+    setConflict(null);
+    seen.current = null;
+    if (held === null) setHeld(views);
     // A refusal belongs to the value it refused; typing again takes it away.
     if (save.isError) save.reset();
     // The web address is not part of the connection: editing it leaves the test result as it is.
-    if (key !== webUrlKey) test.reset();
+    if (key !== webUrlKey && key !== personKey) test.reset();
     draft.set(key, value);
   };
 
   return (
-    <div role="group" aria-label={name} className={`${PANEL} flex flex-col gap-5`}>
-      <div className="flex flex-wrap items-center gap-x-4 gap-y-1">
-        <StatusBadge state={header.state} label={header.label} />
-        {webUrlView ? <StatusBadge state={webUrlRefusal ? "bad" : linksShown ? "ok" : "idle"} label={webUrlRefusal ? t`Not saved` : linksShown ? t`Links shown` : t`No links shown`} /> : null}
+    // With the "Item details" panel the page is two panels and the bar below them (the approved mockup); without it the
+    // connection, the bar and the results share the one panel, as before.
+    <div role="group" aria-label={name} className={showDetails ? "flex flex-col gap-4" : `${PANEL} flex flex-col gap-5`}>
+      <div className={showDetails ? `${PANEL} flex flex-col gap-5` : "contents"}>
+        <div className="flex flex-wrap items-center gap-x-4 gap-y-1">
+          <StatusBadge state={header.state} label={header.label} />
+          {webUrlView ? <StatusBadge state={webUrlRefusal ? "bad" : linksShown ? "ok" : "idle"} label={webUrlRefusal ? t`Not saved` : linksShown ? t`Links shown` : t`No links shown`} /> : null}
+        </div>
+        {savedButUnusable ? (
+          <p className="text-small text-ink-2">
+            {t`Saved values exist, but this integration cannot be used yet. A secret may belong to another URL or may not be readable with the current secret key, or the URL is missing. Enter the secret again.`}
+          </p>
+        ) : null}
+        <div className="grid items-start gap-5 md:grid-cols-2">
+          <SettingField
+            view={urlView}
+            label={label("url")}
+            value={draft.valueOf(urlKey)}
+            onChange={change(urlKey)}
+            description={t`The base address of ${name}, without /api, for example ${`https://${EXAMPLE_HOST[app]}.example.invalid`}. Internal. Only admins see this address.`}
+            envName={envName("URL")}
+            error={fieldRefusal(urlKey)}
+          />
+          {webUrlView ? (
+            <div className="flex flex-col gap-2">
+              <SettingField
+                view={webUrlView}
+                label={t`Public web address`}
+                value={draft.valueOf(webUrlKey)}
+                onChange={change(webUrlKey)}
+                description={
+                  app === "kept"
+                    ? t`The address people reach ${name} on. The hub builds the links in the app from it, and the QR code of every ${name} label is this address followed by /l/ and the item's code. Empty: no link is shown, and no ${name} label is printed. The address the hub itself uses is often internal and does not open on a phone, so it is never printed, and this setting never changes it.`
+                    : t`The address people reach ${name} on. The hub builds the links in the app from it, and — once it is set — the QR codes on printed labels too. Empty: no link is shown, and printed codes keep working as they do now. It never changes the address the hub itself uses.`
+                }
+                error={webUrlRefusal ? refusal(webUrlRefusal) : fieldRefusal(webUrlKey)}
+                envName={envName("WEB_URL")}
+              />
+              {savedHost && !draft.isDirty(webUrlKey) ? (
+                <p className="text-small text-ink-2">
+                  <Trans>
+                    Links open on <span className="font-mono text-ink">{savedHost}</span>
+                  </Trans>
+                </p>
+              ) : null}
+              {!webUrlView.locked && (webUrlNow !== "" || linksShown) ? (
+                <Button onPress={() => change(webUrlKey)("")} className={`${SECONDARY_BUTTON} self-start`}>
+                  {t({ message: "Clear", context: "public web address" })}
+                </Button>
+              ) : null}
+            </div>
+          ) : null}
+          {secretView && secretKey && !isSpoolman ? (
+            <SettingField view={secretView} label={label("secret")} value={draft.valueOf(secretKey)} onChange={change(secretKey)} required={secretRequired || secretRefused} />
+          ) : null}
+          {isSpoolman ? (
+            <SpoolmanAuthFields draft={draft} onChange={change} errors={authErrors} requiredKey={secretRequired || secretRefused ? secretKey : null} envName={envName} />
+          ) : null}
+          {draft.view(timeoutKey) ? (
+            <SettingField view={draft.view(timeoutKey)!} label={label("timeout")} value={draft.valueOf(timeoutKey)} onChange={change(timeoutKey)} error={fieldRefusal(timeoutKey)} />
+          ) : null}
+        </div>
       </div>
-      {savedButUnusable ? (
-        <p className="text-small text-ink-2">
-          {t`Saved values exist, but this integration cannot be used yet. A secret may belong to another URL or may not be readable with the current secret key, or the URL is missing. Enter the secret again.`}
-        </p>
-      ) : null}
-      <div className="grid items-start gap-5 md:grid-cols-2">
-        <SettingField
-          view={urlView}
-          label={label("url")}
-          value={draft.valueOf(urlKey)}
-          onChange={change(urlKey)}
-          description={t`The base address of ${name}, without /api, for example ${`https://${EXAMPLE_HOST[app]}.example.invalid`}. Internal. Only admins see this address.`}
-          envName={envName("URL")}
-          error={fieldRefusal(urlKey)}
-        />
-        {webUrlView ? (
-          <div className="flex flex-col gap-2">
-            <SettingField
-              view={webUrlView}
-              label={t`Public web address`}
-              value={draft.valueOf(webUrlKey)}
-              onChange={change(webUrlKey)}
-              description={
-                app === "kept"
-                  ? t`The address people reach ${name} on. The hub builds the links in the app from it, and the QR code of every ${name} label is this address followed by /l/ and the item's code. Empty: no link is shown, and no ${name} label is printed. The address the hub itself uses is often internal and does not open on a phone, so it is never printed, and this setting never changes it.`
-                  : t`The address people reach ${name} on. The hub builds the links in the app from it, and — once it is set — the QR codes on printed labels too. Empty: no link is shown, and printed codes keep working as they do now. It never changes the address the hub itself uses.`
-              }
-              error={webUrlRefusal ? refusal(webUrlRefusal) : fieldRefusal(webUrlKey)}
-              envName={envName("WEB_URL")}
-            />
-            {savedHost && !draft.isDirty(webUrlKey) ? (
-              <p className="text-small text-ink-2">
-                <Trans>
-                  Links open on <span className="font-mono text-ink">{savedHost}</span>
-                </Trans>
-              </p>
-            ) : null}
-            {!webUrlView.locked && (webUrlNow !== "" || linksShown) ? (
-              <Button onPress={() => change(webUrlKey)("")} className={`${SECONDARY_BUTTON} self-start`}>
-                {t({ message: "Clear", context: "public web address" })}
-              </Button>
-            ) : null}
-          </div>
-        ) : null}
-        {secretView && secretKey && !isSpoolman ? (
-          <SettingField view={secretView} label={label("secret")} value={draft.valueOf(secretKey)} onChange={change(secretKey)} required={secretRequired || secretRefused} />
-        ) : null}
-        {isSpoolman ? (
-          <SpoolmanAuthFields draft={draft} onChange={change} errors={authErrors} requiredKey={secretRequired || secretRefused ? secretKey : null} envName={envName} />
-        ) : null}
-        {draft.view(timeoutKey) ? (
-          <SettingField view={draft.view(timeoutKey)!} label={label("timeout")} value={draft.valueOf(timeoutKey)} onChange={change(timeoutKey)} error={fieldRefusal(timeoutKey)} />
-        ) : null}
-      </div>
-      <div className={ACTION_BAR}>
-        <Button
-          onPress={() => {
-            setTestedSignature(signature);
-            // A working connection is news for the header and the overview: the hub probes again and they follow.
-            test.mutate(probe.values, {
-              onSuccess: (result) => {
-                setCheckedAt(new Date().toISOString());
-                if (result.ok) checkNow.mutate();
-              },
-            });
-          }}
-          isDisabled={testing || probe.invalid.length > 0}
-          className={SECONDARY_BUTTON}
-        >
+      {showDetails && personView ? <ItemDetailsPanel app={app} value={Boolean(draft.valueOf(personKey))} onChange={change(personKey)} /> : null}
+      <div className={showDetails ? ACTION_BAR_LOOSE : ACTION_BAR}>
+        <Button onPress={() => void runTest()} isDisabled={testing || checking || probe.invalid.length > 0} className={SECONDARY_BUTTON}>
           {testing ? t`Testing…` : t`Test connection`}
         </Button>
-        <Button isDisabled={!canSave || save.isPending} onPress={() => void doSave()} className={PRIMARY_BUTTON}>
+        <Button isDisabled={!canSave || checking || save.isPending} onPress={() => void doSave()} className={PRIMARY_BUTTON}>
           {t`Save`}
         </Button>
         {dirty ? <StatusBadge state="warn" label={t`Unsaved`} /> : null}
@@ -272,14 +364,17 @@ function ConnectionForm({ app, views }: { app: IntegrationApp; views: SettingVie
           )}
           {checkedAt ? (
             <span className="text-small text-ink-2">
-              {t`Last checked`} <RelativeTime iso={checkedAt} />
+              {t`Last checked`} <RelativeTime iso={checkedAt} inSentence />
             </span>
           ) : null}
         </div>
       ) : test.isError ? (
         <p role="alert">{errorText(test.error, t`The test could not be run.`)}</p>
       ) : null}
-      <SaveFeedback error={save.isError && refusedKeys.length === 0 && !secretRefused ? errorText(save.error) : null} saved={saved} />
+      <div ref={notes} className={`flex flex-col gap-5 empty:hidden ${NOTE_BOX}`}>
+        {conflict ? <ConflictNote found={conflict.found} kind="connection" action={conflict.action} /> : null}
+      </div>
+      <SaveFeedback error={save.isError && refusedKeys.length === 0 && !secretRefused ? errorText(save.error) : null} saved={saved} savedText={savedAddress === null ? undefined : addressSavedText(savedAddress)} />
       {guard}
     </div>
   );

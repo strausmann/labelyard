@@ -101,8 +101,8 @@ test.describe.serial("scan", () => {
     await search.fill("workshop");
     const printer = page.getByRole("option", { name: /Workshop PT-P750W/ });
     await expect(printer).toBeVisible();
-    // Integration lookups stay first.
-    await expect(page.getByRole("option").first()).toContainText("Look up workshop in");
+    // The search across integrations stays first (a name is searched, not looked up as an ID).
+    await expect(page.getByRole("option").first()).toContainText("Search all integrations for workshop");
     await shot(page, "task-14-search-desktop.png");
     await printer.click();
     await expect(page).toHaveURL(/\/printers\/[0-9a-f-]{36}$/);

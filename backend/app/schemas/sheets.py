@@ -823,6 +823,14 @@ class SheetSummary(BaseModel):
             "back misses nothing."
         ),
     )
+    asn: bool = Field(
+        default=False,
+        description=(
+            "A sheet the Paperless ASN job printed. Only that job puts labels on it: every other "
+            "print onto it answers 409 `sheet_reserved_for_asn`, and no automatic choice picks "
+            "it. A hand mark on it is allowed. Sheets from before 1.9.0 are `false`."
+        ),
+    )
 
     @field_serializer("last_used_at")
     def _ser_last_used(self, dt: datetime | None, info: Any) -> str | None:

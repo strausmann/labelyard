@@ -17,6 +17,7 @@ import sys
 import tempfile
 from pathlib import Path
 from types import ModuleType
+from unittest import mock
 
 import pytest
 from app.printer_backends.post_send import HARD_ERROR_FLAGS
@@ -31,13 +32,15 @@ _NOT_BLOCKING = {PrinterError.WEAK_BATTERIES, PrinterError.PRINTER_IN_USE}
 
 
 def _load_bridge() -> ModuleType:
-    os.environ.setdefault("STATE_DIRECTORY", tempfile.mkdtemp(prefix="bridge-state-"))
     spec = importlib.util.spec_from_file_location("ptouch_bridge_under_test", _BRIDGE)
     assert spec is not None
     assert spec.loader is not None
     module = importlib.util.module_from_spec(spec)
     sys.modules[spec.name] = module
-    spec.loader.exec_module(module)
+    # The bridge reads ``STATE_DIRECTORY`` once, at import; the worker's environment keeps none.
+    with mock.patch.dict(os.environ):
+        os.environ.setdefault("STATE_DIRECTORY", tempfile.mkdtemp(prefix="bridge-state-"))
+        spec.loader.exec_module(module)
     return module
 
 

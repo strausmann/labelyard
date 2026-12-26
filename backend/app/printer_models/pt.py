@@ -447,6 +447,12 @@ class _PTPQueuePrinter:
         get = getattr(type(self._backend), "roll_at_send", None)
         return None if get is None else get(self._backend)
 
+    def send_began(self) -> bool:
+        """1.9.0 P4 (#151): the print being sent has reached its send (it may have printed).
+        A backend that cannot say counts as "has": a stop then records the job as unknown."""
+        began = getattr(type(self._backend), "send_began", None)
+        return True if began is None else bool(began(self._backend))
+
     async def check_status(self) -> None:
         """#277: the status check after each group of a tape run (``check_after_send``)."""
         await self.check_after_send()

@@ -25,6 +25,7 @@ from app.printer_backends.exceptions import (
 )
 from app.services.errors import (
     AmbiguousLookupError,
+    HubStoppingError,
     LookupDeadlineError,
     LookupTooBroadError,
     WebAddressRequiredError,
@@ -62,7 +63,17 @@ SAMPLES: dict[type[Exception], Exception] = {
     ),
     LookupTooBroadError: LookupTooBroadError("matches 3000 rows"),
     WebAddressRequiredError: WebAddressRequiredError(),
+    HubStoppingError: HubStoppingError(),
 }
+
+
+def test_a_stopping_hub_is_503_hub_stopping_with_one_fixed_text() -> None:
+    """1.9.0 P4 (#151): every way into the queue answers it from the moment of SIGTERM."""
+    known = describe_print_error(HubStoppingError())
+
+    assert (known.status, known.code) == (503, "hub_stopping")
+    assert "stopping" in known.message and "try again" in known.message.lower()
+    assert known.detail is None and known.log_detail is None
 
 
 def test_every_known_class_is_described() -> None:

@@ -45,6 +45,21 @@ export class ApiError extends Error {
 }
 
 let csrfToken: string | null = null;
+let hubClockOffset: number | null = null;
+
+/**
+ * The hub's clock minus the browser's, in milliseconds, from the `Date` header of the last answer (it counts whole seconds, so
+ * the hub's time is at most a second more than this says). `null` until an answer carried one. A time the hub wrote (the
+ * creation of a job) is compared with a time of this browser through it, never by a guessed margin.
+ */
+export const hubClockOffsetMs = (): number | null => hubClockOffset;
+
+function noteHubTime(header: string | null | undefined): void {
+  if (!header) return;
+  const time = Date.parse(header);
+  if (!Number.isNaN(time)) hubClockOffset = time - Date.now();
+}
+
 /**
  * What the server said when asked whether the session is still there: `valid`, `signed_out`
  * (definitive), or `unknown` (no definitive answer: network error, 5xx).
@@ -210,6 +225,7 @@ export async function apiFetchWithHeaders<T>(path: string, init: ApiInit = {}): 
 
   // Every API response names the server version; a page built for another one offers the update (#288).
   noteServerVersion(response.headers?.get(VERSION_HEADER));
+  noteHubTime(response.headers?.get("Date"));
 
   if (!response.ok) {
     const body = await readBody(response);

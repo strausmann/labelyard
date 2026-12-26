@@ -43,6 +43,7 @@ from app.schemas.sheet_print import (
     SheetPrintRequest,
     SheetRawLabelData,
 )
+from app.services.errors import HUB_STOPPING_CODE, HUB_STOPPING_MESSAGE, HubStoppingError
 from app.services.job_store import JobStore
 from app.services.lookup_service import AppLookupService
 from app.services.page_jobs import notify_ended
@@ -56,6 +57,7 @@ from app.sheets.errors import (
     SheetDiscardedError,
     SheetNotFoundError,
     SheetPrinterDisabledError,
+    SheetReservedForAsnError,
 )
 from app.sheets.print_service import ItemHint
 
@@ -69,8 +71,14 @@ STOP_BUDGET_S = 2.0
 _FAILED_FALLBACK = "The label could not be printed onto a sheet."
 _INTERRUPTED_MESSAGE = "The hub stopped before the label was handed to the printer."
 
-# The chosen sheet had no free cell any more once the lock was held: choose once more.
-_SHEET_GONE = (InsufficientCellsError, SheetDiscardedError, SheetNotFoundError)
+# The chosen sheet had no free cell any more once the lock was held, or was tagged ASN since the
+# choice (ADR 0084): choose once more.
+_SHEET_GONE = (
+    InsufficientCellsError,
+    SheetDiscardedError,
+    SheetNotFoundError,
+    SheetReservedForAsnError,
+)
 
 
 async def choose_grocy_sheet(
@@ -83,11 +91,17 @@ async def choose_grocy_sheet(
     counts by ``(len(code), code)``. That is the print page's rule (``fittingFirst``) for one
     label. ``exclude``: codes not to choose (the sheet a first try was refused on). An unknown
     type has no sheets.
+
+    A sheet the ASN job printed (``Sheet.asn``) is never chosen: it takes no other label (ADR
+    0084). The Kept deliveries choose through this function as well (``source="kept"`` of
+    ``GrocySheetLabels.accept``), so one filter covers both.
     """
     sheet_type = await types_repo.get_by_key(session, type_key)
     if sheet_type is None:
         return None
-    rows = await repo.list_with_counts(session, type_id=sheet_type.id, sheet_state="active")
+    rows = await repo.list_with_counts(
+        session, type_id=sheet_type.id, sheet_state="active", asn=False
+    )
     candidates: list[tuple[int, int, str]] = []
     for sheet, _type, version, used, reserved, unconfirmed in rows:
         if sheet.code in exclude:
@@ -150,6 +164,9 @@ class GrocySheetLabels:
         the row and the page payload of the hand-off carry it. ``source``: the integration the label
         comes from (``grocy`` or ``kept``): the label data, the payload's ``source`` (a retry reads
         it) and, in ``_complete``, the sheet's source, actor and item hint."""
+        gate = getattr(self._queue, "require_accepting", None)
+        if gate is not None:
+            gate()  # 503 before the row: the hub was told to stop (1.9.0 P4, #151)
         label = LabelData(
             source_app=source,
             title=raw.title,
@@ -323,6 +340,10 @@ class GrocySheetLabels:
     async def _fail(self, job_id: UUID, printer_id: UUID, exc: Exception) -> None:
         if isinstance(exc, SheetApiError):
             code, message, detail = exc.error_code, exc.message, exc.detail
+        elif isinstance(exc, HubStoppingError):
+            # The stop came after the row was stored: nothing was sent, the reservation is freed
+            # by ``print_sheets``; the operator prints the label again after the restart.
+            code, message, detail = HUB_STOPPING_CODE, HUB_STOPPING_MESSAGE, None
         else:
             code, message, detail = "internal_error", _FAILED_FALLBACK, None
             # The type only: a database error quotes its parameters, the label data (266-13).

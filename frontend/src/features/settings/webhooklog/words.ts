@@ -71,6 +71,8 @@ export function useLogWords() {
         return t`The label asks for more than 10 copies, so nothing was done.`;
       case "admission_busy":
         return t`Too many labels arrived at once, so this one was not handled and nothing was printed. Use Try again in Kept.`;
+      case "hub_stopping":
+        return t`The hub was stopping, so this label was not handled and nothing was printed. Use Try again in Kept once the hub is back.`;
       case "rate_limited":
         return t`Kept sent more than 120 labels in a minute. Try again in a moment.`;
       case "storage_failed":

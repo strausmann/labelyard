@@ -543,3 +543,25 @@ describe("the cells of a sheet (#248)", () => {
     expect(request.items[0]!.data!.qr_payload).toBeUndefined();
   });
 });
+
+describe("a cell of an ASN label", () => {
+  // The hub refuses the source `paperless-asn` in a print request, so the panel does not offer a button that always fails.
+  it("offers no Print again and says how the label is printed again instead", async () => {
+    const asnLabel = label(7, {
+      label: {
+        source: "paperless-asn",
+        ref: "107",
+        purpose: null,
+        content_type: "qr_one_line",
+        label_data: { source_app: "paperless", title: "ASN00107", primary_id: "ASN00107", qr_payload: "ASN00107", secondary: [] },
+        layout: { requested_content_type: "qr_one_line", mapped: false },
+      },
+    });
+    const withAsn = { ...sheetWithCells(), cells: [...cells(), base(7, { source: "paperless-asn", ref: "107", printed_at: "2026-11-19T10:42:00Z", summary: { first_line: "ASN00107", content_type: "qr_one_line" } })] };
+    await open(PRINT_SESSION, { [`GET ${SHEET}`]: withAsn, [`GET ${SHEET}/cells/7`]: asnLabel, [`GET ${SHEET}/cells/7/preview.png`]: () => pngResponse() });
+    await userEvent.click(gridCell(7));
+    const region = await screen.findByRole("region", { name: "Cell 7" });
+    expect(await within(region).findByText(/An ASN label is not printed again on its own/)).toBeVisible();
+    expect(within(region).queryByRole("button", { name: "Print again" })).toBeNull();
+  });
+});

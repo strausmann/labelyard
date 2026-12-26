@@ -10,12 +10,17 @@ at the printer). The sequence:
    error, any blocking reason, or ``printer-is-accepting-jobs = false``
    raises ``Deferred``; the job never left ``queued`` (there is no ``PRINTING -> QUEUED``
    edge) and the queue holds it and pauses the printer.
-2. ``mark_printing`` and ``result = {"phase": "uploading", "started": false}``.
+2. ``mark_printing`` and ``result = {"phase": "rendering", "started": false}``.
 3. Render the page from the payload (in a thread). A render error ends ``failed/render_failed``,
    a render past ``LABELYARD_RENDER_TIMEOUT_S`` ends ``failed/render_timeout`` (#293), as
    does a job whose key has a stuck render already; no render slot free in time ends
-   ``failed/render_unavailable``.
-4. Print-Job. The error contract is in ``app.printer_backends.ipp.errors``: nothing sent or a
+   ``failed/render_unavailable``. A stop or a crash while the page is drawn leaves the row
+   ``printing`` in phase ``rendering``: nothing reached the printer, and the next start ends it
+   ``failed``/``not_started`` (``PrintQueue._recover_in_flight_page_jobs``), freeing its cells.
+4. ``result["phase"] = "uploading"`` is written (a cut-off from here is unknown), then Print-Job.
+   A stop (``PrintQueue.stop``) waits for this phase, until its deadline, and cuts every other
+   phase at once (``upload_in_flight``); the upload is the only one whose cut costs something.
+   The error contract is in ``app.printer_backends.ipp.errors``: nothing sent or a
    refusal ends ``failed`` with ``started=False`` (``ipp_unreachable``, ``ipp_busy``,
    ``ipp_rejected``); an exchange that broke after the document went out, or an unusable
    answer, ends ``failed/interrupted`` with ``started=True`` persisted (the page may print).
@@ -54,7 +59,7 @@ from __future__ import annotations
 import asyncio
 import logging
 from collections.abc import Awaitable, Callable
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from typing import Any, Literal
 from uuid import UUID
 
@@ -157,6 +162,14 @@ class _Active:
     identity_verified: bool = True
     """False for a resumed job until a poll showed that the printer's job is the hub's own:
     nothing (Cancel-Job) is sent to the id before that."""
+    phase: str = "starting"
+    """``starting`` (``mark_printing`` not written yet), ``rendering``, ``uploading``: where the
+    job is until the document is out. It is not moved on when the printer holds the job
+    (``result["phase"]`` says ``tracking`` then): ``document_out`` carries that fact. A stop reads
+    it (``PageJobRunner.upload_in_flight``): only an upload is waited for."""
+    document_out: asyncio.Event = field(default_factory=asyncio.Event)
+    """Set when the document has left the upload (the printer answered, or the send ended with
+    its job id stored) or the job is over: the stop that waited for the upload may cut now."""
 
     def cancel_pending(self) -> bool:
         """A cancel was asked for and not yet delivered (read across awaits: a method)."""
@@ -199,6 +212,24 @@ class PageJobRunner:
         """True from ``mark_printing`` until the job is final (uploading or tracked)."""
         return job_id in self._active
 
+    def upload_in_flight(self, printer: PagePrinter) -> asyncio.Event | None:
+        """The event that says "the document is out" while a job of ``printer`` is being uploaded
+        or tracked after it, else ``None`` (nothing is active, or it is still being drawn). For a
+        tracked job the event is already set, so the stop does not wait.
+
+        The stop (``PrintQueue.stop``) asks it for every page worker: an upload cut in the middle
+        is dropped by the printer, one cut after the last byte is printed, and the hub cannot tell
+        which; so this one phase is waited for (until the deadline the tape jobs get) and every
+        other phase is cut at once. One job at a time is active per printer.
+
+        The phase picks the job and the event releases the wait. The phase stays ``uploading``
+        after the document went out (no line moves it to ``tracking``): the event is set then, and
+        the stop cuts at once, which is the right answer."""
+        for active in self._active.values():
+            if active.printer is printer and active.phase == "uploading":
+                return active.document_out
+        return None
+
     async def request_cancel(self, job_id: UUID) -> bool:
         """Ask the printer to cancel an active job. ``False``: the runner does not hold it.
 
@@ -215,8 +246,20 @@ class PageJobRunner:
             await self._send_cancel(job_id, active)
         return True
 
-    async def run(self, printer: PagePrinter, page_job: PageJob) -> None:
-        """Send and track ``page_job``. Raises ``Deferred`` when the pre-flight says not now."""
+    async def run(
+        self,
+        printer: PagePrinter,
+        page_job: PageJob,
+        *,
+        may_start: Callable[[], bool] | None = None,
+    ) -> None:
+        """Send and track ``page_job``. Raises ``Deferred`` when the pre-flight says not now.
+
+        ``may_start`` is asked once, after the pre-flight and before the job leaves ``queued``
+        (the queue passes "the hub is not stopping"): the pre-flight is an IPP request, seconds
+        when the printer is slow, and the stop signal may come meanwhile. A job that may not start
+        is left as it is, ``queued``, and prints after the restart.
+        """
         job = page_job.job
         job_id = UUID(job.id)
         summary = await self._preflight(printer)
@@ -224,6 +267,8 @@ class PageJobRunner:
         # before (the job is no longer QUEUED; the queue persisted it) or sees PRINTING.
         if job.state != JobState.QUEUED:
             return
+        if may_start is not None and not may_start():
+            return  # taken, not started: the row stays ``queued`` (1.9.0 P4, #151)
         JobStateMachine.transition(job, JobState.PRINTING)
         active = _Active(printer=printer)
         self._active[job_id] = active
@@ -240,7 +285,18 @@ class PageJobRunner:
                     error_code="cancelled",
                 )
                 return
-            result: dict[str, Any] = {"phase": "uploading", "started": False}
+            # ``rendering``: the page is drawn before it is sent. A stop or a crash in this phase
+            # cut off nothing the printer saw, so a restart ends the job as "not started" and
+            # frees its cells; ``uploading`` (set just before the send) is the unknown one.
+            #
+            # **A known window, on the held side:** between ``mark_printing`` above and the write
+            # below the row says ``printing`` with no phase. A stop or a crash there cannot be told
+            # from a page that may have been sent, so the next start settles it as unknown (cells
+            # ``unconfirmed``, numbers held) for a page that never left. One write wide; the two
+            # writes are separate statements and the safe side is the one that holds (a held number
+            # is released by hand, a freed one that was on paper is printed twice).
+            result: dict[str, Any] = {"phase": "rendering", "started": False}
+            active.phase = "rendering"
             await self._store.set_result(job_id, result)
             await self._upload_and_track(page_job, active, summary, result)
         finally:
@@ -280,6 +336,7 @@ class PageJobRunner:
             ipp_job_id=ipp_job_id,
             cancel_requested=cancel_requested,
             identity_verified=False,
+            phase="tracking",
         )
         self._active[job_id] = active
         printer.own_job_ids.add(ipp_job_id)
@@ -295,6 +352,7 @@ class PageJobRunner:
 
     def _release(self, job_id: UUID, active: _Active, printer: PagePrinter) -> None:
         self._active.pop(job_id, None)
+        active.document_out.set()  # a stop that waited for the upload need not wait any longer
         if active.ipp_job_id is not None:
             printer.own_job_ids.discard(active.ipp_job_id)
 
@@ -348,6 +406,11 @@ class PageJobRunner:
         if active.cancel_requested:
             await self._cancelled(page_job)
             return
+        # From here the document may reach the printer: written before the send, so a cut-off in
+        # the upload is "unknown" and one before this write is "never sent".
+        result["phase"] = "uploading"
+        active.phase = "uploading"  # before the write: the stop waits for the upload from here
+        await self._store.set_result(job_id, result)
         ops, job_attrs = print_job_attributes(
             summary,
             media=payload.media,
@@ -388,6 +451,10 @@ class PageJobRunner:
             # The printer ignored or replaced some job attributes (spike S2); the UI can warn.
             result["attributes_substituted"] = True
         await self._store.set_result(job_id, result)
+        # ``active.phase`` stays ``uploading`` from here on, on purpose: ``document_out`` says the
+        # document is out, and a stop that asks ``upload_in_flight`` gets this event already set
+        # and cuts at once, the same answer a phase of ``tracking`` would give. No line sets it.
+        active.document_out.set()  # the printer holds the job and its id is stored: a stop may cut
         if active.cancel_pending():
             await self._send_cancel(job_id, active)
         await self._track(page_job, active, result)

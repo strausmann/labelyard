@@ -17,6 +17,15 @@ const EVENTS_URL = "/api/v1/events";
 const BACKOFF_START_MS = 1_000;
 const BACKOFF_MAX_MS = 30_000;
 
+/**
+ * How long a reconnect really waits: between half and all of its nominal delay. When the hub ends every stream at once
+ * (a restart), tabs on the same schedule would all come back after exactly 1 s, 3 s, 7 s ... and meet a hub that is
+ * still starting in lock-step. The doubling keeps counting on the nominal value; the wait never exceeds it.
+ */
+export function reconnectWait(nominalMs: number): number {
+  return Math.round(nominalMs * (0.5 + Math.random() / 2));
+}
+
 /** The frame types the backend sends (`event: <type>`); keep-alive comments never reach us. */
 const EVENT_TYPES = [
   "job.state_changed",
@@ -159,8 +168,15 @@ function invalidate(client: QueryClient, type: EventType, { printerId, data }: F
       run(sheetsListKey);
       // Sheet counts of the types (sheets_in_use, per version) move with every sheet; the event names no type.
       run(typesListKey.slice(0, 1));
+      // The started ASN sheets of a type: a sheet that went away is no longer one the job page may offer.
+      run(["asn", "sheets"]);
       const code = typeof data.code === "string" ? data.code : null;
       if (!code) break;
+      if (data.state === "deleted") {
+        // The sheet is gone and reading it is 404: forget what was read instead of asking for it again.
+        client.removeQueries({ queryKey: sheetKey(code) });
+        break;
+      }
       run(sheetKey(code));
       // Only previews that name the code: a worst-case preview takes seconds to render.
       invalidateAndRefetchFirstLoads(
@@ -252,7 +268,7 @@ export function useHubEvents(): { connected: boolean; connecting: boolean; recon
     const resume = () => {
       if (disposed) return;
       stopped = false;
-      timer = setTimeout(open, delay);
+      timer = setTimeout(open, reconnectWait(delay));
       delay = Math.min(delay * 2, BACKOFF_MAX_MS);
     };
 
@@ -290,7 +306,7 @@ export function useHubEvents(): { connected: boolean; connecting: boolean; recon
         setConnected(false);
         setConnecting(false);
         if (stopped) return;
-        timer = setTimeout(open, delay);
+        timer = setTimeout(open, reconnectWait(delay));
         delay = Math.min(delay * 2, BACKOFF_MAX_MS);
       };
       // EventSource cannot read response headers: the server greets with its version (#288).

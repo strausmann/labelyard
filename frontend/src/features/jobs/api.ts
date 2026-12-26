@@ -20,11 +20,11 @@ export const jobKey = (id: string) => ["jobs", id] as const;
 export const JOB_LIMIT = 100;
 
 /** `calibration`: only the jobs printed with that calibration history entry (#336). */
-export function useJobs(state: string | null, calibration?: string) {
+export function useJobs(state: string | null, calibration?: string, enabled = true) {
   const query = new URLSearchParams({ limit: String(JOB_LIMIT) });
   if (state) query.set("state", state);
   if (calibration) query.set("calibration", calibration);
-  return useQuery({ queryKey: jobsListKey(state, calibration), queryFn: () => apiFetch<Job[]>(`/api/v1/jobs?${query}`) });
+  return useQuery({ queryKey: jobsListKey(state, calibration), queryFn: () => apiFetch<Job[]>(`/api/v1/jobs?${query}`), enabled });
 }
 
 export const useJob = (id: string, enabled = true) =>

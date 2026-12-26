@@ -244,6 +244,299 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/asn/connections": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * List the Paperless connections
+         * @description `default` first, then the others. Each carries its last known probe state (`checking` while
+         *     none is known: the answer never waits for Paperless, ask again), the visibility warning of a
+         *     connected probe, the `address_shared` warning and the number of its series; never an
+         *     address.
+         */
+        get: operations["list_connections_api_v1_asn_connections_get"];
+        put?: never;
+        /** Add a Paperless connection */
+        post: operations["create_connection_api_v1_asn_connections_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/asn/connections/{connection}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** One Paperless connection with its address */
+        get: operations["get_connection_api_v1_asn_connections__connection__get"];
+        put?: never;
+        post?: never;
+        /** Remove a Paperless connection that has no series and no reservations */
+        delete: operations["delete_connection_api_v1_asn_connections__connection__delete"];
+        options?: never;
+        head?: never;
+        /**
+         * Change a Paperless connection
+         * @description The fields that are sent replace the stored ones. A changed address (scheme, host, port or path) needs the token again. The identifier never changes.
+         */
+        patch: operations["update_connection_api_v1_asn_connections__connection__patch"];
+        trace?: never;
+    };
+    "/api/v1/asn/connections/{connection}/numbers/{number}/lost": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Mark a printed number lost: it is never used again
+         * @description For a number whose label is printed and was not seen in Paperless. A lost number is held for good: no later job takes it and `release` does not free it. Paperless is asked about exactly this number first; when it holds it, the number is closed as `seen` and the call is `asn_number_state_conflict`. A `pending` number belongs to a running job, a `seen` one is assigned, a `released` one is free: all are `asn_number_state_conflict` with the state in `error_detail`. The same call again answers `changed: false`. Audited.
+         */
+        post: operations["mark_number_lost_api_v1_asn_connections__connection__numbers__number__lost_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/asn/connections/{connection}/numbers/{number}/release": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Release a printed number after confirming that the old label is destroyed
+         * @description Makes the number free again. The old label may still exist, and a number printed twice makes one of its documents unfindable, so the body must carry `confirm_label_destroyed: true`; without it the call is refused (`asn_release_needs_confirmation`) and nothing is read or changed: the confirmation is checked before the connection or the number is looked up, so an unknown connection with no confirmation answers 422 and not 404. Paperless is asked about exactly this number first; when it holds it, the number is closed as `seen` and never freed. A `lost` number stays lost, a `pending` one belongs to a running job, a `seen` one is assigned: all are `asn_number_state_conflict` with the state in `error_detail`. The same call again answers `changed: false`, unless a new job took the number meanwhile. Audited.
+         */
+        post: operations["release_number_api_v1_asn_connections__connection__numbers__number__release_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/asn/connections/{connection}/prefix-check": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Compare the prefix of a connection with the one Paperless expects
+         * @description The badge of the ASN job. `configured` is the prefix of the connection's labels; `expected` is what Paperless reports (`GET /api/config/`): the prefix set in its admin, or `ASN` when none is set and the environment variable is not named there. `state` is `match`, `mismatch` or `cannot_be_checked`: the variable is named, the token may not view the configuration, the Paperless is older, or the answer is no text (`expected` is then `null`). A `mismatch` has a `mismatch_kind`: `different` (both values are in the answer) or `not_writable` (Paperless uses a prefix Labelyard can never print, which is not 1 to 32 visible ASCII characters; `expected` is `null`, the text is not echoed). Neither is ever confirmed. For `cannot_be_checked` the first ASN job asks for a confirmation (`confirmed`, see the confirmation route). Paperless is asked live on every call; nothing is cached. The wait for a free lookup slot (at most 10 seconds, else `asn_busy`: Paperless was not asked) is apart from the read (at most 20 seconds, else `integration_lookup_failed`). A page that shows "checked 2 minutes ago" keeps `checked_at` of the answer and does not poll to refresh the age: each call is one request to Paperless. `expected` is text of another system: at most 32 printable ASCII characters, never logged.
+         *
+         *     A check writes only this bookkeeping, idempotently: it deletes the stored confirmation when it sees `match` or `mismatch` (the confirmation was given for a prefix that could not be read), and when it sees `cannot_be_checked` it deletes a confirmation of another prefix or another address, so that moving away and back does not revive it. The one case left open: when the address of the `default` connection is edited in the settings and edited back and no check ran in between, the stored confirmation is again the one of exactly this prefix at exactly this address and counts.
+         */
+        get: operations["get_prefix_check_api_v1_asn_connections__connection__prefix_check_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/asn/connections/{connection}/prefix-confirmation": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Confirm that the prefix of a connection is the one Paperless uses
+         * @description For a prefix that cannot be checked: the person confirms that the prefix they saw matches `PAPERLESS_CONSUMER_ASN_BARCODE_PREFIX`. The body carries that prefix (at most 32 characters, else 422); one that is not the connection's current prefix, or an address, prefix or client that changed while Paperless was asked or while the write waited for its lock, is refused (`asn_prefix_changed`) instead of confirming another value. A `mismatch`, also a prefix Labelyard cannot print (`not_writable`), is never confirmed (`asn_prefix_mismatch`, nothing is stored). When Paperless can be read and agrees (`match`) a POST stores nothing and the answer says `confirmed: false`: nobody was asked a question, and a stored row would count again the day the prefix cannot be read. The confirmation counts only while the prefix and the address of the connection are the ones it was given for; a later check that reads the prefix deletes it. The answer is the check, as the route above answers it, within the same bounds (`asn_busy`, `integration_lookup_failed`). Audited.
+         */
+        post: operations["confirm_prefix_api_v1_asn_connections__connection__prefix_confirmation_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/asn/connections/{connection}/probe": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Test a Paperless connection, with its saved values or with unsaved ones
+         * @description Without a body the saved values are tested. With a body the typed values are tested over the saved ones; the saved token is sent to the saved address only, so a changed address needs a token here too. A connected answer also carries the visibility warning; it never changes the outcome.
+         */
+        post: operations["probe_connection_api_v1_asn_connections__connection__probe_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/asn/connections/{connection}/series": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * List the series of a connection
+         * @description A connection without series answers an empty list; it cannot print until one is added.
+         */
+        get: operations["list_series_api_v1_asn_connections__connection__series_get"];
+        put?: never;
+        /** Add a series */
+        post: operations["create_series_api_v1_asn_connections__connection__series_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/asn/connections/{connection}/series/summary": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * What the series picker needs: the next free number and whether a series is used up
+         * @description One typed row per series of the connection, by range start: the lowest free number, `exhausted` (no free number in the range at all) and `continue_exhausted` (nothing left above the highest number: a series can be exhausted for `continue` while `fill_gaps` still finds a gap), how many numbers are free, how many of those are gaps below the highest taken number (`gaps`) and that highest number (`highest`). Each range is read in Paperless, one after the other, and so are the summaries of two connections. `next_free`, `gaps` and `highest` count the documents the token can see. Reading the assigned numbers also closes the printed numbers that Paperless now holds as `seen`: an idempotent bookkeeping write that only ever moves `printed` to `seen`. A `seen` number counts as assigned and stays held, also when its document is deleted later. The summary waits at most 20 seconds in all: HTTP 202 then answers the rows read so far and `state: reading` for the others (their `exhausted`, `continue_exhausted`, `gaps` and `highest` are `null`); ask again, the ranges already read are cached.
+         */
+        get: operations["get_series_summary_api_v1_asn_connections__connection__series_summary_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/asn/connections/{connection}/series/{series_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        /**
+         * Delete a series that holds no number
+         * @description A series whose reservations are all released is deleted together with those rows; any other reservation (pending, printed, seen, lost) refuses the delete.
+         */
+        delete: operations["delete_series_api_v1_asn_connections__connection__series__series_id__delete"];
+        options?: never;
+        head?: never;
+        /**
+         * Change a series
+         * @description A marker change keeps every reservation (the marker is presentation). A range change is refused when it leaves a reservation of the series outside the range.
+         */
+        patch: operations["update_series_api_v1_asn_connections__connection__series__series_id__patch"];
+        trace?: never;
+    };
+    "/api/v1/asn/jobs": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Print the ASN labels of a preview onto a sheet
+         * @description Prints exactly the numbers the person saw (`previewed`), in the order of the cells, onto a new ASN sheet or the free cells of a started one, as one page job. The job checks the list instead of computing it again: first without any request (every number an integer from 1 to 4294967295 inside the series' range, no duplicate, at most 1000: `asn_previewed_invalid`), then in Paperless, outside every lock (the numbers it holds now; for `continue` the highest number), then under the write lock against the hub's own records, in the transaction that reserves the cells. The numbers are held as `pending` with the cells, together or not at all. A list that is not free any more, or has fewer or more numbers than the cells to fill, is `asn_preview_stale` and carries a fresh preview in `error_detail.preview` (`{"state": "reading"}` while a big range is still read); nothing is reserved and no number is ever replaced silently. A prefix Paperless cannot report needs the person's confirmation first (`asn_prefix_unconfirmed`).
+         */
+        post: operations["start_job_api_v1_asn_jobs_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/asn/numbers": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * The numbers of a series: counts, the free list of a mode and the stale list
+         * @description Counts the sets of the series' range (`assigned`, `printed`, `lost`, `free`; each number is in exactly one), lists the first `count` free numbers of the mode as typed runs and an open tail (never a sentence: the client writes the text from the runs, `head` and `padding`) and lists the printed numbers not seen in Paperless for the connection's stale days, with sheet and cell. `fill_gaps` reads the series' range in Paperless; `continue` reads only its highest number, so it works over the cap of 100,000 documents, but then `assigned`, `free`, `gaps`, `stale` and `stale_total` are `null` and nothing is compared (`reconciled` is false): read the stale list with `fill_gaps`. `highest` is the highest number held or assigned in the range (in `continue` also the number below Paperless's own next number when that lies in the range, as the preview and the job count it), `lost_numbers` lists the lowest lost numbers (the total is `counts.lost`), and `counts.printed_sheets` says on how many sheets the printed numbers are. Reading the assigned numbers also closes the printed numbers that Paperless now holds as `seen`: an idempotent bookkeeping write that only ever moves `printed` to `seen`. A `seen` number counts as assigned and stays held, also when its document is deleted later. While the shared read of a big archive still runs (a read of 100,000 numbers takes over a minute) the request waits at most 20 seconds and answers HTTP 202 `{"state": "reading"}`; ask again, the repeat joins the running read or takes its result for 30 seconds.
+         */
+        get: operations["get_numbers_api_v1_asn_numbers_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/asn/preview": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * The numbers an ASN job would take
+         * @description Names the numbers (as typed runs and an open tail, `head` and `padding`; never a sentence), their count and where the list ends, for a new sheet (`count` labels, or `complete`) or for the free cells of a started ASN sheet (`use_up`). `fill_gaps` reads the series' range in Paperless, `continue` only its highest number. The preview is advisory: the job checks the list again. Nothing is reserved. A type without QR codes and round cells are refused the way the job refuses them. Reading the assigned numbers also closes the printed numbers that Paperless now holds as `seen`: an idempotent bookkeeping write that only ever moves `printed` to `seen`. A `seen` number counts as assigned and stays held, also when its document is deleted later. While the shared read of a big archive still runs (a read of 100,000 numbers takes over a minute) the request waits at most 20 seconds and answers HTTP 202 `{"state": "reading"}`; ask again, the repeat joins the running read or takes its result for 30 seconds.
+         */
+        post: operations["preview_job_api_v1_asn_preview_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/asn/sheets": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * List the ASN sheets of a type that still have room
+         * @description The active sheets of the sheet type that the ASN job printed and that have at least one free cell, the fullest first (the job uses a started sheet up). Each row names the free and the total cells and when a label of the sheet last printed. A sheet the job did not print is never listed: it is an ordinary sheet and takes the other labels.
+         */
+        get: operations["list_asn_sheets_api_v1_asn_sheets_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/auth/session": {
         parameters: {
             query?: never;
@@ -746,7 +1039,10 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        /** Get Info */
+        /**
+         * Version, language, sign-in hints, feature flags and integration status
+         * @description Public: the web shell and the sign-in screen read it before anyone is signed in. It returns no secret, only booleans and build facts. `features.asn` is true when a Paperless connection has an address and a token (the default connection or one of the table) and an enabled page printer exists, so a stranger learns before the sign-in that a Paperless connection is set up at all, the same class of fact as `integrations`. Reachability is never part of it: nothing is probed and no Paperless is asked, so the page stays reachable while Paperless is down. A key with the `read` scope sees `asn: true` like everyone else; the web app decides by the key's scope whether to show the page.
+         */
         get: operations["get_info_api_v1_info_get"];
         put?: never;
         post?: never;
@@ -940,7 +1236,7 @@ export interface paths {
         put?: never;
         /**
          * Retry a failed job
-         * @description Clones a ``failed`` (or ``failed_restart`` / ``cancelled``) job into a new ``queued`` job with a fresh UUID.  The original job is untouched and remains as an immutable history entry.  The new job is handed to the print queue immediately — no restart needed.  Returns 409 when the original job is still in an active state (``queued`` or ``printing``) or its printer is not available, and 422 when the stored payload cannot be re-rendered (e.g. webhook-created jobs).  A Grocy label job that failed before its render (printer offline, no tape) is accepted again on its printer and completes in the background, like the webhook; a Grocy label that could not be built answers 422 and creates no row.  A Grocy label for a sheet that ended before it reached the printer is accepted again the same way: a new job takes a free cell of the sheet type, chosen like a new label; it answers 409 ``printer_disabled``, ``media_kind_mismatch`` or ``sheet_type_archived``, 409 ``printer-identity-mismatch`` for a held printer, and 409 ``job_not_retryable`` when the sheet type was deleted, without creating a row.  Page jobs: a calibration page is re-submitted from its payload, so retry prints the same page again with its original calibration snapshot and date; a fresh check print with the current calibration is a new calibration-page request.  A sheet page is retried onto the same cells of the same sheet as a new job, with a fresh calibration snapshot and the margin ID and feed mark decided again for the printer.  It answers 409 ``job_not_retryable`` for a ``done`` job (or an ID-only job whose ID was printed since), 409 ``cells_unconfirmed`` while a cell of the job waits for confirmation, 409 ``cells_taken`` (with the cell numbers) when a cell is no longer free, 409 ``printer_disabled`` for a disabled printer (a calibration page too), 422 ``tray_unknown`` when the tray was removed or disabled since, and 409 ``sheet_discarded`` for a discarded sheet, 409 ``sheet_purged`` (``error_detail.sheet_code``) for a purged one; nothing is reserved or created in any of these cases.  A page with the sheet code on the back is re-sent from its payload (same strip, date and turn) while its sheet is active and still has its code on the back, else 409 ``sheet_discarded`` or ``id_placement_mismatch``; the job never marks the code as printed.  A tray loading test page is re-sent like a test page.  The new job's payload carries ``retry_of``, the id of the job it repeats; that job may have been cleaned up since, so the id may no longer resolve.  A sheet page prints its stored cells as they are, so a key that is no admin gets 403 ``insufficient_scope`` (``error_detail.reason`` ``qr_withheld``) when a cell holds a code the hub keeps from it (its cell read gives ``qr_payload: null``); an admin key prints it again.  The code of a looked-up item follows the integration's web address as it is now: a job stored before the address was set prints the web form on retry, like a new print.  A tape job of a printer that is now a page printer answers 409 ``media_kind_mismatch``.
+         * @description Clones a ``failed`` (or ``failed_restart`` / ``cancelled``) job into a new ``queued`` job with a fresh UUID.  The original job is untouched and remains as an immutable history entry.  The new job is handed to the print queue immediately — no restart needed.  Returns 409 when the original job is still in an active state (``queued`` or ``printing``) or its printer is not available, and 422 when the stored payload cannot be re-rendered (e.g. webhook-created jobs).  A Grocy label job that failed before its render (printer offline, no tape) is accepted again on its printer and completes in the background, like the webhook; a Grocy label that could not be built answers 422 and creates no row.  A Grocy label for a sheet that ended before it reached the printer is accepted again the same way: a new job takes a free cell of the sheet type, chosen like a new label; it answers 409 ``printer_disabled``, ``media_kind_mismatch`` or ``sheet_type_archived``, 409 ``printer-identity-mismatch`` for a held printer, and 409 ``job_not_retryable`` when the sheet type was deleted, without creating a row.  Page jobs: a calibration page is re-submitted from its payload, so retry prints the same page again with its original calibration snapshot and date; a fresh check print with the current calibration is a new calibration-page request.  A sheet page is retried onto the same cells of the same sheet as a new job, with a fresh calibration snapshot and the margin ID and feed mark decided again for the printer.  It answers 409 ``job_not_retryable`` for a ``done`` job (or an ID-only job whose ID was printed since), 409 ``cells_unconfirmed`` while a cell of the job waits for confirmation, 409 ``cells_taken`` (with the cell numbers) when a cell is no longer free, 409 ``printer_disabled`` for a disabled printer (a calibration page too), 422 ``tray_unknown`` when the tray was removed or disabled since, and 409 ``sheet_discarded`` for a discarded sheet, 409 ``sheet_reserved_for_asn`` for a sheet the Paperless ASN job printed (only that job prints onto it), 409 ``sheet_purged`` (``error_detail.sheet_code``) for a purged one; nothing is reserved or created in any of these cases.  A page with the sheet code on the back is re-sent from its payload (same strip, date and turn) while its sheet is active and still has its code on the back, else 409 ``sheet_discarded`` or ``id_placement_mismatch``; the job never marks the code as printed.  A tray loading test page is re-sent like a test page.  The new job's payload carries ``retry_of``, the id of the job it repeats; that job may have been cleaned up since, so the id may no longer resolve.  A sheet page prints its stored cells as they are, so a key that is no admin gets 403 ``insufficient_scope`` (``error_detail.reason`` ``qr_withheld``) when a cell holds a code the hub keeps from it (its cell read gives ``qr_payload: null``); an admin key prints it again.  The code of a looked-up item follows the integration's web address as it is now: a job stored before the address was set prints the web form on retry, like a new print.  A tape job of a printer that is now a page printer answers 409 ``media_kind_mismatch``.  A page of the Paperless ASN job (its cells carry the source ``paperless-asn``) is retried onto the same cells with the same numbers: the hub first refuses for its own reasons, as above, without asking Paperless, then asks Paperless about exactly the page's numbers (409 ``asn_number_taken`` when one is assigned or held now, a number the failed page left ``printed`` included: that number is released from the stale list first), checks the prefix like the job, and holds the numbers again with the cells.  The stored text must still be the text its number has (409 ``asn_series_changed`` after the prefix, the marker, the padding or the range of its series changed, or when the series is gone); the page is never printed with another text.  A page without its connection and series answers 409 ``job_not_retryable``.
          */
         post: operations["retry_job_api_v1_jobs__job_id__retry_post"];
         delete?: never;
@@ -981,6 +1277,46 @@ export interface paths {
          * @description Name, description, last and next execution and the assigned user of one Grocy chore, for the page a scanned chore code opens.  Same access and errors as the product lookup: 404 when Grocy has no such chore, 503 when Grocy is not set up, 502 when it fails.
          */
         get: operations["grocy_chore_api_v1_lookup_grocy_chores__chore_id__get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/lookup/search": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Search across all integrations
+         * @description Asks every configured integration with a search at once and answers one group each: its first ``limit`` hits, its ``total`` and a ``status`` (``ok``, ``unreachable``, ``timeout`` or ``error``). A slow or failing integration is a group with a status, never an error of the request; the answer is 200 even when every group failed. ``more`` marks a ``total`` that is a lower bound (Kept). When the text is an id of an integration (a tag, ``#12``, a label link) its item comes first in ``exact`` and is left out of its group; ``query_is_exact_id`` is true when the text is recognised as an id, whether or not the item exists. ``apps`` is a comma list that limits the search to those integrations. ``q`` takes 2 to 200 characters; it is never echoed or logged. Counts as one request.
+         */
+        get: operations["search_all_integrations_api_v1_lookup_search_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/lookup/snipeit/loc/{code_or_id}/assets": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * List the assets at a Snipe-IT location
+         * @description The location a scanned location label names (a code, or the numeric id), its child locations (named ``<code>-...``, at most 200, as ``loc:<id>`` links) and one page of its assets. ``include_sublocations`` adds the assets of the child locations, each showing the child code as its location. At most 1000 assets are read per request; ``total`` counts what was read and ``truncated`` says a bound or a read limit cut the answer. Person fields of an asset are never read or returned (ADR 0080). 404 ``location_not_found`` (fixed text), 409 ``app-lookup-ambiguous`` with the candidates (``error_detail``), 422 ``app-lookup-too-broad``, 503 when Snipe-IT is not set up, 502 with a fixed text when it fails. Needs read scope; one request, one lookup slot, one deadline.
+         */
+        get: operations["snipeit_location_assets_api_v1_lookup_snipeit_loc__code_or_id__assets_get"];
         put?: never;
         post?: never;
         delete?: never;
@@ -1041,6 +1377,26 @@ export interface paths {
          * @description Looks up an entity from the given integration app by its identifier.  ``app`` must be one of ``snipeit``, ``grocy``, ``spoolman`` or ``kept`` — an unsupported value returns 422.  Returns 404 ProblemDetail when the entity does not exist in the integration's backend.  The ``url`` field is the deep-link to the entity under the integration's public web address (``integrations.<app>.web_url``); it is ``null`` while no web address is set.
          */
         get: operations["lookup_api_v1_lookup__app___entity_id__get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/lookup/{app}/{entity_id}/details": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Read the details of an integration item
+         * @description The facts the item page shows (#244): a fixed set of fields per integration, empty ones left out, money and dates as typed values for the client to format.  A field that names a person (for Snipe-IT: assigned to) has ``value: null`` and its key in ``restricted`` unless an admin turned on the integration's ``integrations.<app>.show_person_names`` (ADR 0080).  ``image`` says whether the image route has a picture.  404 when the item does not exist or the integration gives no details (``integration_details_unsupported``); 503 when it is not set up; 502 with a fixed text when it fails or does not answer in time.  Needs read scope.
+         */
+        get: operations["item_details_api_v1_lookup__app___entity_id__details_get"];
         put?: never;
         post?: never;
         delete?: never;
@@ -1973,7 +2329,10 @@ export interface paths {
         };
         /** List settings */
         get: operations["list_settings_api_v1_settings_get"];
-        /** Update settings */
+        /**
+         * Update settings
+         * @description Writes the given settings. A secret of an integration is bound to its address: send `integrations.<name>.url` in the same request as the secret, or the answer is `422` `secret_address_required`. Not needed to clear a secret (`""`), or when the container sets the address.
+         */
         put: operations["update_settings_api_v1_settings_put"];
         post?: never;
         delete?: never;
@@ -2025,7 +2384,10 @@ export interface paths {
         };
         get?: never;
         put?: never;
-        /** Test an integration with unsaved form values */
+        /**
+         * Test an integration with unsaved form values
+         * @description Probes the integration with the given values over the saved ones; nothing is stored. A typed secret needs `integrations.<name>.url` in the same request (`422` `secret_address_required`), unless the container sets the address.
+         */
         post: operations["test_integration_api_v1_settings_integrations__name__test_post"];
         delete?: never;
         options?: never;
@@ -2863,6 +3225,27 @@ export interface components {
              */
             item_version: number;
         };
+        /**
+         * AggregateSearch
+         * @description The answer of ``GET /api/v1/lookup/search`` (#343, ADR 0079).
+         */
+        AggregateSearch: {
+            /**
+             * Exact
+             * @description The items that the recognised ids name, one per recognising integration
+             */
+            exact: components["schemas"]["ExactHit"][];
+            /**
+             * Groups
+             * @description One group per configured, searchable integration: the one with an exact match first, then in the order of the integration list
+             */
+            groups: components["schemas"]["SearchGroup"][];
+            /**
+             * Query Is Exact Id
+             * @description At least one integration recognises the text as one of its ids (whether or not the item exists)
+             */
+            query_is_exact_id: boolean;
+        };
         /** ApiKeyCreate */
         ApiKeyCreate: {
             /** Allowed Printer Ids */
@@ -2943,6 +3326,341 @@ export interface components {
             rate_limit_per_minute: number;
             /** Scopes */
             scopes: string[];
+        };
+        /**
+         * AsnJobIn
+         * @description The preview's request and the numbers the person saw.
+         *
+         *     ``previewed`` is validated by the job itself, before any request to Paperless, so a bad list
+         *     is the fixed 422 ``asn_previewed_invalid`` and not a validation error of the framework.
+         */
+        AsnJobIn: {
+            /**
+             * Complete
+             * @description Fill the whole new sheet (`new`).
+             * @default false
+             */
+            complete: boolean;
+            /**
+             * Connection
+             * @description The connection's identifier.
+             */
+            connection: string;
+            /**
+             * Count
+             * @description How many labels (`new`, not complete).
+             */
+            count?: number | null;
+            /**
+             * Mode
+             * @description `new` sheet, or `use_up` a started ASN sheet.
+             * @enum {string}
+             */
+            mode: "new" | "use_up";
+            /**
+             * Number Mode
+             * @description Take the gaps first, or continue after the highest.
+             * @default fill_gaps
+             * @enum {string}
+             */
+            number_mode: "fill_gaps" | "continue";
+            /**
+             * Previewed
+             * @description The numbers of the preview, in the order of the cells: integers from 1 to 4294967295 inside the series' range, no duplicate, at most 1000. A list with fewer or more numbers than the cells to fill is `asn_preview_stale`.
+             */
+            previewed: number[];
+            /**
+             * Printer Id
+             * @description The page printer: its id or its slug.
+             */
+            printer_id: string;
+            /**
+             * Series
+             * Format: uuid
+             * @description The series the numbers are taken from.
+             */
+            series: string;
+            /**
+             * Sheet Id
+             * @description The sheet to use up (`use_up` only).
+             */
+            sheet_id?: string | null;
+            /**
+             * Sheet Type
+             * @description The sheet type's key.
+             */
+            sheet_type: string;
+        };
+        /**
+         * AsnJobOut
+         * @description What a started job answers: the page job of the sheet and the numbers it holds.
+         */
+        AsnJobOut: {
+            /**
+             * Batch Id
+             * Format: uuid
+             */
+            batch_id: string;
+            /**
+             * Numbers
+             * @description The numbers of the labels, now held as `pending`.
+             */
+            numbers: number[];
+            /**
+             * Pages
+             * @description The page job, its sheet and cells.
+             */
+            pages: components["schemas"]["PrintedPage"][];
+        };
+        /**
+         * AsnLastKnown
+         * @description The numbers of the last complete read of Paperless, for the page while it is down.
+         */
+        AsnLastKnown: {
+            /** @description The `fill_gaps` answer built from that read. What Paperless held is as it was at `read_at`; what the hub holds (`counts.printed`, `counts.lost`, the free list) is read from the database when this is answered, so a number the hub holds by now is not shown as free. */
+            numbers: components["schemas"]["AsnNumbers"];
+            /**
+             * Read At
+             * @description When that read began (UTC). A read served from the client's 30 second cache is at most that much older. A request that joined a read that was already running reports the start of its own call, which is later than the read began by at most the length of that read. Show it with the numbers: they are not live.
+             */
+            read_at: string;
+        };
+        /**
+         * AsnLookupFailed
+         * @description The 502 of ``GET /asn/numbers`` when Paperless does not answer (fixed text), with what the
+         *     page may show instead: the last known numbers, marked with their time (mockup p4-07b).
+         */
+        AsnLookupFailed: {
+            detail: components["schemas"]["AsnLookupFailedBody"];
+        };
+        /** AsnLookupFailedBody */
+        AsnLookupFailedBody: {
+            /**
+             * Error Code
+             * @constant
+             */
+            error_code: "integration_lookup_failed";
+            error_detail: components["schemas"]["AsnLookupFailedDetail"];
+            /** Error Message */
+            error_message: string;
+        };
+        /**
+         * AsnLookupFailedDetail
+         * @description What ``error_detail`` of a failed numbers read carries.
+         */
+        AsnLookupFailedDetail: {
+            /** @description The last complete `fill_gaps` read of this series, or `null` when there is none (the hub keeps it in memory only, so a restart, a changed address, token or range and a deleted series leave none) or when the mode is `continue`. */
+            last_known: components["schemas"]["AsnLastKnown"] | null;
+        };
+        /**
+         * AsnNumbers
+         * @description The numbers of one series: counts, the free list of a mode and the stale list.
+         */
+        AsnNumbers: {
+            /**
+             * Checked At
+             * @description When the read of the assigned numbers began (UTC): what the page shows as "checked just now" or "checked 13:58". A read served from the client's 30 second cache is at most that much older. `null` when no assigned number was read (`continue` reads only the highest row and compares nothing).
+             */
+            checked_at: string | null;
+            counts: components["schemas"]["NumberCounts"];
+            /**
+             * Exhausted
+             * @description True when this mode finds no free number at all. `continue` can be exhausted while `fill_gaps` still finds a gap below the highest number.
+             */
+            exhausted: boolean;
+            /** @description The first `count` free numbers of the mode: the gaps as runs and, when the list reaches it, the open tail above the highest taken number. */
+            free: components["schemas"]["FreeNumbers"];
+            /**
+             * Head
+             * @description What precedes the number on the label, `ASN-GEM-` for example.
+             */
+            head: string;
+            /**
+             * Highest
+             * @description The highest number held or assigned inside the series' range (the open tail begins after it); `null` when nothing in the range is taken.
+             */
+            highest: number | null;
+            /**
+             * Lost Numbers
+             * @description The lost numbers, ascending, at most 1000 of them; `counts.lost` is the total, so a client knows when the list is cut. In `continue` mode nothing is compared with Paperless, so the list (like `counts.lost`) can name a number that Paperless holds by now; in `fill_gaps` such a number counts as assigned and is not listed.
+             */
+            lost_numbers: number[];
+            /**
+             * Mode
+             * @enum {string}
+             */
+            mode: "fill_gaps" | "continue";
+            /** Padding */
+            padding: number;
+            /**
+             * Reconciled
+             * @description True when the answer was compared with the assigned set of the range (`fill_gaps`): printed numbers found in Paperless were closed as `seen` first. `continue` reads only the highest row, so it compares nothing.
+             */
+            reconciled: boolean;
+            /**
+             * Stale
+             * @description The printed numbers not seen for `stale_days` days, and, at once, the ones whose cell a person resolved as not printed (`reason`): those first, then the oldest first. Only reliable when `reconciled` is true: `continue` compares nothing, so it answers `null`; read the list in the `fill_gaps` mode.
+             */
+            stale: components["schemas"]["StaleNumber"][] | null;
+            /**
+             * Stale Days
+             * @description The connection's limit in days.
+             */
+            stale_days: number;
+            /**
+             * Stale Total
+             * @description All stale numbers; `stale` lists the reported ones and the oldest of the rest. `null` like `stale`.
+             */
+            stale_total: number | null;
+            /**
+             * State
+             * @default ready
+             * @constant
+             */
+            state: "ready";
+        };
+        /**
+         * AsnPreview
+         * @description The numbers a job would take, typed: never a sentence (the client composes the text from
+         *     the runs, ``head`` and ``padding``).
+         */
+        AsnPreview: {
+            /**
+             * Count
+             * @description How many numbers (and labels).
+             */
+            count: number;
+            /**
+             * Ends At
+             * @description The last number of the list; `null` when empty.
+             */
+            ends_at: number | null;
+            /** @description The numbers as runs and an open tail. */
+            free: components["schemas"]["FreeNumbers"];
+            /**
+             * Head
+             * @description The start of every label text: instance prefix and marker.
+             */
+            head: string;
+            /**
+             * Highest
+             * @description The highest number held or assigned in the range; `null` when none.
+             */
+            highest: number | null;
+            /**
+             * Numbers
+             * @description The numbers in the order of the cells.
+             */
+            numbers: number[];
+            /**
+             * Padding
+             * @description Digits of a written number (zero padded).
+             */
+            padding: number;
+        };
+        /**
+         * AsnPreviewIn
+         * @description What a person chose: the series, the sheet, the printer and how many labels.
+         *
+         *     ``new`` prepares a fresh sheet of ``sheet_type``: ``count`` labels, or ``complete`` for every
+         *     free cell (the cell of the sheet ID is not one of them). ``use_up`` fills exactly the free
+         *     cells of the started ASN sheet ``sheet_id`` (of ``sheet_type``).
+         */
+        AsnPreviewIn: {
+            /**
+             * Complete
+             * @description Fill the whole new sheet (`new`).
+             * @default false
+             */
+            complete: boolean;
+            /**
+             * Connection
+             * @description The connection's identifier.
+             */
+            connection: string;
+            /**
+             * Count
+             * @description How many labels (`new`, not complete).
+             */
+            count?: number | null;
+            /**
+             * Mode
+             * @description `new` sheet, or `use_up` a started ASN sheet.
+             * @enum {string}
+             */
+            mode: "new" | "use_up";
+            /**
+             * Number Mode
+             * @description Take the gaps first, or continue after the highest.
+             * @default fill_gaps
+             * @enum {string}
+             */
+            number_mode: "fill_gaps" | "continue";
+            /**
+             * Printer Id
+             * @description The page printer: its id or its slug.
+             */
+            printer_id: string;
+            /**
+             * Series
+             * Format: uuid
+             * @description The series the numbers are taken from.
+             */
+            series: string;
+            /**
+             * Sheet Id
+             * @description The sheet to use up (`use_up` only).
+             */
+            sheet_id?: string | null;
+            /**
+             * Sheet Type
+             * @description The sheet type's key.
+             */
+            sheet_type: string;
+        };
+        /**
+         * AsnReading
+         * @description The answer (HTTP 202) while a long read of Paperless still runs: ask again.
+         */
+        AsnReading: {
+            /**
+             * State
+             * @default reading
+             * @constant
+             */
+            state: "reading";
+        };
+        /**
+         * AsnSheetRow
+         * @description A sheet the ASN job printed that still has room: what "use up a started sheet" offers.
+         */
+        AsnSheetRow: {
+            /**
+             * Code
+             * @description The sheet's code, for example `L4731REV-0004`.
+             */
+            code: string;
+            /**
+             * Free Cells
+             * @description Cells that are not used, reserved or unconfirmed.
+             */
+            free_cells: number;
+            /**
+             * Id
+             * Format: uuid
+             * @description The sheet's id, what a job's `sheet_id` names.
+             */
+            id: string;
+            /**
+             * Last Printed At
+             * @description When a label of this sheet last printed; `null` while none has.
+             */
+            last_printed_at: string | null;
+            /**
+             * Total Cells
+             * @description Cells of the sheet's pinned type version.
+             */
+            total_cells: number;
         };
         /** BackingDesignCreate */
         BackingDesignCreate: {
@@ -4024,6 +4742,148 @@ export interface components {
             /** Value */
             value?: unknown;
         };
+        /** ConnectionCreate */
+        ConnectionCreate: {
+            /** Name */
+            name: string;
+            /**
+             * Prefix
+             * @default ASN
+             */
+            prefix: string;
+            /**
+             * Slug
+             * @description Lower case letters, digits and hyphens; never changes.
+             */
+            slug: string;
+            /**
+             * Stale Days
+             * @default 30
+             */
+            stale_days: number;
+            /**
+             * Timeout
+             * @default 5
+             */
+            timeout: number;
+            /**
+             * Token
+             * @description The Paperless API token. Sent to the connection's address only; never returned.
+             */
+            token: string;
+            /** Url */
+            url: string;
+        };
+        /**
+         * ConnectionDetail
+         * @description A connection as an admin sees it: the address, never the token.
+         */
+        ConnectionDetail: {
+            /**
+             * Address Shared
+             * @description True when another connection (the default one included) points to the same address. The numbers of the two are separate in the hub, so one number could be printed twice. A warning only: a settings change cannot be refused for this.
+             * @default false
+             */
+            address_shared: boolean;
+            /**
+             * Editable
+             * @description False for `default`: its address, token and timeout are in the settings.
+             */
+            editable: boolean;
+            /**
+             * Id
+             * @description The identifier; `default` is the connection of the settings.
+             */
+            id: string;
+            /** Name */
+            name: string;
+            /** Prefix */
+            prefix: string;
+            /** Series Count */
+            series_count: number;
+            /** Stale Days */
+            stale_days: number;
+            /**
+             * State
+             * @description The last known probe outcome (cached for a minute), or `checking` while none is known: a probe runs in the background, so this answer never waits for Paperless. Ask again until it is not `checking`.
+             * @enum {string}
+             */
+            state: "connected" | "not_configured" | "access_denied" | "not_reachable" | "error" | "checking";
+            /** Timeout */
+            timeout: number;
+            /**
+             * Token State
+             * @enum {string}
+             */
+            token_state: "ok" | "not_set" | "undecryptable";
+            /** Url */
+            url: string;
+            /**
+             * Visibility
+             * @description Set when the probe connected: whether the token's user sees every document. A warning only; it never changes `state`.
+             */
+            visibility?: ("ok" | "hidden_documents" | "unverified") | null;
+        };
+        /**
+         * ConnectionPatch
+         * @description The fields that are sent replace the stored ones; a changed address needs the token.
+         */
+        ConnectionPatch: {
+            /** Name */
+            name?: string | null;
+            /** Prefix */
+            prefix?: string | null;
+            /**
+             * Slug
+             * @description Refused unless it equals the stored identifier: it never changes.
+             */
+            slug?: string | null;
+            /** Stale Days */
+            stale_days?: number | null;
+            /** Timeout */
+            timeout?: number | null;
+            /**
+             * Token
+             * @description The Paperless API token. Sent to the connection's address only; never returned.
+             */
+            token?: string | null;
+            /** Url */
+            url?: string | null;
+        };
+        /**
+         * ConnectionView
+         * @description A connection as a print key sees it: no address, no token, no reason of a failed probe.
+         */
+        ConnectionView: {
+            /**
+             * Address Shared
+             * @description True when another connection (the default one included) points to the same address. The numbers of the two are separate in the hub, so one number could be printed twice. A warning only: a settings change cannot be refused for this.
+             * @default false
+             */
+            address_shared: boolean;
+            /**
+             * Id
+             * @description The identifier; `default` is the connection of the settings.
+             */
+            id: string;
+            /** Name */
+            name: string;
+            /** Prefix */
+            prefix: string;
+            /** Series Count */
+            series_count: number;
+            /**
+             * State
+             * @description The last known probe outcome (cached for a minute), or `checking` while none is known: a probe runs in the background, so this answer never waits for Paperless. Ask again until it is not `checking`.
+             * @enum {string}
+             */
+            state: "connected" | "not_configured" | "access_denied" | "not_reachable" | "error" | "checking";
+            /**
+             * Visibility
+             * @description Set when the probe connected: whether the token's user sees every document. A warning only; it never changes `state`.
+             */
+            visibility?: ("ok" | "hidden_documents" | "unverified") | null;
+        };
         /**
          * ContentType
          * @description Tape-independent semantic content types for label rendering.
@@ -4103,6 +4963,68 @@ export interface components {
         /** ErrorEnvelope */
         ErrorEnvelope: {
             detail: components["schemas"]["ErrorBody"];
+        };
+        /**
+         * ExactHit
+         * @description The item an id names, with the integration it belongs to (a hit alone does not say).
+         */
+        ExactHit: {
+            /**
+             * App
+             * @description The integration the item belongs to
+             */
+            app: string;
+            /**
+             * Colors
+             * @description Spools only: the filament colours as RRGGBB codes (several: multi-colour)
+             */
+            colors?: string[];
+            /**
+             * Detail
+             * @description One line of context from the integration (for a spool: its material)
+             */
+            detail?: string | null;
+            /**
+             * Facts
+             * @description Facts that help to recognise the item before printing
+             */
+            facts?: components["schemas"]["Fact"][];
+            /**
+             * Id
+             * @description The identifier the item lookup and the batch print take
+             */
+            id: string;
+            /**
+             * Image
+             * @description The item has a picture at the image route
+             * @default false
+             */
+            image: boolean;
+            /**
+             * Kind
+             * @description What the item is (asset, location, product, ...), if the app has kinds
+             */
+            kind?: string | null;
+            /**
+             * Location
+             * @description Where the item is, if the app knows
+             */
+            location?: string | null;
+            /**
+             * Name
+             * @description The item's name, the same title its label carries
+             */
+            name: string;
+            /**
+             * Remaining G
+             * @description Spools only: the filament left on the spool, in grams
+             */
+            remaining_g?: number | null;
+            /**
+             * Url
+             * @description The item's page under the integration's web address; null without one
+             */
+            url?: string | null;
         };
         /**
          * ExpectedPageModel
@@ -4261,6 +5183,22 @@ export interface components {
             suggestion_unavailable?: ("same_type" | "no_check_run" | "unknown_correction") | null;
             values: components["schemas"]["CalibrationIn"];
         };
+        /**
+         * FreeNumbers
+         * @description A list of numbers as typed runs and an optional open tail: never a sentence.
+         *
+         *     The frontend composes the text in the user's language from the runs, the label head and the
+         *     padding, for example ``ASN00107, 00112, 00118-00121, then from 00461``.
+         */
+        FreeNumbers: {
+            /**
+             * Open From
+             * @description `and then everything from this number on` (the part above the highest taken number of the range); `null` when the list never reaches it.
+             */
+            open_from: number | null;
+            /** Runs */
+            runs: components["schemas"]["NumberRun"][];
+        };
         /** GeometryMm */
         GeometryMm: {
             /** Cols */
@@ -4380,7 +5318,7 @@ export interface components {
         GrocyChoreResult: {
             /**
              * Assigned To
-             * @description Display name of the user assigned to the next run, if Grocy returns one
+             * @description Display name of the user assigned to the next run, if Grocy returns one; null while `integrations.grocy.show_person_names` is off (ADR 0080), then `restricted` names it
              */
             assigned_to?: string | null;
             /**
@@ -4408,6 +5346,11 @@ export interface components {
              * @description When it is estimated to be done next; null when it is not scheduled. Grocy's local time, without a time zone offset; null when Grocy has no such date.
              */
             next_estimated_execution?: string | null;
+            /**
+             * Restricted
+             * @description Fields left out because they name a person and the switch is off
+             */
+            restricted?: string[];
             /**
              * Url
              * @description The chore's page under Grocy's web address (``integrations.grocy.web_url``); null without one
@@ -5393,6 +6336,8 @@ export interface components {
              * @enum {string}
              */
             name: "snipeit" | "grocy" | "spoolman" | "kept" | "paperless";
+            /** Person Facts */
+            person_facts?: string[];
             /**
              * Search
              * @default false
@@ -5505,6 +6450,28 @@ export interface components {
             tls_verify: boolean;
             /** Uri */
             uri: string;
+        };
+        /**
+         * ItemDetails
+         * @description What the item page shows: title, kind, facts, whether a picture exists.
+         */
+        ItemDetails: {
+            /** Fields */
+            fields?: components["schemas"]["Fact"][];
+            /**
+             * Image
+             * @description The item has a picture at the image route
+             */
+            image: boolean;
+            /** Kind */
+            kind: string;
+            /**
+             * Restricted
+             * @description Keys of facts left out because the caller may not see them
+             */
+            restricted?: string[];
+            /** Title */
+            title: string;
         };
         /**
          * JobRead
@@ -5709,6 +6676,39 @@ export interface components {
         LayoutDefault: {
             orientation?: components["schemas"]["LabelOrientation"] | null;
             preset?: components["schemas"]["QlLayoutPreset"] | null;
+        };
+        /**
+         * LocationAssetsPage
+         * @description One page of the assets at a Snipe-IT location (1.9.0 P4 Task 10, #236).
+         *
+         *     ``sublocations`` are the locations named ``<code>-...`` (at most 200), always listed;
+         *     ``items`` also holds their assets only when asked for. ``truncated`` says that a bound
+         *     (200 child locations, 1000 assets) or a read limit cut the answer.
+         */
+        LocationAssetsPage: {
+            /** Items */
+            items: components["schemas"]["LookupHit"][];
+            location: components["schemas"]["LookupHit"];
+            /**
+             * Page
+             * @description The page asked for, from 1
+             */
+            page: number;
+            /** Page Size */
+            page_size: number;
+            /** Sublocations */
+            sublocations: components["schemas"]["LookupHit"][];
+            /**
+             * Total
+             * @description How many assets were read, over all pages
+             */
+            total: number;
+            /**
+             * Truncated
+             * @description Child locations or assets beyond the read bounds exist
+             * @default false
+             */
+            truncated: boolean;
         };
         /**
          * LogCorrection
@@ -5935,7 +6935,7 @@ export interface components {
             total: number;
             /**
              * Truncated
-             * @description The search read only the newest items of a very large collection: older ones can match without being counted
+             * @description Only a part of the items was read: others can match without being counted
              * @default false
              */
             truncated: boolean;
@@ -6171,6 +7171,82 @@ export interface components {
              */
             hint: "probable";
         };
+        /**
+         * NumberChange
+         * @description What mark lost or release did to one number.
+         */
+        NumberChange: {
+            /**
+             * Cell
+             * @description The cell of the label on that sheet.
+             */
+            cell: number | null;
+            /**
+             * Changed
+             * @description False when the number already was in that state (the repeat is safe).
+             */
+            changed: boolean;
+            /** Number */
+            number: number;
+            /**
+             * Sheet Code
+             * @description The sheet the label is on (kept when the sheet was purged), so the page can say where it is without asking again.
+             */
+            sheet_code: string | null;
+            /**
+             * State
+             * @enum {string}
+             */
+            state: "lost" | "released";
+        };
+        /**
+         * NumberCounts
+         * @description The sets of one series range, each number in exactly one of them.
+         *
+         *     `assigned` counts what Paperless holds in the range and the `seen` numbers of the hub (a
+         *     document that was deleted later still holds its number). `printed` counts the numbers that
+         *     are reserved or printed and not yet scanned (`pending` and `printed` rows): held, never
+         *     free. `lost` never comes back. `free` is the rest of the range.
+         */
+        NumberCounts: {
+            /**
+             * Assigned
+             * @description `null` for `continue`: that mode reads only the highest number.
+             */
+            assigned: number | null;
+            /**
+             * Free
+             * @description `null` for `continue`, like `assigned`.
+             */
+            free: number | null;
+            /**
+             * Gaps
+             * @description How many of the free numbers lie below the highest taken number (the real gaps; the rest is the open tail above it). `null` for `continue`, like `free`.
+             */
+            gaps: number | null;
+            /**
+             * Lost
+             * @description All lost numbers; `lost_numbers` lists the lowest of them.
+             */
+            lost: number;
+            /** Printed */
+            printed: number;
+            /**
+             * Printed Sheets
+             * @description On how many sheets the `printed` numbers were printed: the distinct sheet codes of those numbers. A sheet that was purged still counts (its code stays on the number and its labels may still exist); a number without a sheet code counts for none.
+             */
+            printed_sheets: number;
+        };
+        /**
+         * NumberRun
+         * @description Neighbouring numbers ``first`` to ``last``, both included (one number: ``first == last``).
+         */
+        NumberRun: {
+            /** First */
+            first: number;
+            /** Last */
+            last: number;
+        };
         /** OperatorRead */
         OperatorRead: {
             /** Name */
@@ -6325,6 +7401,56 @@ export interface components {
              * @description Cells `first_free` leaves out for this request (never stored).
              */
             skip?: number[];
+        };
+        /**
+         * PrefixCheck
+         * @description What the badge "Paperless prefix" shows: the prefix of the connection, the one Paperless
+         *     expects and whether a person confirmed an unreadable one.
+         */
+        PrefixCheck: {
+            /**
+             * Checked At
+             * @description When Paperless answered (UTC); every call reads Paperless live. A page that shows the age of the answer keeps `checked_at` and computes the age itself: it does not poll to refresh it, each call is one request to Paperless.
+             */
+            checked_at: string;
+            /**
+             * Configured
+             * @description The prefix of the connection: what the labels carry.
+             */
+            configured: string;
+            /**
+             * Confirmed
+             * @description A confirmation of exactly this prefix at this address is recorded and counts. Only ever true for `cannot_be_checked`: a `match` and a `mismatch` need or allow none (a check that sees them deletes the stored confirmation). The ASN job asks for a confirmation only while the state is `cannot_be_checked`.
+             */
+            confirmed: boolean;
+            /**
+             * Expected
+             * @description The prefix Paperless expects, read from its configuration: set in its admin, or the built-in `ASN` when the environment variable is not named there. `null` when it cannot be read (the variable is named, the token may not view the configuration, an older Paperless, or an answer that is no text), and `null` for `mismatch_kind` `not_writable` (the foreign text is not echoed). Text of another system: show it as text; it is at most 32 printable ASCII characters.
+             */
+            expected: string | null;
+            /**
+             * Mismatch Kind
+             * @description Only for `mismatch`, else `null`. `different`: Paperless uses another prefix and `expected` names it. `not_writable`: Paperless uses a prefix that Labelyard can never print (not 1 to 32 visible ASCII characters), `expected` is `null`. The page writes the sentence for each; the backend sends none. Neither is ever confirmed.
+             */
+            mismatch_kind: ("different" | "not_writable") | null;
+            /**
+             * State
+             * @description `match`, `mismatch` (`mismatch_kind` says which) or `cannot_be_checked` (`expected` is `null`: the person confirms the prefix by hand).
+             * @enum {string}
+             */
+            state: "match" | "mismatch" | "cannot_be_checked";
+        };
+        /**
+         * PrefixConfirmIn
+         * @description The body of a confirmation: the prefix the person saw, so that a prefix that changed
+         *     meanwhile is refused instead of confirming another value.
+         */
+        PrefixConfirmIn: {
+            /**
+             * Prefix
+             * @description The `configured` prefix of the answer the person looked at.
+             */
+            prefix: string;
         };
         /** PreprintPresetCreate */
         PreprintPresetCreate: {
@@ -7057,6 +8183,43 @@ export interface components {
             /** Trays */
             trays?: components["schemas"]["TrayIn"][] | null;
         };
+        /** ProbeAnswer */
+        ProbeAnswer: {
+            /**
+             * Detail
+             * @description A short fixed text; it never carries the address.
+             */
+            detail: string;
+            /**
+             * Outcome
+             * @enum {string}
+             */
+            outcome: "connected" | "not_configured" | "access_denied" | "not_reachable" | "error";
+            /**
+             * Status
+             * @description The HTTP status Paperless answered, when it did.
+             */
+            status: number | null;
+            /** Visibility */
+            visibility?: ("ok" | "hidden_documents" | "unverified") | null;
+        };
+        /**
+         * ProbeIn
+         * @description Unsaved values to test; what is left out is taken from the saved connection.
+         *
+         *     The saved token is only used with the saved address: another address needs a token here.
+         */
+        ProbeIn: {
+            /** Timeout */
+            timeout?: number | null;
+            /**
+             * Token
+             * @description The Paperless API token. Sent to the connection's address only; never returned.
+             */
+            token?: string | null;
+            /** Url */
+            url?: string | null;
+        };
         /** ProbeJobAccepted */
         ProbeJobAccepted: {
             /**
@@ -7527,6 +8690,18 @@ export interface components {
             unchanged: number;
         };
         /**
+         * ReleaseIn
+         * @description The body of a release: the person states that the old label is destroyed.
+         */
+        ReleaseIn: {
+            /**
+             * Confirm Label Destroyed
+             * @description Must be `true`: the old label may still exist, and a number printed twice makes one of its documents unfindable.
+             * @default false
+             */
+            confirm_label_destroyed: boolean;
+        };
+        /**
          * RenderCheckItem
          * @description One cart item: how it is drawn and which integration item feeds it.
          */
@@ -7878,6 +9053,156 @@ export interface components {
                 [key: string]: unknown;
             };
         };
+        /**
+         * SearchGroup
+         * @description One integration's answer to a search across integrations (#343).
+         *
+         *     A failing integration is a group with a status, never an HTTP error: the others still
+         *     answer. ``total`` is what the integration reports for all pages, not the number of ``hits``.
+         */
+        SearchGroup: {
+            /**
+             * App
+             * @description The integration (the ``app`` of the lookup routes)
+             */
+            app: string;
+            /**
+             * Display Name
+             * @description The integration's name for people
+             */
+            display_name: string;
+            /**
+             * Hits
+             * @description The first hits, in the integration's own ranking
+             */
+            hits: components["schemas"]["LookupHit"][];
+            /**
+             * More
+             * @description ``total`` is a lower bound (Kept does not count): show it as ``N+``
+             * @default false
+             */
+            more: boolean;
+            /**
+             * Status
+             * @description ok; unreachable (no connection); timeout (too slow, ``hits`` may be partial); error (anything else)
+             * @enum {string}
+             */
+            status: "ok" | "unreachable" | "timeout" | "error";
+            /**
+             * Total
+             * @description How many items match, or at least that many (``more``)
+             */
+            total: number;
+        };
+        /**
+         * SeriesIn
+         * @description The body that creates a series, and the candidate :func:`validate_series` checks.
+         */
+        SeriesIn: {
+            /**
+             * Marker
+             * @default
+             */
+            marker: string;
+            /** Name */
+            name: string;
+            /** Padding */
+            padding: number;
+            /** Range From */
+            range_from: number;
+            /** Range To */
+            range_to: number;
+        };
+        /**
+         * SeriesPatch
+         * @description The body that changes a series: the fields that are sent replace the stored ones.
+         */
+        SeriesPatch: {
+            /** Marker */
+            marker?: string | null;
+            /** Name */
+            name?: string | null;
+            /** Padding */
+            padding?: number | null;
+            /** Range From */
+            range_from?: number | null;
+            /** Range To */
+            range_to?: number | null;
+        };
+        /**
+         * SeriesRow
+         * @description One series as the API returns it.
+         *
+         *     ``example`` is the label text of the 107th number of the range (or the last, in a shorter
+         *     range), built by the server with the connection's prefix: no client holds a copy of the
+         *     label format.
+         */
+        SeriesRow: {
+            /** Example */
+            example: string;
+            /**
+             * Id
+             * Format: uuid
+             */
+            id: string;
+            /** Marker */
+            marker: string;
+            /** Name */
+            name: string;
+            /** Padding */
+            padding: number;
+            /** Range From */
+            range_from: number;
+            /** Range To */
+            range_to: number;
+        };
+        /**
+         * SeriesSummary
+         * @description What the series picker needs of one series, typed fields only.
+         */
+        SeriesSummary: {
+            /**
+             * Continue Exhausted
+             * @description Nothing is left above the highest number of the range: `continue` has no number, though `fill_gaps` may still find a gap; `null` while `reading`.
+             */
+            continue_exhausted: boolean | null;
+            /**
+             * Exhausted
+             * @description No free number in the range at all; `null` while `reading`.
+             */
+            exhausted: boolean | null;
+            /**
+             * Free Count
+             * @description How many numbers of the range are free.
+             */
+            free_count: number | null;
+            /**
+             * Gaps
+             * @description How many free numbers lie below the highest taken number (`0`: the series just continues); `null` while `reading`.
+             */
+            gaps: number | null;
+            /**
+             * Highest
+             * @description The highest number held or assigned in the range; `null` when none is, and while `reading`.
+             */
+            highest: number | null;
+            /**
+             * Next Free
+             * @description The lowest free number; `null` when none is left.
+             */
+            next_free: number | null;
+            /**
+             * Series Id
+             * Format: uuid
+             */
+            series_id: string;
+            /**
+             * State
+             * @description `reading` while the read of the series' range still runs: the other fields are empty, ask again.
+             * @enum {string}
+             */
+            state: "ready" | "reading";
+        };
         /** SessionInfo */
         SessionInfo: {
             /**
@@ -8014,6 +9339,12 @@ export interface components {
          * @description The response of ``POST /api/v1/sheets``: the sheet and the ID-only job of a cell sheet.
          */
         SheetCreated: {
+            /**
+             * Asn
+             * @description A sheet the Paperless ASN job printed. Only that job puts labels on it: every other print onto it answers 409 `sheet_reserved_for_asn`, and no automatic choice picks it. A hand mark on it is allowed. Sheets from before 1.9.0 are `false`.
+             * @default false
+             */
+            asn: boolean;
             /**
              * Back Side Missing
              * @description An active sheet whose wanted code on the back of the liner is not confirmed yet: `id_placement` `back_side` with `id_printed` false, or an extra code on the back that is `pending` (`back_side_state`). A sheet that never asked for a code on the back misses nothing.
@@ -8203,6 +9534,12 @@ export interface components {
         /** SheetRead */
         SheetRead: {
             /**
+             * Asn
+             * @description A sheet the Paperless ASN job printed. Only that job puts labels on it: every other print onto it answers 409 `sheet_reserved_for_asn`, and no automatic choice picks it. A hand mark on it is allowed. Sheets from before 1.9.0 are `false`.
+             * @default false
+             */
+            asn: boolean;
+            /**
              * Back Side Missing
              * @description An active sheet whose wanted code on the back of the liner is not confirmed yet: `id_placement` `back_side` with `id_printed` false, or an extra code on the back that is `pending` (`back_side_state`). A sheet that never asked for a code on the back misses nothing.
              */
@@ -8267,6 +9604,12 @@ export interface components {
         };
         /** SheetSummary */
         SheetSummary: {
+            /**
+             * Asn
+             * @description A sheet the Paperless ASN job printed. Only that job puts labels on it: every other print onto it answers 409 `sheet_reserved_for_asn`, and no automatic choice picks it. A hand mark on it is allowed. Sheets from before 1.9.0 are `false`.
+             * @default false
+             */
+            asn: boolean;
             /**
              * Back Side Missing
              * @description An active sheet whose wanted code on the back of the liner is not confirmed yet: `id_placement` `back_side` with `id_printed` false, or an extra code on the back that is `pending` (`back_side_state`). A sheet that never asked for a code on the back misses nothing.
@@ -9041,6 +10384,40 @@ export interface components {
              * @description Event type string (e.g. 'updated', 'created', 'consumed')
              */
             type: string;
+        };
+        /**
+         * StaleNumber
+         * @description A printed number that was not seen in Paperless for the connection's stale days.
+         */
+        StaleNumber: {
+            /**
+             * Cell
+             * @description The cell of the label on that sheet.
+             */
+            cell: number | null;
+            /**
+             * Days
+             * @description Whole days since the number was recorded as printed.
+             */
+            days: number;
+            /** Number */
+            number: number;
+            /**
+             * Printed At
+             * @description When the hub recorded the number as printed (UTC): the date the list shows. It is the moment the job ended, not the moment the printer made the label (a number promoted by a restart or a discard carries that moment).
+             */
+            printed_at: string;
+            /**
+             * Reason
+             * @description Why the number is listed. `not_scanned`: recorded as printed `stale_days` days ago and not seen in Paperless. `reported_not_printed`: listed at once, because a person resolved the cells of its page as not printed (the cell is free, the number is not: release it after destroying the label, or mark it lost). A purged sheet and a number without a sheet are `not_scanned`.
+             * @enum {string}
+             */
+            reason: "not_scanned" | "reported_not_printed";
+            /**
+             * Sheet Code
+             * @description The code of the sheet the label is on; kept when the sheet was purged.
+             */
+            sheet_code: string | null;
         };
         /**
          * StripMm
@@ -10512,6 +11889,1127 @@ export interface operations {
                     "application/json": components["schemas"]["SheetApiErrorResponse"];
                 };
             };
+            /** @description The hub was told to stop and takes no new print (`hub_stopping`); nothing was stored or printed. Ask again after the restart (`Retry-After`: 30 seconds). */
+            503: {
+                headers: {
+                    /** @description Seconds to wait before asking again (30). */
+                    "Retry-After"?: string;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SheetApiErrorResponse"];
+                };
+            };
+        };
+    };
+    list_connections_api_v1_asn_connections_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ConnectionView"][];
+                };
+            };
+        };
+    };
+    create_connection_api_v1_asn_connections_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ConnectionCreate"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ConnectionDetail"];
+                };
+            };
+            /** @description `paperless_connection_exists`: A connection with this identifier exists. */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SheetApiErrorResponse"];
+                };
+            };
+            /** @description `asn_invalid_value`: A value of the request is not allowed. `paperless_connection_slug_reserved`: The identifier default is reserved for the connection of the settings. `paperless_connection_limit`: The hub holds the most connections it can. `paperless_connection_address_in_use`: Another connection already points to this address: every connection must be a different Paperless. */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SheetApiErrorResponse"];
+                };
+            };
+        };
+    };
+    get_connection_api_v1_asn_connections__connection__get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description The connection's identifier; `default` is the settings. */
+                connection: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ConnectionDetail"];
+                };
+            };
+            /** @description `paperless_connection_not_found`: Connection not found. */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SheetApiErrorResponse"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SheetApiErrorResponse"];
+                };
+            };
+        };
+    };
+    delete_connection_api_v1_asn_connections__connection__delete: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description The connection's identifier; `default` is the settings. */
+                connection: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description `paperless_connection_not_found`: Connection not found. */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SheetApiErrorResponse"];
+                };
+            };
+            /** @description `paperless_connection_in_use`: The connection has series or reservations, or it is the default connection, and cannot be removed. */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SheetApiErrorResponse"];
+                };
+            };
+        };
+    };
+    update_connection_api_v1_asn_connections__connection__patch: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description The connection's identifier; `default` is the settings. */
+                connection: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ConnectionPatch"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ConnectionDetail"];
+                };
+            };
+            /** @description `paperless_connection_not_found`: Connection not found. */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SheetApiErrorResponse"];
+                };
+            };
+            /** @description `asn_write_conflict`: Another change got there first; try again. */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SheetApiErrorResponse"];
+                };
+            };
+            /** @description `asn_invalid_value`: A value of the request is not allowed. `paperless_token_required`: The address changed: enter the token again so that it is only sent to the new address. `paperless_connection_address_in_use`: Another connection already points to this address: every connection must be a different Paperless. `paperless_connection_slug_immutable`: The identifier of a connection cannot be changed. `paperless_connection_default_in_settings`: The default connection is changed in the settings. */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SheetApiErrorResponse"];
+                };
+            };
+        };
+    };
+    mark_number_lost_api_v1_asn_connections__connection__numbers__number__lost_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description The connection's identifier; `default` is the settings. */
+                connection: string;
+                /** @description The ASN: an integer from 1 to 4294967295. */
+                number: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["NumberChange"];
+                };
+            };
+            /** @description `paperless_connection_not_found`: Connection not found. `asn_number_not_found`: Number not found. */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SheetApiErrorResponse"];
+                };
+            };
+            /** @description `asn_number_state_conflict`: The number is in a state that does not allow this: a running job still holds it, Paperless has it, or it was settled the other way. `asn_busy`: The hub is reading other number ranges right now; ask again in a moment. */
+            409: {
+                headers: {
+                    /** @description Seconds to wait before asking again (5). */
+                    "Retry-After"?: string;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SheetApiErrorResponse"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SheetApiErrorResponse"];
+                };
+            };
+            /** @description `integration_lookup_failed`: Paperless did not answer. */
+            502: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SheetApiErrorResponse"];
+                };
+            };
+            /** @description `integration_not_configured`: Paperless is not configured. */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SheetApiErrorResponse"];
+                };
+            };
+        };
+    };
+    release_number_api_v1_asn_connections__connection__numbers__number__release_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description The connection's identifier; `default` is the settings. */
+                connection: string;
+                /** @description The ASN: an integer from 1 to 4294967295. */
+                number: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: {
+            content: {
+                "application/json": components["schemas"]["ReleaseIn"] | null;
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["NumberChange"];
+                };
+            };
+            /** @description `paperless_connection_not_found`: Connection not found. `asn_number_not_found`: Number not found. */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SheetApiErrorResponse"];
+                };
+            };
+            /** @description `asn_number_state_conflict`: The number is in a state that does not allow this: a running job still holds it, Paperless has it, or it was settled the other way. `asn_busy`: The hub is reading other number ranges right now; ask again in a moment. */
+            409: {
+                headers: {
+                    /** @description Seconds to wait before asking again (5). */
+                    "Retry-After"?: string;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SheetApiErrorResponse"];
+                };
+            };
+            /** @description `asn_release_needs_confirmation`: Confirm that the old label is destroyed before the number is released. */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SheetApiErrorResponse"];
+                };
+            };
+            /** @description `integration_lookup_failed`: Paperless did not answer. */
+            502: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SheetApiErrorResponse"];
+                };
+            };
+            /** @description `integration_not_configured`: Paperless is not configured. */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SheetApiErrorResponse"];
+                };
+            };
+        };
+    };
+    get_prefix_check_api_v1_asn_connections__connection__prefix_check_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description The connection's identifier; `default` is the settings. */
+                connection: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PrefixCheck"];
+                };
+            };
+            /** @description `paperless_connection_not_found`: Connection not found. */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SheetApiErrorResponse"];
+                };
+            };
+            /** @description `asn_prefix_changed`: The prefix or the address of the connection changed meanwhile; check it again. `asn_busy`: The hub is reading other number ranges right now; ask again in a moment. */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SheetApiErrorResponse"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SheetApiErrorResponse"];
+                };
+            };
+            /** @description `integration_lookup_failed`: Paperless did not answer. */
+            502: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SheetApiErrorResponse"];
+                };
+            };
+            /** @description `integration_not_configured`: Paperless is not configured. */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SheetApiErrorResponse"];
+                };
+            };
+        };
+    };
+    confirm_prefix_api_v1_asn_connections__connection__prefix_confirmation_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description The connection's identifier; `default` is the settings. */
+                connection: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["PrefixConfirmIn"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PrefixCheck"];
+                };
+            };
+            /** @description `paperless_connection_not_found`: Connection not found. */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SheetApiErrorResponse"];
+                };
+            };
+            /** @description `asn_prefix_changed`: The prefix or the address of the connection changed meanwhile; check it again. `asn_busy`: The hub is reading other number ranges right now; ask again in a moment. */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SheetApiErrorResponse"];
+                };
+            };
+            /** @description `asn_prefix_mismatch`: The prefix of the connection is not the one Paperless expects: change it in the settings; it cannot be confirmed. */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SheetApiErrorResponse"];
+                };
+            };
+            /** @description `integration_lookup_failed`: Paperless did not answer. */
+            502: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SheetApiErrorResponse"];
+                };
+            };
+            /** @description `integration_not_configured`: Paperless is not configured. */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SheetApiErrorResponse"];
+                };
+            };
+        };
+    };
+    probe_connection_api_v1_asn_connections__connection__probe_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description The connection's identifier; `default` is the settings. */
+                connection: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: {
+            content: {
+                "application/json": components["schemas"]["ProbeIn"] | null;
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProbeAnswer"];
+                };
+            };
+            /** @description `paperless_connection_not_found`: Connection not found. */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SheetApiErrorResponse"];
+                };
+            };
+            /** @description `asn_invalid_value`: A value of the request is not allowed. `paperless_token_required`: The address changed: enter the token again so that it is only sent to the new address. `paperless_connection_default_in_settings`: The default connection is changed in the settings. */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SheetApiErrorResponse"];
+                };
+            };
+        };
+    };
+    list_series_api_v1_asn_connections__connection__series_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description The connection's identifier; `default` is the settings. */
+                connection: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SeriesRow"][];
+                };
+            };
+            /** @description `paperless_connection_not_found`: Connection not found. */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SheetApiErrorResponse"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SheetApiErrorResponse"];
+                };
+            };
+        };
+    };
+    create_series_api_v1_asn_connections__connection__series_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description The connection's identifier; `default` is the settings. */
+                connection: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["SeriesIn"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SeriesRow"];
+                };
+            };
+            /** @description `paperless_connection_not_found`: Connection not found. */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SheetApiErrorResponse"];
+                };
+            };
+            /** @description `asn_write_conflict`: Another change got there first; try again. */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SheetApiErrorResponse"];
+                };
+            };
+            /** @description `asn_marker_has_digits`: A marker holds letters only: Paperless reads every digit after the prefix as part of the number. `asn_marker_invalid`: A marker is up to eight letters, A to Z. `asn_series_range_invalid`: A range runs from 1 to 4294967295 and its start is not above its end. `error_detail.field` names the range field that is wrong. `asn_series_padding_invalid`: The padding is between 3 and 10 digits. `asn_series_overlap`: The range overlaps another series of the connection. `error_detail.overlaps` names the series the range runs into: `series_id`, `name`, `range_from` and `range_to`. `asn_invalid_value`: A value of the request is not allowed. `asn_series_limit`: The connection has the most series it can hold. */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SheetApiErrorResponse"];
+                };
+            };
+        };
+    };
+    get_series_summary_api_v1_asn_connections__connection__series_summary_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description The connection's identifier; `default` is the settings. */
+                connection: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SeriesSummary"][];
+                };
+            };
+            /** @description Some series are still `reading`: ask again. */
+            202: {
+                headers: {
+                    /** @description Seconds to wait before asking again (5). */
+                    "Retry-After"?: string;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SeriesSummary"][];
+                };
+            };
+            /** @description `paperless_connection_not_found`: Connection not found. */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SheetApiErrorResponse"];
+                };
+            };
+            /** @description `asn_busy`: The hub is reading other number ranges right now; ask again in a moment. */
+            409: {
+                headers: {
+                    /** @description Seconds to wait before asking again (5). */
+                    "Retry-After"?: string;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SheetApiErrorResponse"];
+                };
+            };
+            /** @description `asn_too_many_documents`: Paperless holds more numbered documents in this range than the hub reads. */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SheetApiErrorResponse"];
+                };
+            };
+            /** @description `integration_lookup_failed`: Paperless did not answer. */
+            502: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SheetApiErrorResponse"];
+                };
+            };
+            /** @description `integration_not_configured`: Paperless is not configured. */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SheetApiErrorResponse"];
+                };
+            };
+        };
+    };
+    delete_series_api_v1_asn_connections__connection__series__series_id__delete: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description The connection's identifier; `default` is the settings. */
+                connection: string;
+                series_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description `asn_series_not_found`: Series not found. `paperless_connection_not_found`: Connection not found. */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SheetApiErrorResponse"];
+                };
+            };
+            /** @description `asn_write_conflict`: Another change got there first; try again. */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SheetApiErrorResponse"];
+                };
+            };
+            /** @description `asn_series_in_use`: The series has numbers that are not released and cannot be deleted. */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SheetApiErrorResponse"];
+                };
+            };
+        };
+    };
+    update_series_api_v1_asn_connections__connection__series__series_id__patch: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description The connection's identifier; `default` is the settings. */
+                connection: string;
+                series_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["SeriesPatch"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SeriesRow"];
+                };
+            };
+            /** @description `asn_series_not_found`: Series not found. `paperless_connection_not_found`: Connection not found. */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SheetApiErrorResponse"];
+                };
+            };
+            /** @description `asn_write_conflict`: Another change got there first; try again. */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SheetApiErrorResponse"];
+                };
+            };
+            /** @description `asn_marker_has_digits`: A marker holds letters only: Paperless reads every digit after the prefix as part of the number. `asn_marker_invalid`: A marker is up to eight letters, A to Z. `asn_series_range_invalid`: A range runs from 1 to 4294967295 and its start is not above its end. `error_detail.field` names the range field that is wrong. `asn_series_padding_invalid`: The padding is between 3 and 10 digits. `asn_series_overlap`: The range overlaps another series of the connection. `error_detail.overlaps` names the series the range runs into: `series_id`, `name`, `range_from` and `range_to`. `asn_invalid_value`: A value of the request is not allowed. `asn_series_range_excludes_reservations`: The new range leaves a reservation of the series outside it. */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SheetApiErrorResponse"];
+                };
+            };
+        };
+    };
+    start_job_api_v1_asn_jobs_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["AsnJobIn"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            202: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AsnJobOut"];
+                };
+            };
+            /** @description The key may not use this printer (`printer_not_allowed`). */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SheetApiErrorResponse"];
+                };
+            };
+            /** @description `paperless_connection_not_found`: Connection not found. `asn_series_not_found`: Series not found. Unknown printer (`printer_not_found`) or sheet type (`sheet_type_not_found`). */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SheetApiErrorResponse"];
+                };
+            };
+            /** @description `asn_sheet_not_usable`: This sheet cannot take ASN labels: it must be an active ASN sheet of the chosen type. Choose another sheet. `asn_sheet_full`: This sheet has no free cell left: choose another sheet or prepare a new one. If you sent the request twice, the first one is printing. `asn_busy`: The hub is reading other number ranges right now; ask again in a moment. `asn_preview_stale`: The preview is out of date: a number is taken, or the cells of the sheet changed since it was made. Look at the new list and print again. `error_detail.preview` is a fresh `AsnPreview`, or `{"state": "reading"}`, or `null`. `asn_prefix_changed`: The prefix or the address of the connection changed meanwhile; check it again. `asn_prefix_unconfirmed`: Paperless does not tell its barcode prefix: confirm that the prefix of the connection matches it before the first ASN job. `asn_reading`: The hub is still reading the numbers of this series from Paperless; ask again in a moment. Not a page printer (`media_kind_mismatch`) or the printer is switched off (`printer_disabled`). */
+            409: {
+                headers: {
+                    /** @description Seconds to wait before asking again (5). */
+                    "Retry-After"?: string;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SheetApiErrorResponse"];
+                };
+            };
+            /** @description `asn_count_above_room`: The sheet takes fewer labels than asked for: ask for fewer labels or choose a sheet type with more cells. `error_detail` carries `field` (`count`) and `room`, the most labels the sheet takes (0 for a sheet type that has no cell for a label). `asn_invalid_value`: A value of the request is not allowed. `asn_series_exhausted`: This series has no free number left that this way of numbering can use: widen the range of the series or use another series; when continuing after the highest number and gaps are left below it, fill the gaps instead. `error_detail` carries `exhausted`, `available`, `requested`, `mode` and `fill`. `asn_series_short`: This series has fewer free numbers left than this job needs: ask for fewer labels, choose a sheet with fewer free cells, or widen the range of the series. `error_detail` carries `exhausted`, `available`, `requested`, `mode` and `fill`. `asn_label_qr_too_small`: The label text is too long for a QR code that the cell can hold at a size a scanner reads: use a shorter prefix or a shorter marker, or choose a sheet type with larger cells. `asn_label_text_too_long`: The label text is too long to be set in full in the cell: use a shorter prefix or a shorter marker, or choose a sheet type with larger cells. `asn_too_many_documents`: Paperless holds more numbered documents in this range than the hub reads. `asn_previewed_invalid`: The list of numbers is not valid: ask for a new preview. `asn_prefix_mismatch`: The prefix of the connection is not the one Paperless expects: change it in the settings; it cannot be confirmed. A sheet type without QR codes or with round cells cannot carry ASN labels (`content_type_data_mismatch`, `qr_payload`). */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SheetApiErrorResponse"];
+                };
+            };
+            /** @description `integration_lookup_failed`: Paperless did not answer. */
+            502: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SheetApiErrorResponse"];
+                };
+            };
+            /** @description `integration_not_configured`: Paperless is not configured. The hub was told to stop and takes no new print (`hub_stopping`); nothing was stored or printed. Ask again after the restart (`Retry-After`: 30 seconds). */
+            503: {
+                headers: {
+                    /** @description Seconds to wait before asking again (30). */
+                    "Retry-After"?: string;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SheetApiErrorResponse"];
+                };
+            };
+        };
+    };
+    get_numbers_api_v1_asn_numbers_get: {
+        parameters: {
+            query: {
+                /** @description The connection's identifier. */
+                connection: string;
+                /** @description The series. */
+                series: string;
+                /** @description How a job would pick its numbers. */
+                mode?: "fill_gaps" | "continue";
+                /** @description How many free numbers to list. */
+                count?: number;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AsnNumbers"];
+                };
+            };
+            /** @description The shared read of the range still runs: ask again. */
+            202: {
+                headers: {
+                    /** @description Seconds to wait before asking again (5). */
+                    "Retry-After"?: string;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AsnReading"];
+                };
+            };
+            /** @description `paperless_connection_not_found`: Connection not found. `asn_series_not_found`: Series not found. */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SheetApiErrorResponse"];
+                };
+            };
+            /** @description `asn_busy`: The hub is reading other number ranges right now; ask again in a moment. */
+            409: {
+                headers: {
+                    /** @description Seconds to wait before asking again (5). */
+                    "Retry-After"?: string;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SheetApiErrorResponse"];
+                };
+            };
+            /** @description `asn_too_many_documents`: Paperless holds more numbered documents in this range than the hub reads. */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SheetApiErrorResponse"];
+                };
+            };
+            /** @description `integration_lookup_failed`: Paperless did not answer. The `error_detail` carries `last_known` (the `fill_gaps` numbers of the last complete read and its time `read_at`), or `null` for it when the hub has none; the page marks them as not live. The text stays fixed. */
+            502: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SheetApiErrorResponse"];
+                };
+            };
+            /** @description `integration_not_configured`: Paperless is not configured. */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SheetApiErrorResponse"];
+                };
+            };
+        };
+    };
+    preview_job_api_v1_asn_preview_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["AsnPreviewIn"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AsnPreview"];
+                };
+            };
+            /** @description The shared read of the range still runs: ask again. */
+            202: {
+                headers: {
+                    /** @description Seconds to wait before asking again (5). */
+                    "Retry-After"?: string;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AsnReading"];
+                };
+            };
+            /** @description The key may not use this printer (`printer_not_allowed`). */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SheetApiErrorResponse"];
+                };
+            };
+            /** @description `paperless_connection_not_found`: Connection not found. `asn_series_not_found`: Series not found. Unknown printer (`printer_not_found`) or sheet type (`sheet_type_not_found`). */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SheetApiErrorResponse"];
+                };
+            };
+            /** @description `asn_sheet_not_usable`: This sheet cannot take ASN labels: it must be an active ASN sheet of the chosen type. Choose another sheet. `asn_sheet_full`: This sheet has no free cell left: choose another sheet or prepare a new one. If you sent the request twice, the first one is printing. `asn_busy`: The hub is reading other number ranges right now; ask again in a moment. Not a page printer (`media_kind_mismatch`) or the printer is switched off (`printer_disabled`). */
+            409: {
+                headers: {
+                    /** @description Seconds to wait before asking again (5). */
+                    "Retry-After"?: string;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SheetApiErrorResponse"];
+                };
+            };
+            /** @description `asn_count_above_room`: The sheet takes fewer labels than asked for: ask for fewer labels or choose a sheet type with more cells. `error_detail` carries `field` (`count`) and `room`, the most labels the sheet takes (0 for a sheet type that has no cell for a label). `asn_invalid_value`: A value of the request is not allowed. `asn_series_exhausted`: This series has no free number left that this way of numbering can use: widen the range of the series or use another series; when continuing after the highest number and gaps are left below it, fill the gaps instead. `error_detail` carries `exhausted`, `available`, `requested`, `mode` and `fill`. `asn_series_short`: This series has fewer free numbers left than this job needs: ask for fewer labels, choose a sheet with fewer free cells, or widen the range of the series. `error_detail` carries `exhausted`, `available`, `requested`, `mode` and `fill`. `asn_label_qr_too_small`: The label text is too long for a QR code that the cell can hold at a size a scanner reads: use a shorter prefix or a shorter marker, or choose a sheet type with larger cells. `asn_label_text_too_long`: The label text is too long to be set in full in the cell: use a shorter prefix or a shorter marker, or choose a sheet type with larger cells. `asn_too_many_documents`: Paperless holds more numbered documents in this range than the hub reads. A sheet type without QR codes or with round cells cannot carry ASN labels (`content_type_data_mismatch`, `qr_payload`). */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SheetApiErrorResponse"];
+                };
+            };
+            /** @description `integration_lookup_failed`: Paperless did not answer. */
+            502: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SheetApiErrorResponse"];
+                };
+            };
+            /** @description `integration_not_configured`: Paperless is not configured. */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SheetApiErrorResponse"];
+                };
+            };
+        };
+    };
+    list_asn_sheets_api_v1_asn_sheets_get: {
+        parameters: {
+            query: {
+                /** @description The sheet type's key. */
+                type: string;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AsnSheetRow"][];
+                };
+            };
+            /** @description The sheet type does not exist (`sheet_type_not_found`). */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SheetApiErrorResponse"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SheetApiErrorResponse"];
+                };
+            };
         };
     };
     get_session_info_api_v1_auth_session_get: {
@@ -10859,6 +13357,15 @@ export interface operations {
                     "application/json": components["schemas"]["HTTPValidationError"];
                 };
             };
+            /** @description The hub was told to stop and takes no new print (`hub_stopping`); nothing was stored or printed. Ask again after the restart (`Retry-After`: 30 seconds). */
+            503: {
+                headers: {
+                    /** @description Seconds to wait before asking again (30). */
+                    "Retry-After"?: string;
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
         };
     };
     discard_batch_api_v1_batches__batch_id__discard_post: {
@@ -10959,6 +13466,15 @@ export interface operations {
             /** @description `label_out_of_range`. */
             422: {
                 headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description The hub was told to stop and takes no new print (`hub_stopping`); nothing was stored or printed. Ask again after the restart (`Retry-After`: 30 seconds). */
+            503: {
+                headers: {
+                    /** @description Seconds to wait before asking again (30). */
+                    "Retry-After"?: string;
                     [name: string]: unknown;
                 };
                 content?: never;
@@ -11594,9 +14110,11 @@ export interface operations {
                     "application/json": components["schemas"]["SheetApiErrorResponse"];
                 };
             };
-            /** @description `integration_unavailable` (nothing printed) or the printer is unreachable. Known printer or render errors: `printer_offline`, `snmp_query_failed`. Body: `{detail: {error_code, error_message, error_detail?}}`. */
+            /** @description `integration_unavailable` (nothing printed) or the printer is unreachable. Known printer or render errors: `printer_offline`, `snmp_query_failed`, `hub_stopping`. Body: `{detail: {error_code, error_message, error_detail?}}`. */
             503: {
                 headers: {
+                    /** @description Seconds to wait before asking again (30). */
+                    "Retry-After"?: string;
                     [name: string]: unknown;
                 };
                 content: {
@@ -11902,7 +14420,7 @@ export interface operations {
                     "application/json": components["schemas"]["SheetApiErrorResponse"];
                 };
             };
-            /** @description Not a page printer (`media_kind_mismatch`), the printer is disabled, the sheet is discarded or archived, or the cells do not fit (`insufficient_cells`, `cells_taken`); on the print also `inbox_item_changed` (a stale version), `inbox_item_printing` (another print holds a line) and `plan_changed` (the plan differs from `expected_cells`). */
+            /** @description Not a page printer (`media_kind_mismatch`), the printer is disabled, the sheet is discarded or archived, the sheet is reserved for ASN labels (`sheet_reserved_for_asn`), or the cells do not fit (`insufficient_cells`, `cells_taken`); on the print also `inbox_item_changed` (a stale version), `inbox_item_printing` (another print holds a line) and `plan_changed` (the plan differs from `expected_cells`). */
             409: {
                 headers: {
                     [name: string]: unknown;
@@ -12001,7 +14519,7 @@ export interface operations {
                     "application/json": components["schemas"]["SheetApiErrorResponse"];
                 };
             };
-            /** @description Not a page printer (`media_kind_mismatch`), the printer is disabled, the sheet is discarded or archived, or the cells do not fit (`insufficient_cells`, `cells_taken`); on the print also `inbox_item_changed` (a stale version), `inbox_item_printing` (another print holds a line) and `plan_changed` (the plan differs from `expected_cells`). */
+            /** @description Not a page printer (`media_kind_mismatch`), the printer is disabled, the sheet is discarded or archived, the sheet is reserved for ASN labels (`sheet_reserved_for_asn`), or the cells do not fit (`insufficient_cells`, `cells_taken`); on the print also `inbox_item_changed` (a stale version), `inbox_item_printing` (another print holds a line) and `plan_changed` (the plan differs from `expected_cells`). */
             409: {
                 headers: {
                     [name: string]: unknown;
@@ -12046,9 +14564,11 @@ export interface operations {
                     "application/json": components["schemas"]["SheetApiErrorResponse"];
                 };
             };
-            /** @description `integration_unavailable` or `integration_not_configured` (print). */
+            /** @description `integration_unavailable` or `integration_not_configured` (print). The hub was told to stop and takes no new print (`hub_stopping`); nothing was stored or printed. Ask again after the restart (`Retry-After`: 30 seconds). */
             503: {
                 headers: {
+                    /** @description Seconds to wait before asking again (30). */
+                    "Retry-After"?: string;
                     [name: string]: unknown;
                 };
                 content: {
@@ -12495,14 +15015,35 @@ export interface operations {
                 };
                 content?: never;
             };
-            /** @description Validation Error */
+            /** @description `asn_number_taken`: A number of this page is held or assigned now: nothing was reserved. `asn_series_changed`: The connection or the series of these labels was changed or removed after they were made, so the same labels cannot be printed again: print a new page. `asn_prefix_changed`: The prefix or the address of the connection changed meanwhile; check it again. `asn_prefix_unconfirmed`: Paperless does not tell its barcode prefix: confirm that the prefix of the connection matches it before the first ASN job. `asn_reading`: The hub is still reading the numbers of this series from Paperless; ask again in a moment. `asn_busy`: The hub is reading other number ranges right now; ask again in a moment. */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description `asn_prefix_mismatch`: The prefix of the connection is not the one Paperless expects: change it in the settings; it cannot be confirmed. `asn_label_qr_too_small`: The label text is too long for a QR code that the cell can hold at a size a scanner reads: use a shorter prefix or a shorter marker, or choose a sheet type with larger cells. `asn_label_text_too_long`: The label text is too long to be set in full in the cell: use a shorter prefix or a shorter marker, or choose a sheet type with larger cells. `asn_too_many_documents`: Paperless holds more numbered documents in this range than the hub reads. */
             422: {
                 headers: {
                     [name: string]: unknown;
                 };
-                content: {
-                    "application/json": components["schemas"]["HTTPValidationError"];
+                content?: never;
+            };
+            /** @description `integration_lookup_failed`: Paperless did not answer. */
+            502: {
+                headers: {
+                    [name: string]: unknown;
                 };
+                content?: never;
+            };
+            /** @description `integration_not_configured`: Paperless is not configured. The hub was told to stop and takes no new print (`hub_stopping`); nothing was stored or printed. Ask again after the restart (`Retry-After`: 30 seconds). */
+            503: {
+                headers: {
+                    /** @description Seconds to wait before asking again (30). */
+                    "Retry-After"?: string;
+                    [name: string]: unknown;
+                };
+                content?: never;
             };
         };
     };
@@ -12565,6 +15106,93 @@ export interface operations {
                 };
             };
             /** @description The request names an integration this hub does not have. */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description The integration failed or its upstream could not be reached. */
+            502: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    search_all_integrations_api_v1_lookup_search_get: {
+        parameters: {
+            query?: {
+                /** @description Words or an id; 2 to 200 characters */
+                q?: string | null;
+                limit?: number;
+                /** @description Comma list of integrations */
+                apps?: string | null;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AggregateSearch"];
+                };
+            };
+            /** @description The query is too short or too long, or ``apps`` names an unknown app. */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    snipeit_location_assets_api_v1_lookup_snipeit_loc__code_or_id__assets_get: {
+        parameters: {
+            query?: {
+                page?: number;
+                page_size?: number;
+                include_sublocations?: boolean;
+            };
+            header?: never;
+            path: {
+                code_or_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["LocationAssetsPage"];
+                };
+            };
+            /** @description No Snipe-IT location has the code (``location_not_found``). */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Several locations have the code (``app-lookup-ambiguous``). */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description The text is no location code (``location_code_invalid``), or the code matches too many locations (``app-lookup-too-broad``). */
             422: {
                 headers: {
                     [name: string]: unknown;
@@ -12684,6 +15312,50 @@ export interface operations {
                 content: {
                     "application/json": components["schemas"]["LookupResult"];
                 };
+            };
+            /** @description The request names an integration this hub does not have. */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description The integration failed or its upstream could not be reached. */
+            502: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    item_details_api_v1_lookup__app___entity_id__details_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                app: "snipeit" | "grocy" | "spoolman" | "kept";
+                entity_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ItemDetails"];
+                };
+            };
+            /** @description The item does not exist, or the integration has no item details (``integration_details_unsupported``). */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
             };
             /** @description The request names an integration this hub does not have. */
             422: {
@@ -12971,9 +15643,11 @@ export interface operations {
                 };
                 content?: never;
             };
-            /** @description `no_tape_printer`: no tape printer is configured. Known printer or render errors: `printer_offline`, `snmp_query_failed`. Body: `{error_code, error_message, error_detail?}`; a disabled printer answers `{"error": "printer_disabled", "slug"}`. */
+            /** @description `no_tape_printer`: no tape printer is configured. Known printer or render errors: `printer_offline`, `snmp_query_failed`, `hub_stopping`. Body: `{error_code, error_message, error_detail?}`; a disabled printer answers `{"error": "printer_disabled", "slug"}`. */
             503: {
                 headers: {
+                    /** @description Seconds to wait before asking again (30). */
+                    "Retry-After"?: string;
                     [name: string]: unknown;
                 };
                 content?: never;
@@ -13428,9 +16102,11 @@ export interface operations {
                 };
                 content?: never;
             };
-            /** @description `router_not_initialized`, `printer_unreachable` or `service_not_initialized`. Known printer or render errors: `printer_offline`, `snmp_query_failed`. Body: `{detail: {error_code, error_message, error_detail?}}`. */
+            /** @description `router_not_initialized`, `printer_unreachable` or `service_not_initialized`. Known printer or render errors: `printer_offline`, `snmp_query_failed`, `hub_stopping`. Body: `{detail: {error_code, error_message, error_detail?}}`. */
             503: {
                 headers: {
+                    /** @description Seconds to wait before asking again (30). */
+                    "Retry-After"?: string;
                     [name: string]: unknown;
                 };
                 content?: never;
@@ -13487,7 +16163,7 @@ export interface operations {
                     "application/json": components["schemas"]["SheetApiErrorResponse"];
                 };
             };
-            /** @description Not a page printer (`media_kind_mismatch`), the printer is disabled (`printer_disabled`) or unknown to the print queue (`printer-unavailable`), the device behind the printer changed (`printer-identity-mismatch`), the sheet is discarded or archived, the cells do not fit (`insufficient_cells`, `cells_taken`), or the plan differs from `expected_cells` (`plan_changed`, with the new plan). */
+            /** @description Not a page printer (`media_kind_mismatch`), the printer is disabled (`printer_disabled`) or unknown to the print queue (`printer-unavailable`), the device behind the printer changed (`printer-identity-mismatch`), the sheet is discarded or archived, the sheet is reserved for ASN labels (`sheet_reserved_for_asn`: only the Paperless ASN job prints onto it; a hand mark is allowed), the cells do not fit (`insufficient_cells`, `cells_taken`), or the plan differs from `expected_cells` (`plan_changed`, with the new plan). */
             409: {
                 headers: {
                     [name: string]: unknown;
@@ -13514,9 +16190,11 @@ export interface operations {
                     "application/json": components["schemas"]["SheetApiErrorResponse"];
                 };
             };
-            /** @description An integration is not configured (`integration_not_configured`). */
+            /** @description An integration is not configured (`integration_not_configured`). The hub was told to stop and takes no new print (`hub_stopping`); nothing was stored or printed. Ask again after the restart (`Retry-After`: 30 seconds). */
             503: {
                 headers: {
+                    /** @description Seconds to wait before asking again (30). */
+                    "Retry-After"?: string;
                     [name: string]: unknown;
                 };
                 content: {
@@ -13568,7 +16246,7 @@ export interface operations {
                     "application/json": components["schemas"]["SheetApiErrorResponse"];
                 };
             };
-            /** @description Not a page printer (`media_kind_mismatch`), the printer is disabled (`printer_disabled`), the sheet is discarded or archived, or the cells do not fit (`insufficient_cells`, `cells_taken`). */
+            /** @description Not a page printer (`media_kind_mismatch`), the printer is disabled (`printer_disabled`), the sheet is discarded or archived, the sheet is reserved for ASN labels (`sheet_reserved_for_asn`: only the Paperless ASN job prints onto it), or the cells do not fit (`insufficient_cells`, `cells_taken`). */
             409: {
                 headers: {
                     [name: string]: unknown;
@@ -14107,6 +16785,15 @@ export interface operations {
                 };
                 content?: never;
             };
+            /** @description The hub was told to stop and takes no new print (`hub_stopping`); nothing was stored or printed. Ask again after the restart (`Retry-After`: 30 seconds). */
+            503: {
+                headers: {
+                    /** @description Seconds to wait before asking again (30). */
+                    "Retry-After"?: string;
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
         };
     };
     get_calibration_page_layout_api_v1_printers__printer_id__calibration__tray__page_layout_get: {
@@ -14288,6 +16975,15 @@ export interface operations {
             /** @description The tray is not an enabled tray of the printer (`tray_unknown`), or the grid has more than 2500 cells (`calibration_grid_too_large`). */
             422: {
                 headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description The hub was told to stop and takes no new print (`hub_stopping`); nothing was stored or printed. Ask again after the restart (`Retry-After`: 30 seconds). */
+            503: {
+                headers: {
+                    /** @description Seconds to wait before asking again (30). */
+                    "Retry-After"?: string;
                     [name: string]: unknown;
                 };
                 content?: never;
@@ -14776,6 +17472,15 @@ export interface operations {
                 };
                 content?: never;
             };
+            /** @description Known printer or render errors: `hub-stopping`. Body: a problem under `detail` (`type` is the code, `title` the message, structured values in `extensions`). */
+            503: {
+                headers: {
+                    /** @description Seconds to wait before asking again (30). */
+                    "Retry-After"?: string;
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
             /** @description Known printer or render errors: `lookup-timeout`. Body: a problem under `detail` (`type` is the code, `title` the message, structured values in `extensions`). */
             504: {
                 headers: {
@@ -14882,6 +17587,15 @@ export interface operations {
             /** @description An unknown or disabled tray (`tray_unknown`). */
             422: {
                 headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description The hub was told to stop and takes no new print (`hub_stopping`); nothing was stored or printed. Ask again after the restart (`Retry-After`: 30 seconds). */
+            503: {
+                headers: {
+                    /** @description Seconds to wait before asking again (30). */
+                    "Retry-After"?: string;
                     [name: string]: unknown;
                 };
                 content?: never;
@@ -16291,6 +19005,8 @@ export interface operations {
                 back_missing?: boolean;
                 /** @description Leave out active sheets without a free cell. */
                 hide_used_up?: boolean;
+                /** @description `true`: only the sheets the Paperless ASN job printed; `false`: only the others; left out: all of them (each row carries `asn`). */
+                asn?: boolean | null;
                 limit?: number;
                 offset?: number;
             };
@@ -16385,6 +19101,17 @@ export interface operations {
             /** @description The ID-only job was queued only partly (`print_interrupted`). */
             502: {
                 headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SheetApiErrorResponse"];
+                };
+            };
+            /** @description The hub was told to stop and takes no new print (`hub_stopping`); nothing was stored or printed. Ask again after the restart (`Retry-After`: 30 seconds). */
+            503: {
+                headers: {
+                    /** @description Seconds to wait before asking again (30). */
+                    "Retry-After"?: string;
                     [name: string]: unknown;
                 };
                 content: {
@@ -16634,6 +19361,17 @@ export interface operations {
             /** @description Invalid request, an unknown tray (`tray_unknown`), or the code does not fit a free strip on the back (`back_strip_does_not_fit`). */
             422: {
                 headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SheetApiErrorResponse"];
+                };
+            };
+            /** @description The hub was told to stop and takes no new print (`hub_stopping`); nothing was stored or printed. Ask again after the restart (`Retry-After`: 30 seconds). */
+            503: {
+                headers: {
+                    /** @description Seconds to wait before asking again (30). */
+                    "Retry-After"?: string;
                     [name: string]: unknown;
                 };
                 content: {
@@ -17141,6 +19879,17 @@ export interface operations {
                     "application/json": components["schemas"]["SheetApiErrorResponse"];
                 };
             };
+            /** @description The hub was told to stop and takes no new print (`hub_stopping`); nothing was stored or printed. Ask again after the restart (`Retry-After`: 30 seconds). */
+            503: {
+                headers: {
+                    /** @description Seconds to wait before asking again (30). */
+                    "Retry-After"?: string;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SheetApiErrorResponse"];
+                };
+            };
         };
     };
     get_system_logs_api_v1_system_logs_get: {
@@ -17242,9 +19991,11 @@ export interface operations {
                 };
                 content?: never;
             };
-            /** @description The webhook key is not configured, no enabled tape printer, or `integration_not_configured` (problem body). Known printer or render errors: `printer_offline`, `snmp_query_failed`. Body: `{error_code, error_message, error_detail?}`; a disabled printer answers `{"error": "printer_disabled", "slug"}`. */
+            /** @description The webhook key is not configured, no enabled tape printer, or `integration_not_configured` (problem body). Known printer or render errors: `printer_offline`, `snmp_query_failed`, `hub_stopping`. Body: `{error_code, error_message, error_detail?}`; a disabled printer answers `{"error": "printer_disabled", "slug"}`. */
             503: {
                 headers: {
+                    /** @description Seconds to wait before asking again (30). */
+                    "Retry-After"?: string;
                     [name: string]: unknown;
                 };
                 content?: never;
@@ -17360,9 +20111,11 @@ export interface operations {
                 };
                 content?: never;
             };
-            /** @description ``grocy_label_disabled`` (the webhook is switched off), ``grocy_label_printer_unavailable`` (the mapped printer is unknown or disabled), ``grocy_label_sheet_type_unavailable`` (a page printer whose sheet type is not set, unknown or archived) or no enabled tape printer. */
+            /** @description ``grocy_label_disabled`` (the webhook is switched off), ``grocy_label_printer_unavailable`` (the mapped printer is unknown or disabled), ``grocy_label_sheet_type_unavailable`` (a page printer whose sheet type is not set, unknown or archived) or no enabled tape printer. The hub was told to stop and takes no new print (`hub_stopping`); nothing was stored or printed. Ask again after the restart (`Retry-After`: 30 seconds). */
             503: {
                 headers: {
+                    /** @description Seconds to wait before asking again (30). */
+                    "Retry-After"?: string;
                     [name: string]: unknown;
                 };
                 content?: never;
@@ -17521,9 +20274,11 @@ export interface operations {
                 };
                 content?: never;
             };
-            /** @description ``kept_label_disabled``, ``kept_label_printer_unavailable`` or ``kept_label_sheet_type_unavailable``. */
+            /** @description ``kept_label_disabled``, ``kept_label_printer_unavailable``, ``kept_label_sheet_type_unavailable`` or ``hub_stopping`` (the hub was told to stop; nothing was stored or printed, with ``Retry-After``: press Try again in Kept after the restart). */
             503: {
                 headers: {
+                    /** @description Seconds to wait before asking again (30). */
+                    "Retry-After"?: string;
                     [name: string]: unknown;
                 };
                 content?: never;
@@ -17598,9 +20353,11 @@ export interface operations {
                 };
                 content?: never;
             };
-            /** @description The webhook key is not configured, no enabled tape printer, or `integration_not_configured` (problem body). Known printer or render errors: `printer_offline`, `snmp_query_failed`. Body: `{error_code, error_message, error_detail?}`; a disabled printer answers `{"error": "printer_disabled", "slug"}`. */
+            /** @description The webhook key is not configured, no enabled tape printer, or `integration_not_configured` (problem body). Known printer or render errors: `printer_offline`, `snmp_query_failed`, `hub_stopping`. Body: `{error_code, error_message, error_detail?}`; a disabled printer answers `{"error": "printer_disabled", "slug"}`. */
             503: {
                 headers: {
+                    /** @description Seconds to wait before asking again (30). */
+                    "Retry-After"?: string;
                     [name: string]: unknown;
                 };
                 content?: never;

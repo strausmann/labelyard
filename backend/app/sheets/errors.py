@@ -233,6 +233,34 @@ class SheetBusyError(SheetApiError):
     message = "Sheet is in use by a running job."
 
 
+SHEET_RESERVED_FOR_ASN_CODE = "sheet_reserved_for_asn"
+SHEET_RESERVED_FOR_ASN_MESSAGE = "This sheet is reserved for ASN labels and takes no other label."
+
+
+class SheetReservedForAsnError(SheetApiError):
+    """A label other than an ASN label was meant for a sheet the ASN job printed (ADR 0084).
+
+    One code and one fixed text on every path that targets a sheet; the answer carries no
+    detail, so it tells nothing the caller does not already know.
+    """
+
+    status = 409
+    error_code = SHEET_RESERVED_FOR_ASN_CODE
+    message = SHEET_RESERVED_FOR_ASN_MESSAGE
+
+
+class SheetNotAsnError(SheetApiError):
+    """The ASN job meant to fill a sheet that is not tagged ASN.
+
+    Only the internal ``allow_asn`` path can reach it (no request names it), so it is a defence,
+    not a documented answer: the job fills tagged sheets and the ones it creates itself.
+    """
+
+    status = 409
+    error_code = "sheet_not_asn"
+    message = "This sheet is not an ASN sheet."
+
+
 class JobRunningError(SheetApiError):
     """The release of a job's cells (#298) while the queue still holds the job as runnable or
     at the printer: its own outcome settles them."""

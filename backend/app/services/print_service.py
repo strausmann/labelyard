@@ -56,7 +56,7 @@ from app.schemas.print_request import PrintOptions, PrintRequest, RawLabelData, 
 from app.schemas.tape_geometry import TAPE_GEOMETRY
 from app.services.batch_dispatch import BatchItemMeta
 from app.services.cut_resolution import backend_half_cut_supported, resolve_half_cut
-from app.services.errors import WebAddressRequiredError
+from app.services.errors import HubStoppingError, WebAddressRequiredError
 from app.services.kept_label import kept_label_direction, medium_for_tape
 from app.services.kept_label.batch import kept_label_for_batch
 from app.services.layout_engine import LayoutEngine
@@ -244,6 +244,26 @@ class PrintService:
             return spool_label_orientation(tape_mm, kind) or LabelOrientation.ALONG, None
         return self._resolve_layout(tape_mm, options)
 
+    def _require_accepting(self) -> None:
+        """``HubStoppingError`` once the hub was told to stop (1.9.0 P4, #151).
+
+        Asked before anything is looked up or stored: a ``queued`` row written first would print
+        after the restart although the caller was told to try again. A queue without the gate
+        (a test double) accepts.
+        """
+        gate = getattr(self._queue, "require_accepting", None)
+        if gate is not None:
+            gate()
+
+    async def _withdraw(self, job_ids: Sequence[UUID]) -> None:
+        """Cancel rows that were stored a moment before the queue refused them (the stop signal
+        came in between): nothing will print them, and the caller is told to try again."""
+        for job_id in job_ids:
+            try:
+                await self._store.mark_cancelled(job_id)
+            except Exception as exc:
+                _log.warning("A refused job could not be withdrawn (%s)", type(exc).__name__)
+
     async def submit_print_job(
         self,
         request: PrintRequest,
@@ -261,6 +281,7 @@ class PrintService:
         request carries itself.
 
         Raises:
+            HubStoppingError (503): the hub was told to stop; nothing was stored.
             PrinterDisabledError (409): Drucker ist deaktiviert (enabled=False).
             NoTapeLoadedError (409): preflight returned loaded_tape_mm=None.
             UnsupportedTapeError (409): tape_mm not in TAPE_GEOMETRY.
@@ -273,6 +294,7 @@ class PrintService:
             )
             return label_transform(label_data) if label_transform else label_data
 
+        self._require_accepting()
         return await self._submit_label(
             resolve,
             content_type=request.content_type,
@@ -300,8 +322,9 @@ class PrintService:
         restart or a retry draws the same label again.
 
         Raises: ``PrinterDisabledError``, the preflight's errors (``PrinterOfflineError``, …),
-        ``NoTapeLoadedError``, ``UnsupportedTapeError``.
+        ``NoTapeLoadedError``, ``UnsupportedTapeError``, ``HubStoppingError``.
         """
+        self._require_accepting()
         tape_mm, roll = await self._loaded_tape_mm()
         tape_band = band(tape_mm)
         label_text = text(tape_mm)
@@ -426,21 +449,26 @@ class PrintService:
             api_key_id=api_key_id,
             source_ip=source_ip,
         )
+        self._require_accepting()  # last look before the row: the render took a while
         await self._store.save_queued(job)
-        await self._queue.submit_with_id(
-            job_id,
-            self._printer_id,
-            image,
-            tape_mm=tape_mm,
-            auto_cut=options.auto_cut,
-            high_resolution=options.high_resolution,
-            half_cut=bool(options.half_cut),
-            last_page=options.last_page,
-            # The QL backend rotates on this flag only (#258); PT adapters ignore it.
-            orientation=str(orientation),
-            **({"detect_confirmation": True} if detect_confirmation else {}),
-            **drawn,
-        )
+        try:
+            await self._queue.submit_with_id(
+                job_id,
+                self._printer_id,
+                image,
+                tape_mm=tape_mm,
+                auto_cut=options.auto_cut,
+                high_resolution=options.high_resolution,
+                half_cut=bool(options.half_cut),
+                last_page=options.last_page,
+                # The QL backend rotates on this flag only (#258); PT adapters ignore it.
+                orientation=str(orientation),
+                **({"detect_confirmation": True} if detect_confirmation else {}),
+                **drawn,
+            )
+        except HubStoppingError:
+            await self._withdraw([job_id])  # the stop came while the row was written
+            raise
         return job_id
 
     async def _check_label_lengths(self, images: list[Image.Image], **options: Any) -> None:
@@ -558,6 +586,7 @@ class PrintService:
         tape cannot do (``across`` on a PT tape) falls back to the tape default instead of
         failing the job. ``None`` keeps the tape default exactly as before.
         """
+        self._require_accepting()  # before the row: it would print after the restart (#151)
         layout_options = _layout_wish(options)
         label = label_from_raw(raw, source_app=source_app)
         job_id = uuid4()
@@ -777,6 +806,10 @@ class PrintService:
             )
         except asyncio.CancelledError:
             raise
+        except HubStoppingError:
+            # The stop came after the payload was completed: the row is whole and ``queued``, it
+            # was never sent and prints after the restart (the queue's recovery). Not a failure.
+            _log.info("Deferred job %s stays queued: the hub is stopping", job_id)
         except Exception as exc:
             code = print_error_code(exc)
             if code == "internal_error":
@@ -907,6 +940,7 @@ class PrintService:
         NOTE: Diese Methode verwendet noch direkte LayoutEngine-Render-Aufrufe
         ohne TapeMismatchError — Phase 1k.2 wird sie vollständig anpassen.
         """
+        self._require_accepting()  # 503 before any lookup or row (1.9.0 P4, #151)
         if not requests:
             raise ValueError("submit_batch_job requires at least one request")
         if item_meta is not None and len(item_meta) != len(requests):
@@ -1096,20 +1130,24 @@ class PrintService:
 
         # 4. Enqueue as BatchJob
         first_options = requests[0].options
-        await self._queue.enqueue_batch(
-            printer_id=self._printer_id,
-            images=images,
-            job_ids=all_job_ids,
-            tape_mm=tape_mm,
-            options={
-                "auto_cut": first_options.auto_cut,
-                "high_resolution": first_options.high_resolution,
-                "half_cut": half_cut,
-                "orientation": str(orientation),
-            },
-            run_id=run_id,
-            slot=slot,
-        )
+        try:
+            await self._queue.enqueue_batch(
+                printer_id=self._printer_id,
+                images=images,
+                job_ids=all_job_ids,
+                tape_mm=tape_mm,
+                options={
+                    "auto_cut": first_options.auto_cut,
+                    "high_resolution": first_options.high_resolution,
+                    "half_cut": half_cut,
+                    "orientation": str(orientation),
+                },
+                run_id=run_id,
+                slot=slot,
+            )
+        except HubStoppingError:
+            await self._withdraw(all_job_ids)  # the stop came while the rows were written
+            raise
         if label_ids is not None:
             label_ids.extend(all_job_ids)
 

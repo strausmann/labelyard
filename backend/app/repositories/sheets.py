@@ -13,7 +13,7 @@ from __future__ import annotations
 import json
 from collections.abc import Sequence
 from dataclasses import dataclass
-from datetime import datetime
+from datetime import UTC, datetime
 from typing import Any
 from uuid import UUID
 
@@ -29,10 +29,12 @@ from sqlalchemy import (
     not_,
     or_,
     select,
+    update,
 )
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlmodel import col
 
+from app.models.asn import AsnReservation
 from app.models.job import PAGE_SHEET_EXPR, Job, JobState, json_at
 from app.models.sheet import Sheet, SheetCell, SheetIdCounter, SheetType, SheetTypeVersion
 
@@ -134,6 +136,7 @@ class SheetListFilter:
     q: str | None = None  # part of the code, case-insensitive
     back_missing: bool = False  # a wanted code on the back is not confirmed yet
     hide_used_up: bool = False  # leave out active sheets without a free cell
+    asn: bool | None = None  # ``True`` only ASN sheets, ``False`` only the others, ``None`` all
 
 
 def _listing(f: SheetListFilter) -> tuple[Any, ColumnElement[int], ColumnElement[bool]]:
@@ -158,6 +161,8 @@ def _listing(f: SheetListFilter) -> tuple[Any, ColumnElement[int], ColumnElement
         stmt = stmt.where(col(Sheet.state) == f.sheet_state)
     if f.full:
         stmt = stmt.where(used_up)
+    if f.asn is not None:
+        stmt = stmt.where(col(Sheet.asn).is_(f.asn))
     if f.q:
         stmt = stmt.where(func.lower(col(Sheet.code)).contains(f.q.lower(), autoescape=True))
     if f.back_missing:  # the rule of ``sheet_service.back_side_missing``
@@ -182,14 +187,34 @@ def _rows(result: Any) -> list[_ListRow]:
 
 
 async def list_with_counts(
-    session: AsyncSession, *, type_id: UUID | None, sheet_state: str | None
+    session: AsyncSession,
+    *,
+    type_id: UUID | None,
+    sheet_state: str | None,
+    asn: bool | None = None,
 ) -> Sequence[_ListRow]:
     """Sheets with type, pinned version and the number of used/reserved/unconfirmed cells.
 
     Unordered and unbounded: for one type's active sheets only, which the per-type cap bounds.
+    ``asn`` narrows to the sheets the ASN job printed (``True``) or to the others (``False``): a
+    filler that picks a sheet for a label asks for ``False``.
     """
-    stmt, _free, _used_up = _listing(SheetListFilter(type_id=type_id, sheet_state=sheet_state))
+    stmt, _free, _used_up = _listing(
+        SheetListFilter(type_id=type_id, sheet_state=sheet_state, asn=asn)
+    )
     return _rows(await session.execute(stmt))
+
+
+async def last_printed_at(session: AsyncSession, sheet_ids: Sequence[UUID]) -> dict[UUID, datetime]:
+    """The latest ``printed_at`` of the cells of each sheet; a sheet without one is absent."""
+    if not sheet_ids:
+        return {}
+    result = await session.execute(
+        select(col(SheetCell.sheet_id), func.max(col(SheetCell.printed_at)))
+        .where(col(SheetCell.sheet_id).in_(list(sheet_ids)), col(SheetCell.printed_at).is_not(None))
+        .group_by(col(SheetCell.sheet_id))
+    )
+    return {sheet_id: at for sheet_id, at in result.all() if at is not None}
 
 
 async def list_page(
@@ -282,11 +307,77 @@ async def purge_state_of(
     return {code: (sid, state, at) for code, sid, state, at in result.all()}
 
 
+async def _detach_asn_reservations(session: AsyncSession, sheet_ids: Sequence[UUID]) -> None:
+    """Let the ASN reservations of sheets that are about to be deleted outlive them.
+
+    A reservation is never deleted with its sheet: the number may be on a printed label. It loses
+    its ``sheet_id`` and keeps ``sheet_code`` (filled from the sheet when it was never written) and
+    ``cell_no``, so the stale list still names the sheet. A ``pending`` row cannot be on a
+    discarded sheet (a reserved cell blocks the discard); one that is left over reads as
+    ``printed``. One statement per chunk, the sheet row is read in it: this runs before the sheets
+    are deleted. Objects of this session are not refreshed (nothing of a purge loads them).
+    """
+    pending = col(AsnReservation.state) == "pending"
+    code = select(col(Sheet.code)).where(col(Sheet.id) == col(AsnReservation.sheet_id))
+    await session.execute(
+        update(AsnReservation)
+        .where(col(AsnReservation.sheet_id).in_(list(sheet_ids)))
+        .values(
+            sheet_code=func.coalesce(col(AsnReservation.sheet_code), code.scalar_subquery()),
+            sheet_id=None,
+            state=case((pending, "printed"), else_=col(AsnReservation.state)),
+            state_changed_at=case(
+                (pending, datetime.now(UTC)), else_=col(AsnReservation.state_changed_at)
+            ),
+        )
+        .execution_options(synchronize_session=False)
+    )
+
+
+async def sheet_is_unused(session: AsyncSession, sheet: Sheet) -> bool:
+    """Whether nothing ever was on the sheet: it is active, no code of it was printed, it has no
+    cell of any state, no ASN reservation points at it and no job names it.
+
+    The caller holds the write lock (the answer is decided on, not advised). A job that names the
+    sheet counts in any state, finished ones included: its payload is the record of what was
+    asked of the sheet.
+
+    It does not read ``note``, ``margin_id_rect`` or ``feed_mark_rect``: no route can set them on a
+    sheet that has no cell. A route that does must be added here first, or it opens a hole.
+    """
+    if sheet.state != "active" or sheet.id_printed or sheet.feed_mark_printed:
+        return False
+    if sheet.back_side_state is not None or sheet.last_used_at is not None:
+        return False
+    cells = await session.execute(
+        select(func.count()).select_from(SheetCell).where(col(SheetCell.sheet_id) == sheet.id)
+    )
+    if int(cells.scalar_one()) > 0:
+        return False
+    reservations = await session.execute(
+        select(func.count())
+        .select_from(AsnReservation)
+        .where(col(AsnReservation.sheet_id) == sheet.id)
+    )
+    if int(reservations.scalar_one()) > 0:
+        return False
+    jobs = await session.execute(
+        select(func.count())
+        .select_from(Job)
+        .where(_of_sheets([sheet.id]))
+        .execution_options(**_FRESH)
+    )
+    return int(jobs.scalar_one()) == 0
+
+
 async def delete_sheets(session: AsyncSession, sheet_ids: Sequence[UUID]) -> None:
-    """Delete the sheets and their cells; the prefix counters stay as they are."""
+    """Delete the sheets and their cells; the prefix counters stay as they are.
+
+    The ASN reservations of the sheets are kept (``_detach_asn_reservations``)."""
     ids = list(sheet_ids)
     for start in range(0, len(ids), _JOB_CHUNK):
         chunk = ids[start : start + _JOB_CHUNK]
+        await _detach_asn_reservations(session, chunk)
         await session.execute(delete(SheetCell).where(col(SheetCell.sheet_id).in_(chunk)))
         await session.execute(delete(Sheet).where(col(Sheet.id).in_(chunk)))
 
