@@ -19,6 +19,7 @@ from fastapi import APIRouter, Depends, HTTPException, Path, Request, status
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.api.identity_hold import ensure_sheet_not_held
+from app.api.print_errors import with_hub_stopping
 from app.api.routes.sheet_common import actor, mapped, usable_printer
 from app.auth.dependencies import AuthContext
 from app.auth.scope_deps import require_print, require_read
@@ -58,8 +59,9 @@ _PREVIEW_ERRORS: dict[int | str, dict[str, Any]] = {
     409: {
         "description": (
             "Not a page printer (`media_kind_mismatch`), the printer is disabled "
-            "(`printer_disabled`), the sheet is discarded or archived, or the cells do not "
-            "fit (`insufficient_cells`, `cells_taken`)."
+            "(`printer_disabled`), the sheet is discarded or archived, the sheet is reserved for "
+            "ASN labels (`sheet_reserved_for_asn`: only the Paperless ASN job prints onto it), "
+            "or the cells do not fit (`insufficient_cells`, `cells_taken`)."
         )
     },
     422: {
@@ -177,7 +179,9 @@ _PRINT_ERRORS: dict[int | str, dict[str, Any]] = {
             "Not a page printer (`media_kind_mismatch`), the printer is disabled "
             "(`printer_disabled`) or unknown to the print queue (`printer-unavailable`), the "
             "device behind the printer changed (`printer-identity-mismatch`), the "
-            "sheet is discarded or archived, the cells do not fit (`insufficient_cells`, "
+            "sheet is discarded or archived, the sheet is reserved for ASN labels "
+            "(`sheet_reserved_for_asn`: only the Paperless ASN job prints onto it; a hand mark is "
+            "allowed), the cells do not fit (`insufficient_cells`, "
             "`cells_taken`), or the plan differs from `expected_cells` (`plan_changed`, with the "
             "new plan)."
         )
@@ -215,7 +219,7 @@ _PRINT_ERRORS: dict[int | str, dict[str, Any]] = {
         "The response names the job of each page, where its sheet ID and "
         "feed-direction mark are printed, and one batch id for all of them."
     ),
-    responses=_PRINT_ERRORS,
+    responses=with_hub_stopping(_PRINT_ERRORS),
 )
 async def print_sheet(
     printer_key: PrinterKey,

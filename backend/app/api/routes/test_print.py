@@ -25,7 +25,7 @@ from pydantic import BaseModel, ConfigDict, Field
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.api.dependencies.printer_runtime import get_printer_runtime
-from app.api.print_errors import print_error_problem, print_error_responses
+from app.api.print_errors import print_error_problem, print_error_responses, retry_headers
 from app.api.routes.pause_view import pause_view
 from app.auth.dependencies import AuthContext, check_printer_access
 from app.auth.scope_deps import require_print
@@ -204,7 +204,9 @@ async def test_print(
     except KNOWN_PRINT_ERROR_TYPES as exc:
         # The shared table (#378), as a problem under ``detail`` like every refusal here.
         problem = print_error_problem(exc, request)
-        raise HTTPException(problem.status, detail=problem.model_dump(exclude_none=True)) from None
+        raise HTTPException(
+            problem.status, detail=problem.model_dump(exclude_none=True), headers=retry_headers(exc)
+        ) from None
     return TestPrintAccepted(job_id=job_id)
 
 

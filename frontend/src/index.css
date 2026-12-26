@@ -81,7 +81,7 @@ SPDX-License-Identifier: AGPL-3.0-or-later
   /* A page with a sticky action bar (class "action-bar"): focus scrolling ignores sticky footers, so the page keeps
      the bar's offset (the same value the bar uses) plus its height free at the bottom. */
   html:has(.action-bar) {
-    scroll-padding-bottom: calc(max(5.5rem + env(safe-area-inset-bottom, 0px), 100dvh - var(--vv-top) - var(--vvh) + 0.5rem) + 5rem);
+    scroll-padding-bottom: calc(max(6rem + env(safe-area-inset-bottom, 0px), 100dvh - var(--vv-top) - var(--vvh) + 0.5rem) + 5rem);
   }
   @media (min-width: 1024px) {
     html:has(.action-bar) {

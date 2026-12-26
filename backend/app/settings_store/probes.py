@@ -45,8 +45,9 @@ _PROBES: dict[str, tuple[str, str | None]] = {
     # reads, it never writes (ADR 0081).
     "kept": ("/api/v1/locations", "Authorization: Bearer {s}"),
     # Not "/api/": Paperless-ngx answers that with a 302 to the schema view for any caller.
-    # The documents list answers 200 for a valid token and 401 otherwise.
-    "paperless": ("/api/documents/?page_size=1", "Authorization: Token {s}"),
+    # The documents list answers 200 for a valid token and 401 otherwise. One row, only its id:
+    # the probe never makes Paperless send a document's content (1.9.0 P4, #151).
+    "paperless": ("/api/documents/?page_size=1&fields=id", "Authorization: Token {s}"),
 }
 
 _STRIP_API = STRIP_API

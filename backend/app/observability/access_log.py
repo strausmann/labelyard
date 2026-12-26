@@ -95,7 +95,26 @@ _SENSITIVE_STEMS = (
 # (``POST /api/v1/sheet-types/import``, pattern-checked identifier). Compared with the name as
 # the app decodes it, exactly: ``new-key``, ``NewKey`` or ``new_key[]`` are masked.
 _HARMLESS_NAMES = frozenset({"new_key"})
+# Query parameters that hold what a person typed, hidden below these path prefixes (the text of a
+# search or of an item list can be a tag, a name or a code): ``prefix -> parameter names``,
+# compared as the app decodes them.
+_TEXT_PARAMS = {
+    "/api/v1/lookup/": frozenset({"q"}),
+    # ``ref`` is the identifier of a printed item, as typed or scanned.
+    "/api/v1/sheet-cells": frozenset({"ref"}),
+}
+_LOOKUP_PREFIX = "/api/v1/lookup/"
+# The lookup routes whose path holds typed or scanned text: ``/{app}/{identifier}`` with an
+# optional ``/image`` or ``/details``, and the Grocy objects below ``batteries`` and ``chores``.
+_LOOKUP_SUFFIXES = frozenset({"image", "details"})
+_GROCY_OBJECTS = frozenset({"batteries", "chores"})
+# The pages a scanned label link opens: ``/loc/<id>`` and its kin.
+_LANDING_PREFIXES = ("/loc/", "/asset/", "/spool/", "/product/")
+# The browser pages of an item, ``/lookup/<app>/<id>`` and ``/grocycode/<entity>/<id>``: the app
+# or entity stays, whatever follows is the identifier.
+_ITEM_PAGE_PREFIXES = ("/lookup/", "/grocycode/")
 _NON_ALNUM = re.compile(r"[^a-z0-9]")
+_ORIGIN = re.compile(r"^[A-Za-z][A-Za-z0-9+.-]*://[^/?#]*")
 _KEY_CHARS = re.compile(r"[A-Za-z0-9_-]+")
 _NGINX_VERSIONS = {"2": "2.0", "3": "3.0"}  # ASGI writes "2", nginx "HTTP/2.0"
 _QUERY_SPLIT = re.compile(r"([&;])")
@@ -150,10 +169,12 @@ def _is_sensitive_name(raw_name: str) -> bool:
     return any(stem in flat for stem in _SENSITIVE_STEMS)
 
 
-def _mask_param(part: str) -> str:
+def _mask_param(part: str, hide: frozenset[str] = frozenset()) -> str:
     name, sep, value = part.partition("=")
     if not sep:
         return hide_key_shapes(part)
+    if unquote(name) in hide:
+        return f"{name}={MASK}"
     if name == TOKEN_PARAM:
         prefix = visible_key(unquote(value))
         return f"{name}={prefix}{MASK}" if prefix else f"{name}={MASK}"
@@ -162,15 +183,71 @@ def _mask_param(part: str) -> str:
     return hide_key_shapes(part)
 
 
-def mask_query(query: str) -> str:
-    """Mask the secret parameters of a query string (``&`` and ``;`` separated)."""
+def mask_query(query: str, hide: frozenset[str] = frozenset()) -> str:
+    """Mask the secret parameters of a query string (``&`` and ``;`` separated).
+
+    ``hide`` names parameters that are masked whatever their value.
+    """
     parts = _QUERY_SPLIT.split(query)
-    return "".join(p if p in ("&", ";") else _mask_param(p) for p in parts)
+    return "".join(p if p in ("&", ";") else _mask_param(p, hide) for p in parts)
+
+
+def _hide_text_in_path(path: str, method: str) -> str:
+    """``path`` with the typed or scanned text in it replaced by ``***``.
+
+    ``path`` is the raw request path (still percent-encoded). Everything after the app of a
+    lookup route is the identifier somebody typed or scanned, except the fixed words of the
+    routes that exist: ``search``, ``DELETE /{app}/image-cache``, the ``image`` and ``details``
+    suffixes and ``batteries``/``chores`` of Grocy. A shape no route has (an unencoded slash
+    inside the text) is masked from the app on, so no part of the text shows.
+    """
+    for prefix in _LANDING_PREFIXES:
+        if path.startswith(prefix):
+            return f"{prefix}{MASK}"
+    for prefix in _ITEM_PAGE_PREFIXES:
+        if path.startswith(prefix):
+            head, sep, _text = path[len(prefix) :].partition("/")
+            return f"{prefix}{head}/{MASK}" if sep else path
+    if not path.startswith(_LOOKUP_PREFIX):
+        return path
+    segments = path[len(_LOOKUP_PREFIX) :].split("/")
+    app, rest = segments[0], segments[1:]
+    if app == "search" or not rest:
+        return path
+    if rest == ["image-cache"] and method == "DELETE":
+        return path
+    kept: list[str] = [app]
+    if app == "grocy" and rest[0] in _GROCY_OBJECTS:
+        kept.append(rest[0])
+        rest = rest[1:]
+    suffix: list[str] = []
+    if len(rest) >= 2 and rest[-1] in _LOOKUP_SUFFIXES:
+        suffix, rest = [rest[-1]], rest[:-1]
+    if not rest:
+        return path
+    return _LOOKUP_PREFIX + "/".join([*kept, MASK, *suffix])
+
+
+def _hidden_params(path: str) -> frozenset[str]:
+    for prefix, names in _TEXT_PARAMS.items():
+        if path.startswith(prefix):
+            return names
+    return frozenset()
 
 
 def _mask_url(url: str) -> str:
+    """A URL from a header (the referer) masked like the request line.
+
+    Its path loses the typed or scanned text the same way (as a ``GET``), its query the secret
+    and text parameters of that path.
+    """
     base, sep, query = url.partition("?")
-    return hide_key_shapes(base) + (sep + mask_query(query) if sep else "")
+    origin = _ORIGIN.match(base)
+    head = origin.group(0) if origin else ""
+    path = _hide_text_in_path(base[len(head) :], "GET")
+    return hide_key_shapes(head + path) + (
+        sep + mask_query(query, _hidden_params(path)) if sep else ""
+    )
 
 
 def _field(value: str | None) -> str:
@@ -248,10 +325,12 @@ class AccessLogMiddleware:
             elif lname == KEY_HEADER:
                 user = visible_key(value.decode("latin-1")) or "-"
         raw_path = scope.get("raw_path") or scope.get("path", "").encode("utf-8")
-        target = hide_key_shapes(raw_path.decode("latin-1"))
+        target = hide_key_shapes(
+            _hide_text_in_path(raw_path.decode("latin-1"), str(scope.get("method", "")))
+        )
         query = scope.get("query_string", b"").decode("latin-1")
         if query:
-            target += "?" + mask_query(query)
+            target += "?" + mask_query(query, _hidden_params(scope.get("path", "")))
         version = str(scope.get("http_version", "1.1"))
         version = _NGINX_VERSIONS.get(version, version)
         request = f"{scope.get('method', '-')} {target} HTTP/{version}"

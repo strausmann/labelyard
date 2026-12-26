@@ -51,6 +51,9 @@ _RULES: tuple[tuple[tuple[str, ...], frozenset[str]], ...] = (
         _ALL,
     ),
     (("backend/",), frozenset({"backend", "docker"})),
+    # Read by backend/tests/integration/api/test_info.py (the live /info capabilities must equal it);
+    # adds up with the frontend/ rule below, so web and docker run as well.
+    (("frontend/src/test-fixtures/info-capabilities.json",), frozenset({"backend"})),
     (
         (
             "frontend/",

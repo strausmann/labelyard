@@ -188,6 +188,15 @@ export const InfoIcon = (p: IconProps) => (
   </Icon>
 );
 
+/** The warning triangle, in the warning colour: a note that something is wrong or not known, not a plain hint. */
+export function WarnIcon({ size = 16 }: { size?: number }) {
+  return (
+    <svg viewBox="0 0 24 24" width={size} height={size} aria-hidden="true" className="shrink-0 fill-none stroke-warn stroke-2 [stroke-linejoin:round]">
+      <path d="M12 3 2 20h20L12 3ZM12 10v4M12 17v.5" />
+    </svg>
+  );
+}
+
 export const ReloadIcon = (p: IconProps) => (
   <Icon {...p}>
     <path d="M20 12a8 8 0 1 1-2.6-5.9" />
@@ -244,5 +253,20 @@ export const ExternalIcon = (p: IconProps) => (
   <Icon {...p}>
     <path d="M14 4h6v6M20 4l-9 9" />
     <path d="M18 14v4.5a1.5 1.5 0 0 1-1.5 1.5h-11A1.5 1.5 0 0 1 4 18.5v-11A1.5 1.5 0 0 1 5.5 6H10" />
+  </Icon>
+);
+
+export const ImageIcon = (p: IconProps) => (
+  <Icon {...p}>
+    <rect x="3.5" y="4.5" width="17" height="15" rx="2" />
+    <circle cx="9" cy="10" r="1.6" />
+    <path d="m4 17 5-4.5 3.5 3 3-2.5 4.5 4" />
+  </Icon>
+);
+
+export const LockIcon = (p: IconProps) => (
+  <Icon {...p}>
+    <rect x="5" y="10.5" width="14" height="9.5" rx="2" />
+    <path d="M8 10.5V8a4 4 0 0 1 8 0v2.5" />
   </Icon>
 );

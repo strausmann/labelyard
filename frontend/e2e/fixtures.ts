@@ -44,6 +44,16 @@ export async function lookupIntegrations(page: Page): Promise<LookupIntegration[
   return list;
 }
 
+/**
+ * Whether the hub offers the Paperless ASN pages (`features.asn` of `/api/v1/info`): a connection is set up and a page
+ * printer is enabled. The sidebar shows its entry exactly then, so a spec asks the hub instead of assuming either way.
+ */
+export async function asnOffered(page: Page): Promise<boolean> {
+  const response = await page.request.get(`${MAIN.url}/api/v1/info`);
+  expect(response.ok(), await response.text()).toBe(true);
+  return ((await response.json()) as { features: { asn?: boolean } }).features.asn === true;
+}
+
 /** What `GET /__e2e/page-printer` answers: the fake's address and what it currently reports. */
 export type PagePrinterControl = { uri: string; state: Record<string, unknown> };
 

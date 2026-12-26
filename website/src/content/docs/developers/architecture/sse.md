@@ -29,6 +29,15 @@ read-timeout on idle connections it will close the connection first, causing
 the browser's EventSource to reconnect. Set any proxy read-timeout to at least
 `LABELYARD_SSE_IDLE_TIMEOUT_S + 60` seconds to avoid spurious reconnects.
 
+**What happens when the hub stops?**
+On SIGTERM (`docker stop`) the hub ends every open stream at once, without a final frame, and the
+response closes normally. A client sees an ended stream like any dropped one and reconnects
+(the web UI after one second, doubling up to 30 seconds), then reads again what it shows; there is
+no replay. Until the new hub answers, a proxy in front of it may answer `502`. The connection is
+closed within a second of the signal: the hub does not wait for the idle timeout. From the same
+signal on the hub accepts no new print (`503` `hub_stopping`, see
+[what stopping does](/admin/upgrades/#what-stopping-does)).
+
 ---
 
 ## Traefik v3
@@ -167,7 +176,9 @@ picked up on the fly.
 `sheet.updated` (channel `sheets`) is published after every committed change to a sheet's
 cells: a reservation, a release, the outcome of a page job (`used`, `unconfirmed` or freed), the
 startup sweep, the periodic reservation sweep (cells of jobs whose outcome call was lost), a
-resolve of unconfirmed cells and a manual edit. Its `data` is
+resolve of unconfirmed cells, a manual edit, and the removal of an empty sheet that a refused
+ASN job had made itself (`state` is `deleted` then, and the sheet no longer exists: reading it
+answers 404). Its `data` is
 `{"code": str, "free": int, "total": int, "changed": [int], "state": str}`, where `changed`
 lists the cell numbers touched and `state` is the sheet's state. Sheets carry no printer
 restriction (OC-11), so every stream receives this channel regardless of

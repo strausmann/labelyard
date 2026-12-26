@@ -6,19 +6,19 @@ import { msg } from "@lingui/core/macro";
 import { useLingui } from "@lingui/react";
 import { useLingui as useMacroLingui } from "@lingui/react/macro";
 import { getRouteApi, Link, useNavigate } from "@tanstack/react-router";
-import { useEffect, useId, useRef, useState, type FormEvent } from "react";
+import { useCallback, useState } from "react";
 import { Button } from "react-aria-components";
 import { NotFoundPage } from "../../pages/placeholders";
 import { StatusBadge } from "../../shell/StatusBadge";
-import { FIELD, PRIMARY_BUTTON } from "../../shell/SignIn";
 import { defaultContentTypeFor, useAppName, useLookupAppGate, useUsesServerDefaults } from "../lookup/apps";
 import { GateNotice } from "../lookup/GateNotice";
 import { useInboxErrorText } from "../inbox/errors";
 import { useCart, type LookupApp } from "../lookup/cart";
-import { resolveInput } from "../lookup/labelUrl";
 import { useRecent, type RecentItem, type RecentKind } from "../lookup/recent";
+import { shownId } from "../lookup/shownId";
 import { PANEL, SECONDARY_BUTTON, SECTION_HEADING, SECTION_WIDTH } from "../ui";
 import { useIntegrationStates, useIsAdmin } from "./api";
+import { IntegrationSearch } from "./IntegrationSearch";
 import { ItemList } from "./ItemList";
 import { useKnownBase } from "./useKnownBase";
 import { linkHost } from "../archive/search";
@@ -27,22 +27,18 @@ const integrationRoute = getRouteApi("/integrations/$app");
 
 export function IntegrationPage() {
   const { app } = integrationRoute.useParams();
+  const { q, exact } = integrationRoute.useSearch();
   const gate = useLookupAppGate();
   if (gate.status !== "ready") return <GateNotice status={gate.status} retry={gate.retry} />;
-  return gate.isLookupApp(app) ? <Start app={app} /> : <NotFoundPage />;
+  return gate.isLookupApp(app) ? <Start key={app} app={app} query={q} exact={exact ?? false} /> : <NotFoundPage />;
 }
 
-const FIND_HEADING = {
-  snipeit: msg`Find an asset or location`,
-  grocy: msg`Find a product`,
-  spoolman: msg`Find a spool`,
-  kept: msg`Find a box, place or thing`,
-};
+/** The line under the search field: what the field takes besides a name, in the app's words. */
 const HINT = {
-  snipeit: msg`Asset tag (for example AT-0042), numeric ID (42) or a printed label link. Locations need the loc: prefix, for example loc:17.`,
-  grocy: msg`Product ID or barcode.`,
-  spoolman: msg`Spool ID.`,
-  kept: msg`Short ID (for example 7KQ-4MZ), a label link or a thing ID.`,
+  snipeit: msg`Type at least 2 characters. An asset tag, number or label link opens that item directly.`,
+  grocy: msg`Type at least 2 characters. A product ID or barcode opens that item directly.`,
+  spoolman: msg`Type at least 2 characters. A spool ID opens that spool directly.`,
+  kept: msg`Type at least 2 characters. A short ID such as 7KQ-4MZ or a label link opens that item directly.`,
 };
 const SCAN_LABEL = { snipeit: msg`Scan`, grocy: msg`Scan barcode`, spoolman: msg`Scan`, kept: msg`Scan` };
 const KIND_LABEL: Record<RecentKind, ReturnType<typeof msg>> = {
@@ -52,9 +48,6 @@ const KIND_LABEL: Record<RecentKind, ReturnType<typeof msg>> = {
   spool: msg`Spool`,
   item: msg`Item`,
 };
-
-/** A keyboard is expected on a desktop; on a phone it would cover the page the moment it opens. */
-const hasFinePointer = () => window.matchMedia?.("(pointer: fine)").matches ?? true;
 
 function ago(at: number, now: number): string {
   const seconds = Math.max(0, Math.round((now - at) / 1000));
@@ -71,8 +64,16 @@ const wordsOf = (table: Partial<Record<string, MessageDescriptor>>, app: string)
   return found ? i18n._(found) : undefined;
 };
 
-function Start({ app }: { app: LookupApp }) {
+function Start({ app, query, exact }: { app: LookupApp; query: string | undefined; exact: boolean }) {
   const { t } = useMacroLingui();
+  const navigate = useNavigate();
+  // The list's filter lives in the address like the filters of the other lists: replaced, no history entry per key.
+  const onQuery = useCallback(
+    (q: string | undefined) => void navigate({ to: "/integrations/$app", params: { app }, search: { q }, replace: true, resetScroll: false }),
+    [navigate, app],
+  );
+  const [jump, setJump] = useState<{ text: string; n: number }>();
+  const showAll = useCallback((text: string) => setJump((last) => ({ text, n: (last?.n ?? 0) + 1 })), []);
   const appName = useAppName()(app);
   const admin = useIsAdmin();
   const state = useIntegrationStates().find((i) => i.app === app);
@@ -102,10 +103,27 @@ function Start({ app }: { app: LookupApp }) {
       {configured ? (
         <>
           <div className="grid gap-4 lg:grid-cols-[minmax(0,1.4fr)_minmax(0,1fr)]">
-            <Finder app={app} heading={wordsOf(FIND_HEADING, app) ?? t`Find in ${appName}`} hint={wordsOf(HINT, app) ?? t`ID`} scan={wordsOf(SCAN_LABEL, app) ?? t`Scan`} />
+            <section className={`${PANEL} flex flex-col gap-4`}>
+              {/* An app with a list takes `q` there; one without takes it into this field. */}
+              <IntegrationSearch
+                key={state?.searchable ? "" : (query ?? "")}
+                app={app}
+                searchable={state?.searchable ?? false}
+                {...(state?.searchable
+                  ? { onShowAll: showAll, focusOnArrival: query === undefined, ...(wordsOf(HINT, app) ? { hint: wordsOf(HINT, app)! } : {}) }
+                  : query
+                    ? { initialQuery: query }
+                    : {})}
+              />
+              <div>
+                <Link to="/scan" className={`${SECONDARY_BUTTON} w-full sm:w-auto`}>
+                  {wordsOf(SCAN_LABEL, app) ?? t`Scan`}
+                </Link>
+              </div>
+            </section>
             <Recent app={app} />
           </div>
-          {state?.searchable ? <ItemList key={app} app={app} /> : null}
+          {state?.searchable ? <ItemList app={app} q={query} exact={exact} onQuery={onQuery} jump={jump} /> : null}
         </>
       ) : (
         <section className={`${PANEL} flex flex-col items-start gap-3 ${SECTION_WIDTH}`}>
@@ -120,54 +138,6 @@ function Start({ app }: { app: LookupApp }) {
         </section>
       )}
     </div>
-  );
-}
-
-function Finder({ app, heading, hint, scan }: { app: LookupApp; heading: string; hint: string; scan: string }) {
-  const navigate = useNavigate();
-  const [value, setValue] = useState("");
-  const input = useRef<HTMLInputElement>(null);
-  const id = useId();
-
-  useEffect(() => {
-    if (hasFinePointer()) input.current?.focus();
-  }, [app]);
-
-  const open = (event: FormEvent) => {
-    event.preventDefault();
-    const target = resolveInput(app, value);
-    if (target) void navigate({ to: "/lookup/$app/$id", params: { app: target.app, id: target.id } });
-  };
-
-  return (
-    <section aria-labelledby={`${id}-h`} className={`${PANEL} flex flex-col gap-4`}>
-      <h2 id={`${id}-h`} className={SECTION_HEADING}>{heading}</h2>
-      <form onSubmit={open} className="flex flex-col gap-3">
-        <input
-          ref={input}
-          value={value}
-          onChange={(event) => setValue(event.target.value)}
-          aria-labelledby={`${id}-h`}
-          aria-describedby={`${id}-hint`}
-          inputMode="text"
-          enterKeyHint="go"
-          autoComplete="off"
-          autoCapitalize="none"
-          autoCorrect="off"
-          spellCheck={false}
-          className={`${FIELD} code focus-visible:outline-3 focus-visible:outline-offset-2 focus-visible:outline-link font-mono`}
-        />
-        <div className="flex gap-2">
-          <Button type="submit" className={`${PRIMARY_BUTTON} flex-1 sm:flex-none`}>
-            {i18n._(msg`Open`)}
-          </Button>
-          <Link to="/scan" className={`${SECONDARY_BUTTON} flex-1 sm:flex-none`}>
-            {scan}
-          </Link>
-        </div>
-      </form>
-      <p id={`${id}-hint`} className="text-small text-ink-2">{hint}</p>
-    </section>
   );
 }
 
@@ -221,7 +191,7 @@ function RecentRow({ app, item, kind, age, onPrint }: { app: LookupApp; item: Re
   const { t } = useMacroLingui();
   return (
     <li className="grid grid-cols-[minmax(0,5.5rem)_minmax(0,1fr)_auto] items-center gap-3 py-3 first:pt-0">
-      <code className="truncate text-code" title={item.id}>{item.id}</code>
+      {shownId(app, item.id) === null ? <span /> : <code className="truncate text-code" title={item.id}>{item.id}</code>}
       <span className="flex min-w-0 flex-col">
         <Link to="/lookup/$app/$id" params={{ app, id: item.id }} className="truncate font-bold text-ink hover:underline">
           {item.name}

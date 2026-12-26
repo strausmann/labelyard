@@ -55,7 +55,9 @@ from app.inbox.service import (
     update_item,
 )
 from app.inbox.snapshot import to_snapshot
+from app.integrations.base import StoredRefPlugin
 from app.integrations.capabilities import LABEL_DEFAULTS_APPS
+from app.integrations.registry import IntegrationRegistry
 from app.models.inbox import InboxImage, InboxItem, InboxState
 from app.repositories import api_keys as api_keys_repo
 from app.repositories.write_lock import write_transaction
@@ -469,6 +471,14 @@ def _effective(p: _Prepared, found: LabelData | None) -> tuple[dict[str, Any], i
     return layout, copies
 
 
+def _stored_ref(app: str, identifier: str, found: object) -> str:
+    """The reference a line is stored and merged under (one per item, see ``StoredRefPlugin``)."""
+    plugin: object = IntegrationRegistry.all().get(app)
+    if isinstance(found, LabelData) and isinstance(plugin, StoredRefPlugin):
+        return plugin.stored_ref(identifier, found)
+    return identifier
+
+
 def _build_line(
     p: _Prepared,
     found: LabelData | Exception | None,
@@ -495,7 +505,7 @@ def _build_line(
         layout, copies = _effective(p, found)
         return NewLabelLine(
             source_app=item.lookup.app,
-            item_ref=item.lookup.identifier,
+            item_ref=_stored_ref(item.lookup.app, item.lookup.identifier, found),
             layout=layout,
             snapshot=_snapshot(found),
             copies=copies,
@@ -814,7 +824,7 @@ def _import_line(
         raise found  # not a lookup error class: a bug, answered 500 and logged
     return NewLabelLine(
         source_app=p.app,
-        item_ref=p.identifier,
+        item_ref=_stored_ref(p.app, p.identifier, found),
         layout=p.layout,
         snapshot=_snapshot(
             found if isinstance(found, LabelData) else stored_display(p.app, p.name, None)

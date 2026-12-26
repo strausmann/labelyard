@@ -360,7 +360,7 @@ export function SheetSection({ items, printer, preselectedSheet, preselectedTray
             <div className="flex flex-wrap items-center gap-3">
               <p role="alert" className="min-w-0 [overflow-wrap:anywhere]">{errorText(previewError)}</p>
               {previewError instanceof ApiError && previewError.code === "too-many-previews" && (
-                <Button className={SECONDARY_BUTTON} onPress={() => void preview.refetch()}>
+                <Button className={SECONDARY_BUTTON} aria-label={t`Try again: preview`} onPress={() => void preview.refetch()}>
                   {t`Try again`}
                 </Button>
               )}

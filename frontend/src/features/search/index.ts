@@ -2,12 +2,14 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 
 import { registerSearchSource } from "./registry";
+import { allSearchSource } from "./allSearchSource";
 import { jobsSource } from "./jobsSource";
 import { lookupSource } from "./lookupSource";
 import { printersSource } from "./printersSource";
 
 /** The sources the foundation ships; later modules add theirs with `registerSearchSource`. */
 registerSearchSource(lookupSource);
+registerSearchSource(allSearchSource);
 registerSearchSource(printersSource);
 registerSearchSource(jobsSource);
 

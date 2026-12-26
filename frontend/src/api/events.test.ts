@@ -65,11 +65,15 @@ beforeEach(() => {
   vi.useFakeTimers();
   FakeEventSource.instances = [];
   vi.stubGlobal("EventSource", FakeEventSource);
+  // A reconnect waits between half and all of its nominal delay (``reconnectWait``): the highest draw makes it the
+  // nominal delay, so the tests of the schedule below count exact milliseconds. The jitter tests draw for themselves.
+  vi.spyOn(Math, "random").mockReturnValue(0.999_999);
 });
 
 afterEach(() => {
   setOnUnauthorized(null);
   vi.unstubAllGlobals();
+  vi.restoreAllMocks();
   vi.useRealTimers();
 });
 
@@ -240,13 +244,21 @@ describe("useHubEvents", () => {
     it("invalidates the sheet lists, the sheet and previews", () => {
       const { invalidate } = setup();
       act(() => last().emit("sheet.updated", null, update));
-      expect(keys(invalidate)).toEqual([["sheets", "list"], ["sheet-types"], ["sheets", "detail", "L4736-0001"], ["sheet-preview"]]);
+      expect(keys(invalidate)).toEqual([["sheets", "list"], ["sheet-types"], ["asn", "sheets"], ["sheets", "detail", "L4736-0001"], ["sheet-preview"]]);
+    });
+
+    it("a sheet that was deleted is forgotten, not read again (reading it is 404), and the started ASN sheets are read again", () => {
+      const { client, invalidate } = setup();
+      client.setQueryData(["sheets", "detail", "L4736-0001"], { code: "L4736-0001" });
+      act(() => last().emit("sheet.updated", null, { ...update, state: "deleted" }));
+      expect(keys(invalidate)).toEqual([["sheets", "list"], ["sheet-types"], ["asn", "sheets"]]);
+      expect(client.getQueryData(["sheets", "detail", "L4736-0001"])).toBeUndefined();
     });
 
     it("only previews that name the code are invalidated", () => {
       const { invalidate } = setup();
       act(() => last().emit("sheet.updated", null, update));
-      const predicate = invalidate.mock.calls[3]![0]!.predicate!;
+      const predicate = invalidate.mock.calls[4]![0]!.predicate!;
       const preview = (request: unknown) => ({ queryKey: ["sheet-preview", "p1", request] }) as never;
       expect(predicate(preview({ items: [], placements: [{ sheet: "L4736-0001", cells: "first_free" }] }))).toBe(true);
       expect(predicate(preview({ items: [], placements: [{ sheet: "L4736-0002", cells: "first_free" }] }))).toBe(false);
@@ -260,7 +272,7 @@ describe("useHubEvents", () => {
     it("an update without a code still refreshes the lists", () => {
       const { invalidate } = setup();
       act(() => last().emit("sheet.updated", null, {}));
-      expect(keys(invalidate)).toEqual([["sheets", "list"], ["sheet-types"]]);
+      expect(keys(invalidate)).toEqual([["sheets", "list"], ["sheet-types"], ["asn", "sheets"]]);
     });
 
     it("refreshes the sheet-type list and detail, whose sheet counts move with every sheet", async () => {
@@ -692,6 +704,67 @@ describe("the notification centre's jobs", () => {
     } finally {
       unsubscribe();
     }
+  });
+});
+
+describe("reconnect timing", () => {
+  // The hub ended every stream at once (a restart): every tab would come back after exactly 1 s, 3 s, 7 s ... and a
+  // hub that is still starting would meet all of them in lock-step. Each wait is between half and all of its nominal
+  // delay; the doubling keeps counting on the nominal value (1.9.0 P4, #151).
+  const instances = () => FakeEventSource.instances.length;
+
+  it("waits only half of the nominal delay when the draw is lowest, and not a moment less", () => {
+    vi.spyOn(Math, "random").mockReturnValue(0);
+    setup();
+    act(() => last().open());
+    act(() => last().fail());
+    const before = instances();
+    act(() => void vi.advanceTimersByTime(499));
+    expect(instances()).toBe(before);
+    act(() => void vi.advanceTimersByTime(1));
+    expect(instances()).toBe(before + 1);
+  });
+
+  it("never waits longer than the nominal delay", () => {
+    vi.spyOn(Math, "random").mockReturnValue(0.999_999);
+    setup();
+    act(() => last().open());
+    act(() => last().fail());
+    const before = instances();
+    act(() => void vi.advanceTimersByTime(1_000));
+    expect(instances()).toBe(before + 1);
+  });
+
+  it("keeps doubling on the nominal value, not on the drawn one", () => {
+    vi.spyOn(Math, "random").mockReturnValue(0);
+    setup();
+    act(() => last().open());
+    act(() => last().fail()); // nominal 1 s: waits 500 ms
+    act(() => void vi.advanceTimersByTime(500));
+    const second = instances();
+    act(() => last().fail()); // nominal 2 s: waits 1 s
+    act(() => void vi.advanceTimersByTime(999));
+    expect(instances()).toBe(second);
+    act(() => void vi.advanceTimersByTime(1));
+    expect(instances()).toBe(second + 1);
+  });
+
+  it("two tabs that draw differently come back at different moments", () => {
+    const draws = vi.spyOn(Math, "random");
+    setup();
+    setup();
+    const [first, second] = [FakeEventSource.instances[0]!, FakeEventSource.instances[1]!];
+    act(() => first.open());
+    act(() => second.open());
+    draws.mockReturnValue(0); // the draw is made when the stream fails
+    act(() => first.fail());
+    draws.mockReturnValue(0.9);
+    act(() => second.fail());
+    const before = instances();
+    act(() => void vi.advanceTimersByTime(500));
+    expect(instances()).toBe(before + 1); // only the first tab is back
+    act(() => void vi.advanceTimersByTime(450));
+    expect(instances()).toBe(before + 2);
   });
 });
 

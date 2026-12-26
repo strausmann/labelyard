@@ -78,6 +78,18 @@ async def test_lookup_known_app_and_entity_returns_200_lookup_result() -> None:
     assert body["extra"]["secondary"] == ["S/N: ABC123"]
 
 
+@pytest.mark.asyncio
+async def test_a_number_asked_with_a_hash_answers_under_the_id_the_item_has() -> None:
+    """``#12`` is item 12: the service is asked for it and the answer carries it."""
+    lookup = AsyncMock(return_value=_SNIPEIT_LABEL)
+    with patch("app.api.routes.lookup._lookup_service.lookup", new=lookup):
+        r = TestClient(_build_app()).get("/api/v1/lookup/spoolman/%2312")
+
+    assert r.status_code == 200
+    assert r.json()["id"] == "12"
+    lookup.assert_awaited_once_with("spoolman", "12")
+
+
 # ---------------------------------------------------------------------------
 # Test 2: entity not found — service raises AppLookupNotFoundError → 404
 # ---------------------------------------------------------------------------

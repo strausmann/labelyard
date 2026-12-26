@@ -52,6 +52,7 @@ from pysnmp.error import PySnmpError
 from sqlalchemy import select
 from sqlmodel import col
 
+from app import shutdown
 from app.models.printer import Printer, is_page_printer
 from app.models.printer_state import PrinterState
 from app.models.printer_tray import PrinterTray
@@ -471,30 +472,105 @@ class PrinterRuntime:
         if self._closed:
             return
         self._closed = True
-        for lock in list(self._locks.values()):
-            async with lock:
-                pass
-        for printer_id in list(self._retries):
-            await self._cancel_retry(printer_id)
         wirings = list(self._wired.values())
+        now = shutdown.monotonic()
+        # One deadline (``app.shutdown``): a print in flight is cut off at the signal plus
+        # ``PRINT_WAIT_AFTER_SIGNAL_S``; the body, the queue's wait and the lifespan's cap for this
+        # step all derive from it.
+        deadline = shutdown.print_deadline(self._signalled_at(), now)
+        body_cap_s = shutdown.runtime_body_cap_s(deadline, now)
+        substeps_cap_s = shutdown.runtime_substeps_cap_s(len(wirings), deadline, now)
         try:
-            for wiring in wirings:
-                if wiring.service is not None:
-                    await wiring.service.cancel_deferred()  # #281: they end failed_restart
-                await self._stop_producer(wiring)
-            await self._queue().stop(
-                timeout_s=shutdown_wait_s(
-                    [w.queue_timeout_s for w in wirings if w.kind == "tape"],
-                    [w.queue_timeout_s for w in wirings if w.kind == "page"],
+            try:
+                # Every await of the stop has a bound: the whole body, then each of the two
+                # closes. A body that is cut is logged and the closes still run.
+                async with asyncio.timeout(body_cap_s):
+                    try:
+                        # The steps before the queue stop share one bound: the body's cap is fixed
+                        # here while the queue's wait is recomputed when it starts, so what the
+                        # sub-steps spend would otherwise come out of the wait and the body would
+                        # be cut inside the queue stop.
+                        async with asyncio.timeout(substeps_cap_s):
+                            for lock in list(self._locks.values()):
+                                async with lock:
+                                    pass
+                            for printer_id in list(self._retries):
+                                await self._cancel_retry(printer_id)
+                            for wiring in wirings:
+                                if wiring.service is not None:
+                                    await self._end_deferred(wiring.service)  # #281
+                                await self._stop_producer(wiring)
+                    except TimeoutError:
+                        _log.error(
+                            "The sub-steps before the queue stop (producers, deferred jobs) ran "
+                            "out of time after %.1f s; what is left is ended by the next start",
+                            substeps_cap_s,
+                        )
+                    await self._queue().stop(
+                        # A print in flight is not waited for as long as its printer allows: the
+                        # hub must end within ``docker stop``'s grace period (``app.shutdown``).
+                        timeout_s=min(
+                            shutdown_wait_s(
+                                [w.queue_timeout_s for w in wirings if w.kind == "tape"],
+                                [w.queue_timeout_s for w in wirings if w.kind == "page"],
+                            ),
+                            shutdown.queue_wait_s(deadline, shutdown.monotonic()),
+                        )
+                    )
+            except TimeoutError:
+                _log.error(
+                    "Printer runtime stop ran out of time after %.1f s; what is left is cut",
+                    body_cap_s,
                 )
-            )
         finally:  # 263-16: a failing queue stop must not leave the page clients open
             try:
-                for wiring in wirings:
-                    await self._close_confirmation(wiring)  # #398: before the engine goes away
+                await self._bounded_close(
+                    "closing a confirmation state", self._close_confirmation, wirings
+                )  # #398: before the engine goes away
             finally:  # #398 (review N-2): a cancel during that wait must not skip them either
+                await self._bounded_close("closing a page client", self._close_page_client, wirings)
+
+    def _signalled_at(self) -> float | None:
+        """The moment of the stop signal (``app.state.shutdown_watch``), ``None`` without one."""
+        watch = getattr(self._app.state, "shutdown_watch", None)
+        signalled_at = getattr(watch, "signalled_at", None)
+        return signalled_at if isinstance(signalled_at, float) else None
+
+    def stop_step_cap_s(self) -> float:
+        """The cap the lifespan gives the "printer runtime" step; it follows the print deadline."""
+        now = shutdown.monotonic()
+        return shutdown.runtime_step_cap_s(shutdown.print_deadline(self._signalled_at(), now), now)
+
+    @staticmethod
+    async def _end_deferred(service: PrintService) -> None:
+        """End the deferred jobs of one printer, for at most ``DEFERRED_CANCEL_S``.
+
+        ``cancel_deferred`` has a budget of its own (2 s), larger than what the body leaves; a
+        slow database must not eat the wait of the print in flight. What is not ended here is
+        ended by the start-up recovery (``failed_restart``, ``deferred_interrupted``).
+        """
+        try:
+            async with asyncio.timeout(shutdown.DEFERRED_CANCEL_S):
+                await service.cancel_deferred()
+        except TimeoutError:
+            _log.error(
+                "Ending the deferred jobs ran out of time after %.1f s; the next start ends them",
+                shutdown.DEFERRED_CANCEL_S,
+            )
+
+    @staticmethod
+    async def _bounded_close(
+        what: str, close: Callable[[Any], Awaitable[None]], wirings: list[Any]
+    ) -> None:
+        """Close every wiring's resource; the whole round is cut after ``RUNTIME_CLOSE_S``."""
+        try:
+            async with asyncio.timeout(shutdown.RUNTIME_CLOSE_S):
                 for wiring in wirings:
-                    await self._close_page_client(wiring)
+                    await close(wiring)
+        except TimeoutError:
+            _log.error(
+                "%s ran out of time after %.1f s", what.capitalize(), shutdown.RUNTIME_CLOSE_S
+            )
 
     def describe_tape_for(self, printer_id: UUID, width_mm: int) -> TapeDescription:
         """The attached model driver's tape label; the generic ``"{N}mm"`` otherwise."""

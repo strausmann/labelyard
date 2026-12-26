@@ -103,7 +103,7 @@ Browser melden sich mit einem API-Schlüssel (oder über SSO am Proxy) an und be
 ### Pull-Modus – jemand scannt in der Oberfläche einen Barcode
 
 1. Jemand öffnet `https://labelyard.example.com/` (ausgeliefert vom Hub)
-2. Öffnet einen Eintrag: sucht ihn in Snipe-IT, Grocy oder Spoolman, scannt seinen Barcode oder folgt einem Etikett-Link (`/asset/<id>`) → die Oberfläche ruft `GET /api/v1/lookup/snipeit/<id>` auf
+2. Öffnet einen Eintrag: sucht ihn in Snipe-IT, Grocy, Spoolman oder Kept, scannt seinen Barcode oder folgt einem Etikett-Link (`/asset/<id>`) → die Oberfläche ruft `GET /api/v1/lookup/snipeit/<id>` auf
 3. Das Backend holt die Daten des Assets aus Snipe-IT und gibt `LabelData` zurück
 4. Der Druckdialog zeigt eine Vorschau, die das Backend zeichnet; die Person wählt Drucker, Gestaltung und Anzahl
 5. Sie klickt **Drucken** → `POST /api/v1/print` → das Backend reiht den Auftrag ein und antwortet `202` + `job_id`

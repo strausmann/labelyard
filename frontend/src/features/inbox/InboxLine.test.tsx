@@ -65,6 +65,13 @@ describe("InboxLineView", () => {
     expect(screen.getByRole("link", { name: "Oat milk" })).toHaveAttribute("href", "/lookup/grocy/p%3A12%2Fx%20y");
   });
 
+  it("a Kept line never shows a database id, and still links to its item", async () => {
+    const id = "place:0199b0a2-6c1e-7a4b-9f00-2b6d8e1c4a31";
+    await renderLine({}, inboxLine("6", { title: "Shelf B", source_app: "kept", item_ref: id }));
+    expect(screen.getByRole("listitem").textContent).not.toContain("0199b0a2");
+    expect(screen.getByRole("link", { name: "Shelf B" })).toHaveAttribute("href", `/lookup/kept/place%3A0199b0a2-6c1e-7a4b-9f00-2b6d8e1c4a31`);
+  });
+
   it("a parked Grocy line (a reference no lookup resolves) shows its name without a link", async () => {
     await renderLine(
       {},

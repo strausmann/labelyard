@@ -19,15 +19,17 @@ import asyncio
 import math
 import re
 import time
+import unicodedata
 from collections.abc import Callable, Mapping
 from dataclasses import dataclass
-from typing import Any
+from typing import Any, Final
 
 import httpx
 
 from app.images.encode import SIZES
 from app.images.source import Generated, ImageSource
 from app.integrations.base import SearchHits
+from app.integrations.details import RawField, build_fields
 from app.integrations.live_config import StoreBoundPlugin, read_json_bounded
 from app.integrations.spoolman.auth import spoolman_auth_from_store
 from app.integrations.spoolman.swatch import (
@@ -38,7 +40,7 @@ from app.integrations.spoolman.swatch import (
     swatch_png,
 )
 from app.schemas.label_data import LabelData
-from app.schemas.lookup import LookupHit
+from app.schemas.lookup import Fact, ItemDetails, LookupHit
 from app.schemas.spool_swatch import SpoolSwatch
 from app.services.errors import AppLookupNotFoundError
 from app.settings_store.registry import (
@@ -59,12 +61,20 @@ SCAN_TTL_S = 30.0
 #: How long one scan may read before it answers with the pages it has. Below
 #: ``LOOKUP_DEADLINE_S`` (15 s), so a slow Spoolman with a big collection still gets an answer.
 SCAN_BUDGET_S = 10.0
+#: Most requests one search sends to Spoolman (a scan, or a blank listing's page): a proxy that
+#: clamps pages to a few rows must not turn one keystroke into thousands of reads.
+MAX_READS = 2 * SCAN_MAX // SCAN_PAGE
 
 #: Characters of each text field (vendor, filament, material, location, lot) a query is matched
 #: against. A hostile Spoolman can answer fields of megabytes; folding them again for every word of
 #: every search held the event loop for over a second (audit 1.8.0 run 1, R1-4). Real names are
 #: far shorter; what lies beyond the cap is not searched.
 SEARCH_FIELD_CHARS = 512
+
+#: Characters of each text fact of a hit (vendor, material); a hit is read at a glance.
+TEXT_MAX: Final = 200
+#: Unicode categories dropped from a fact's text: control, format (bidi overrides), line/paragraph.
+_HIDDEN = frozenset({"Cc", "Cf", "Zl", "Zp"})
 
 #: The clock of the scan cache (seam for tests).
 _clock = time.monotonic
@@ -122,8 +132,8 @@ def _terms(query: str) -> list[_Term]:
         terms.append(_Term(low=min(first, last), high=max(first, last)))
         return " "
 
-    rest = _RANGE.sub(take_range, query)
-    for word in rest.casefold().split():
+    rest = _RANGE.sub(take_range, unicodedata.normalize("NFC", query))
+    for word in _fold(rest).split():
         if hashed := _HASH_ID.fullmatch(word):
             terms.append(_Term(spool_id=int(hashed[1]), id_only=True))
         elif _SPOOL_ID.fullmatch(word):
@@ -131,6 +141,14 @@ def _terms(query: str) -> list[_Term]:
         else:
             terms.append(_Term(text=word))
     return terms
+
+
+def _fold(text: str) -> str:
+    """Case-folded and composed (NFC), so ``u`` + a combining diaeresis equals ``ü``.
+
+    Composed again after the fold: the case folding of some letters is not composed.
+    """
+    return unicodedata.normalize("NFC", unicodedata.normalize("NFC", text).casefold())
 
 
 def _obj(value: object) -> Mapping[str, Any]:
@@ -158,7 +176,7 @@ def _texts(spool: Mapping[str, Any]) -> str:
     )
     # Each field is cut before it is joined and folded, so the work is bounded whatever Spoolman
     # sends (:data:`SEARCH_FIELD_CHARS`).
-    return "\n".join(v[:SEARCH_FIELD_CHARS] for v in values if isinstance(v, str)).casefold()
+    return _fold("\n".join(v[:SEARCH_FIELD_CHARS] for v in values if isinstance(v, str)))
 
 
 def _title(spool: Mapping[str, Any]) -> str:
@@ -177,9 +195,48 @@ def _grams(remaining: object) -> int | None:
     return math.floor(float(remaining) + 0.5)
 
 
+def _hit_text(value: object, limit: int = TEXT_MAX) -> str | None:
+    """Text from Spoolman: hidden characters dropped, trimmed, cut to ``limit``; else ``None``."""
+    if not isinstance(value, str):
+        return None
+    cleaned = "".join(ch for ch in value if unicodedata.category(ch) not in _HIDDEN).strip()
+    return cleaned[:limit] if cleaned else None
+
+
+def _facts(spool: Mapping[str, Any], codes: tuple[str, ...]) -> list[Fact]:
+    """What tells two spools apart at a glance; a fact Spoolman has no value for is left out."""
+    filament = _obj(spool.get("filament"))
+    grams = _grams(spool.get("remaining_weight"))
+    facts = (
+        Fact(
+            key="material", label="Material", value=_hit_text(filament.get("material")), kind="text"
+        ),
+        Fact(
+            key="colour",
+            label="Colour",
+            value=", ".join(f"#{c}" for c in codes) or None,
+            kind="text",
+        ),
+        Fact(
+            key="vendor",
+            label="Vendor",
+            value=_hit_text(_obj(filament.get("vendor")).get("name")),
+            kind="text",
+        ),
+        Fact(
+            key="remaining",
+            label="Remaining",
+            value=f"{grams} g" if grams is not None else None,
+            kind="quantity",
+        ),
+    )
+    return [f for f in facts if f.value]
+
+
 def _hit(spool: Mapping[str, Any], spool_id: int, base: str) -> LookupHit:
     filament = _obj(spool.get("filament"))
     material, location = filament.get("material"), spool.get("location")
+    codes = color_hexes(filament)
     return LookupHit(
         id=str(spool_id),
         name=_title(spool),
@@ -188,7 +245,11 @@ def _hit(spool: Mapping[str, Any], spool_id: int, base: str) -> LookupHit:
         detail=material if isinstance(material, str) and material.strip() else None,
         location=location if isinstance(location, str) and location.strip() else None,
         remaining_g=_grams(spool.get("remaining_weight")),
-        colors=list(color_hexes(filament)),
+        colors=list(codes),
+        kind="spool",
+        facts=_facts(spool, codes),
+        # The picture is a swatch the hub draws from the colour: no colour, no picture.
+        image=bool(codes),
     )
 
 
@@ -208,6 +269,10 @@ class SpoolmanPlugin(StoreBoundPlugin):
     display_name = "Spoolman"
 
     secret_suffix = None
+
+    #: Spoolman names no person: a spool has no owner or borrower, and the free-text comment
+    #: (which could) is never read into the details.
+    person_fact_keys: frozenset[str] = frozenset()
 
     def __init__(self) -> None:
         self._init_live()
@@ -238,6 +303,17 @@ class SpoolmanPlugin(StoreBoundPlugin):
             return {**{n: v for n, v in auth.items() if n.lower() not in taken}, **own}
 
         return await super()._get(path, merged)
+
+    def canonical_id(self, identifier: str) -> str | None:
+        """The form a hit's ``id`` takes (no network): the spool id as plain digits.
+
+        ``#12`` (as printed on the label) and ``12`` both name spool 12.
+        """
+        text = identifier.strip().removeprefix("#")
+        return str(int(text)) if _SPOOL_ID.fullmatch(text) else None
+
+    def recognises(self, identifier: str) -> bool:
+        return self.canonical_id(identifier) is not None
 
     async def _read_spool(self, spool_id: str) -> tuple[dict[str, Any], str]:
         """The spool's payload and the base address the request used; not found raises."""
@@ -280,6 +356,35 @@ class SpoolmanPlugin(StoreBoundPlugin):
             swatch_png(codes[0], SIZES["thumb"]), detail_png=swatch_png(codes[0], SIZES["detail"])
         )
 
+    async def details(self, spool_id: str) -> ItemDetails:
+        """The fixed fields of a spool (spec 6.1); never the comment or the extra fields."""
+        payload, _base = await self._read_spool(spool_id)
+        facts, restricted = build_fields(self._spool_rows(payload), show_person=False)
+        return ItemDetails(
+            title=_title(payload),
+            kind="spool",
+            fields=facts,
+            image=bool(color_hexes(_obj(payload.get("filament")))),
+            restricted=restricted,
+        )
+
+    @staticmethod
+    def _spool_rows(spool: Mapping[str, Any]) -> list[RawField]:
+        filament = _obj(spool.get("filament"))
+        grams = _grams(spool.get("remaining_weight"))
+        colour = ", ".join(f"#{c}" for c in color_hexes(filament))
+        return [
+            RawField(
+                "vendor", "Vendor", _hit_text(_obj(filament.get("vendor")).get("name")), "text"
+            ),
+            RawField("filament", "Filament", _hit_text(filament.get("name")), "text"),
+            RawField("material", "Material", _hit_text(filament.get("material")), "text"),
+            RawField("colour", "Colour", colour or None, "text"),
+            RawField("remaining", "Remaining", None if grams is None else f"{grams} g", "quantity"),
+            RawField("location", "Location", _hit_text(spool.get("location")), "text"),
+            RawField("lot_number", "Lot number", _hit_text(spool.get("lot_nr")), "text"),
+        ]
+
     def _payload_to_label(
         self, payload: dict[str, Any], spool_id: str, base: str | None = None
     ) -> LabelData:
@@ -315,11 +420,11 @@ class SpoolmanPlugin(StoreBoundPlugin):
         terms = _terms(query)
         if not terms:
             # The links use the address the page was read from, not the one in force by now.
-            spools, total, full, base = await self._list(offset=offset, limit=limit)
+            spools, total, more, base = await self._listed(offset=offset, limit=limit)
             hits = tuple(_hit(s, i, base) for s in spools if (i := _spool_id(s)) is not None)
             if total is None:
-                # No total: a full page may be followed by more, so the list can offer "show more".
-                total = offset + len(spools) + (1 if full else 0)
+                # No total: "show more" is offered while the end was not seen.
+                total = offset + len(spools) + (1 if more else 0)
             return SearchHits(hits=hits, total=total)
 
         scan = await self._scanned()
@@ -340,6 +445,55 @@ class SpoolmanPlugin(StoreBoundPlugin):
             total=len(matched),
             truncated=scan.truncated,
         )
+
+    async def _listed(
+        self, *, offset: int, limit: int
+    ) -> tuple[list[Mapping[str, Any]], int | None, bool, str]:
+        """``limit`` spools from ``offset``, however small the pages Spoolman (or a proxy) answers.
+
+        Reads until the page is filled or an empty page ends the list, advancing by what came
+        back, within :data:`MAX_READS`. Returns the spools, Spoolman's total (``None`` without
+        one), whether the end was not seen, and the address the pages were read from.
+        """
+        rows: list[Mapping[str, Any]] = []
+        seen: set[int] = set()
+        total: int | None = None
+        base: str | None = None
+        more = True
+        for _read in range(MAX_READS):
+            if len(rows) >= limit:
+                break
+            try:
+                page, declared, _full, used = await self._list(
+                    offset=offset + len(rows), limit=limit - len(rows), base=base
+                )
+            except _ConfigChangedError:
+                break  # the address changed between pages: show what the first one gave
+            base = used
+            total = declared if declared is not None else total
+            if not page:
+                more = False
+                break
+            # An upstream that ignores the offset repeats itself: take each spool once, and stop
+            # when a page brings nothing new.
+            fresh = [s for s in page if (i := _spool_id(s)) is None or i not in seen]
+            seen.update(i for s in fresh if (i := _spool_id(s)) is not None)
+            rows.extend(fresh)
+            if not fresh:
+                break
+            if total is not None and offset + len(rows) >= total:
+                more = False
+                break
+        else:
+            if len(rows) < limit:
+                # Every read answered less than asked: a short page would skip the rows between
+                # its end and the next page's start, so no page is better than a wrong one.
+                raise ValueError("Spoolman cut the spool listing short")
+        if base is None:
+            base = self._base_url
+        if total is not None:
+            more = offset + len(rows) < total
+        return rows[:limit], total, more, base
 
     async def _folded(self, scan: _Scan) -> tuple[str, ...]:
         """The search text of every spool of ``scan``, folded once and then kept with the scan.
@@ -389,17 +543,17 @@ class SpoolmanPlugin(StoreBoundPlugin):
         try:
             async with asyncio.timeout(SCAN_BUDGET_S):
                 while True:
-                    spools, total, full, _used = await self._list(
+                    spools, total, _full, _used = await self._list(
                         offset=scanned, limit=page_size, base=base
                     )
                     pages += 1
                     found.extend((s, i) for s in spools if (i := _spool_id(s)) is not None)
                     scanned += len(spools)
-                    # Without a total, a full page means there may be more: only a short one ends.
-                    more = full if total is None else scanned < total
-                    if not spools or not more:
+                    # Only an empty page (or the declared total) ends the list: a page can be
+                    # shorter than asked because a proxy clamps it.
+                    if not spools or (total is not None and scanned >= total):
                         break
-                    if scanned >= SCAN_MAX:
+                    if scanned >= SCAN_MAX or pages >= MAX_READS:
                         truncated = True
                         break
         except TimeoutError:
@@ -429,7 +583,12 @@ class SpoolmanPlugin(StoreBoundPlugin):
             raise ValueError("Spoolman's spool listing is not a list")
         spools = [s for s in payload if isinstance(s, Mapping)]
         declared = response.headers.get("x-total-count", "")
-        return spools, int(declared) if declared.isdigit() else None, len(payload) >= limit, used
+        return (
+            spools,
+            int(declared) if (declared.isascii() and declared.isdecimal()) else None,
+            len(payload) >= limit,
+            used,
+        )
 
     def _swatch(self, payload: dict[str, Any]) -> SpoolSwatch | None:
         """The swatch label's data (#346), read with the settings as they are now."""

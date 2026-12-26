@@ -9,9 +9,11 @@ import { Button } from "react-aria-components";
 import { ApiError } from "../../api/client";
 import { ambiguousLookup } from "../../api/errorDetail";
 import { CandidateList } from "./CandidateList";
+import { ContentTypeSelect } from "./ContentTypeSelect";
+import { LocationProblemView } from "./LocationProblem";
 import { useSession } from "../../app/session";
 import { useIsAdmin } from "../integrations/api";
-import { PRIMARY_BUTTON, FIELD } from "../../shell/SignIn";
+import { PRIMARY_BUTTON } from "../../shell/SignIn";
 import { usePrinters, usePrinterStatus, usePrinterStatuses } from "../printers/api";
 import { HINT, LABEL, SelectField } from "../settings/controls";
 import { PANEL } from "../ui";
@@ -24,7 +26,6 @@ import {
   QR_PATH_APP,
   safeHref,
   useAppName,
-  useContentTypeLabel,
   useLookupAppGate,
   type KeptStyle,
 } from "./apps";
@@ -46,15 +47,20 @@ import {
 } from "./keptStyle";
 import { LabelPreview } from "./LabelPreview";
 import { LabelSources } from "./LabelSources";
-import { lookupIdFromQrPath } from "./labelUrl";
 import { GateNotice } from "./GateNotice";
+import { LocationPage } from "./LocationPage";
 import { recordRecent } from "./recent";
+import { shownId } from "./shownId";
 import { usePrintErrorText } from "../printers/printErrorText";
 import { PrinterPicker, usePrinterChoice } from "./PrinterPicker";
 import { SheetSection } from "../sheets/print/SheetSection";
 import { notePrintError } from "../printers/coverRefusals";
 import { unsupportedRoll } from "../printers/roll";
 import { linkHost } from "../archive/search";
+import { ImageIcon, InfoIcon } from "../../shell/icons";
+import { DetailsPanel } from "./DetailsPanel";
+import { useItemDetails } from "./details";
+import { ItemImage } from "./ItemImage";
 
 const lookupRoute = getRouteApi("/lookup/$app/$id");
 const STEP = "press grid size-11 shrink-0 place-items-center rounded-r2 border border-line-strong bg-surface text-ink transition-colors duration-150 hover:bg-sunken data-[disabled]:opacity-60 data-[focus-visible]:outline-3 data-[focus-visible]:outline-offset-2 data-[focus-visible]:outline-link";
@@ -70,8 +76,20 @@ const assetApi = getRouteApi("/asset/$id");
 const spoolApi = getRouteApi("/spool/$id");
 const productApi = getRouteApi("/product/$id");
 
+/**
+ * `/loc/<code>`, the path printed in a Snipe-IT location label: the location page with its assets (#236). The other
+ * label paths below open one item.
+ */
+export function LocPage() {
+  const gate = useLookupAppGate();
+  const code = locApi.useParams().id;
+  if (gate.status !== "ready") return <GateNotice status={gate.status} retry={gate.retry} />;
+  // Nothing is sent without a Snipe-IT to ask: that is "not set up", not "no item has this ID".
+  if (!gate.isLookupApp(QR_PATH_APP.loc)) return <LocationProblemView problem={{ kind: "not-set-up" }} code={code} retry={() => undefined} />;
+  return <LocationPage code={code} />;
+}
+
 /** The paths printed in QR codes (same mapping as `backend/app/api/routes/qr.py`). */
-export const LocPage = () => <ItemRoute app={QR_PATH_APP.loc} id={lookupIdFromQrPath("loc", locApi.useParams().id)} />;
 export const AssetPage = () => <ItemRoute app={QR_PATH_APP.asset} id={assetApi.useParams().id} />;
 export const SpoolPage = () => <ItemRoute app={QR_PATH_APP.spool} id={spoolApi.useParams().id} />;
 export const ProductPage = () => <ItemRoute app={QR_PATH_APP.product} id={productApi.useParams().id} />;
@@ -80,18 +98,20 @@ function ItemRoute({ app, id }: { app: string; id: string }) {
   const { t } = useLingui();
   const gate = useLookupAppGate();
   if (gate.status !== "ready") return <GateNotice status={gate.status} retry={gate.retry} />;
-  if (!gate.isLookupApp(app)) return <NotFound heading={t`Not found`} id={id} />;
+  if (!gate.isLookupApp(app)) return <NotFound heading={t`Not found`} app={app} id={id} />;
   return <Item app={app} id={id} />;
 }
 
-function NotFound({ heading, id }: { heading: string; id: string }) {
+function NotFound({ heading, app, id }: { heading: string; app: string; id: string }) {
   const { t } = useLingui();
   return (
     <div className="flex flex-col gap-3">
       <h1 className="text-title font-bold">{heading}</h1>
-      <p className="text-ink-2">
-        {t`No item has this ID:`} <code className="text-ink">{id}</code>
-      </p>
+      {shownId(app, id) === null ? null : (
+        <p className="text-ink-2">
+          {t`No item has this ID:`} <code className="break-words text-ink [overflow-wrap:anywhere]">{id}</code>
+        </p>
+      )}
     </div>
   );
 }
@@ -111,7 +131,7 @@ function Item({ app, id }: { app: LookupApp; id: string }) {
   if (lookup.isError) {
     const error = lookup.error;
     if (error instanceof ApiError && error.status === 404) {
-      return <NotFound heading={t`Not found in ${name}`} id={id} />;
+      return <NotFound heading={t`Not found in ${name}`} app={app} id={id} />;
     }
     if (error instanceof ApiError && error.status === 503 && error.code === "integration_not_configured") {
       return (
@@ -179,7 +199,6 @@ function Item({ app, id }: { app: LookupApp; id: string }) {
 function ItemDetail({ item }: { item: LookupResult }) {
   const { t } = useLingui();
   const appNames = useAppName();
-  const contentLabel = useContentTypeLabel();
   const errorText = usePrintErrorText();
   // A read key may look and fill the cart but not print: say so before the press, not with a 403 after it.
   const readOnly = useSession().scope === "read";
@@ -217,6 +236,14 @@ function ItemDetail({ item }: { item: LookupResult }) {
   const [copiesDraft, setCopiesDraft] = useState<string | null>(null);
   const copiesInvalid = copiesDraft !== null && !(/^\d+$/.test(copiesDraft.trim()) && Number(copiesDraft) >= 1);
   const admin = useIsAdmin();
+  // The facts and the picture of the item (#244, #28). Neither is needed to print: a failure shows a calm note.
+  const details = useItemDetails(item.app, item.id);
+  const [pictureFailed, setPictureFailed] = useState(false);
+  // Until the integration has said whether there is a picture, no request is made; an integration that cannot say (no
+  // details) is asked for the picture anyway, and a 404 leaves the quiet placeholder.
+  const pictureKnown = details.data !== undefined;
+  const picturePending = !pictureKnown && details.isFetching;
+  const pictureAsked = pictureKnown ? details.data.image : true;
   const actionsRef = useRef<HTMLDivElement>(null);
   // With the on-screen keyboard open the page is short. Focusing the field must leave the print buttons in sight, or
   // the number is changed and the button is out of reach; the browser only brings the field itself into view.
@@ -258,7 +285,8 @@ function ItemDetail({ item }: { item: LookupResult }) {
   const appName = appNames(item.app);
   const printerName = selected?.name ?? "";
   const href = safeHref(item.url);
-  const title = item.name ?? item.id;
+  const printedId = shownId(item.app, item.id);
+  const title = item.name ?? printedId ?? appName;
   // The default of a box is two copies, one for each side; the hint goes once the person changes the number.
   const copiesHint = defaults?.kind === "container" && defaults.copies === 2 && copies === 2 ? t`Two labels: one for each side of the box.` : null;
   // A sheet has no style or direction choice here (the page says it follows the kind): it gets the kind's layout, not a
@@ -271,7 +299,19 @@ function ItemDetail({ item }: { item: LookupResult }) {
 
   return (
     <div className="flex flex-col gap-6">
-      <header className="flex flex-wrap items-start justify-between gap-4">
+      <header className="flex items-center gap-4">
+        <ItemImage
+          app={item.app}
+          id={item.id}
+          size="thumb"
+          edge={72}
+          alt={t`Image from ${appName}`}
+          present={pictureAsked}
+          pending={picturePending}
+          onFailed={() => setPictureFailed(true)}
+          placeholder={{ icon: <ImageIcon width={30} height={30} />, none: t`No image`, failed: t`Image could not be loaded` }}
+          className="border border-line"
+        />
         <div className="flex min-w-0 flex-col gap-2">
           <div className="flex flex-wrap items-center gap-3">
             <h1 className="break-words text-title font-bold">{title}</h1>
@@ -283,7 +323,7 @@ function ItemDetail({ item }: { item: LookupResult }) {
           </div>
           <p className="flex flex-wrap items-center gap-x-3 gap-y-1 text-ink-2">
             <span>{appName}</span>
-            <code className="text-ink">{item.id}</code>
+            {printedId === null ? null : <code className="min-w-0 text-ink [overflow-wrap:anywhere]">{printedId}</code>}
             {href && (
               <>
                 <a href={href} target="_blank" rel="noopener noreferrer" className="text-link underline underline-offset-2">
@@ -296,9 +336,23 @@ function ItemDetail({ item }: { item: LookupResult }) {
         </div>
       </header>
 
-      <div className={pagePrinter ? "grid gap-4 lg:grid-cols-[22rem_minmax(0,1fr)]" : "grid gap-4 lg:grid-cols-[minmax(0,1fr)_22rem]"}>
+      {pictureFailed && details.data?.image ? (
+        <div role="status" className="flex items-start gap-3 rounded-r2 bg-info-soft p-3 text-small">
+          <InfoIcon width={18} height={18} className="mt-0.5 shrink-0 text-link" />
+          <span>{t`The image could not be loaded from ${appName}. Everything else is shown.`}</span>
+        </div>
+      ) : null}
+
+      {/* Phone: Preview, Print, then the details. Wide: Preview and details on the left, Print on the right, spanning both. */}
+      <div
+        className={
+          pagePrinter
+            ? "grid gap-4 lg:grid-cols-[22rem_minmax(0,1fr)]"
+            : "grid gap-4 lg:grid-cols-[minmax(0,1fr)_22rem] lg:grid-rows-[auto_auto_auto_1fr]"
+        }
+      >
         {!pagePrinter && (
-        <section aria-labelledby="preview-h" className={`${PANEL} flex flex-col gap-3`}>
+        <section aria-labelledby="preview-h" className={`${PANEL} flex flex-col gap-3 lg:col-start-1`}>
           <h2 id="preview-h" className="text-section font-bold">{t`Preview`}</h2>
           {blocked ? (
             <p className="grid min-h-32 place-items-center rounded-r2 bg-sunken p-4 text-ink-2">{t`The label cannot be drawn until its QR code has an address.`}</p>
@@ -318,7 +372,7 @@ function ItemDetail({ item }: { item: LookupResult }) {
         </section>
         )}
 
-        <section aria-labelledby="print-h" className={`${PANEL} flex flex-col gap-4`}>
+        <section aria-labelledby="print-h" className={`${PANEL} flex flex-col gap-4 ${pagePrinter ? "" : "lg:col-start-2 lg:row-span-4 lg:row-start-1 lg:self-start"}`}>
           <h2 id="print-h" className="text-section font-bold">{t`Print`}</h2>
           {blocked && (
             <div role="alert" aria-labelledby="blocked-h" className="flex flex-col gap-1 rounded-r2 border border-warn p-3">
@@ -374,17 +428,7 @@ function ItemDetail({ item }: { item: LookupResult }) {
               </>
             )
           ) : (
-            <label className="flex flex-col gap-1.5">
-              <span className="font-bold">{t`Layout`}</span>
-              <select className={FIELD} value={contentType} onChange={(e) => setContentType(e.target.value as ContentType)}>
-                {contentTypesFor(item.app, medium).map((c) => (
-                  <option key={c} value={c}>
-                    {contentLabel(c)}
-                  </option>
-                ))}
-              </select>
-              {pickWasDropped && <span role="status" className="text-small text-ink-2">{t`This tape does not carry that layout; the label uses ${contentLabel(contentType)} instead.`}</span>}
-            </label>
+            <ContentTypeSelect app={item.app} medium={medium} value={contentType} onChange={setContentType} dropped={pickWasDropped} />
           )}
           {layout.active && !swatch && !isKept && (
             <LayoutPicker
@@ -484,6 +528,8 @@ function ItemDetail({ item }: { item: LookupResult }) {
         {pagePrinter && selected && <SheetSection items={[asItem]} printer={selected} addToCart count={copies} onCountChange={setCopies} />}
 
         {defaults && defaults.sources.length > 0 && !blocked && <LabelSources sources={defaults.sources} note={defaults.note} appName={appName} />}
+
+        <DetailsPanel app={item.app} appName={appName} heading={title} query={details} className={pagePrinter ? "lg:col-span-2" : "lg:col-start-1"} />
       </div>
     </div>
   );

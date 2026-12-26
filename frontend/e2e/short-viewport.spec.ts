@@ -1,7 +1,7 @@
 // SPDX-FileCopyrightText: 2026 Björn Strausmann and Labelyard contributors
 // SPDX-License-Identifier: AGPL-3.0-or-later
 
-import type { Locator, Page } from "@playwright/test";
+import type { Locator, Page, Route } from "@playwright/test";
 import { MAIN } from "./env";
 import { expect, mainKey, signInWith, test } from "./fixtures";
 import { reportNewerHub, updateToast } from "./newerHub";
@@ -335,6 +335,7 @@ test.describe("short viewport (on-screen keyboard)", () => {
         await expectInSight(page, searchField(), "the search field");
         await expectInSight(page, first, "the first result");
         await expectInSight(page, dialog.getByRole("button", { name: "Close" }), "the close button");
+        await expectInSight(page, dialog.getByRole("button", { name: "Clear the search" }), "the clear button");
         await expectInSight(page, dialog, "the dialog");
         // The first Escape closes the results, the second the dialog; the magnifier has the focus again.
         await page.keyboard.press("Escape");
@@ -386,6 +387,119 @@ test.describe("short viewport (on-screen keyboard)", () => {
         await expect(cart).toBeVisible();
         await expectInSight(page, cart, "the cart icon");
         await emptyInbox(page);
+      });
+
+      test("Location page (#236): the selection bar sticks below the top bar, and Add and Print stay in sight and work", async () => {
+        await prepare(mode);
+        await emptyInbox(page);
+        await page.goto("/loc/DE-HAM-01");
+        await expect(page.getByRole("heading", { level: 1 })).toContainText("DE-HAM-01");
+        await page.getByRole("checkbox", { name: "Select all" }).check();
+        await keyboard(mode);
+        // Down to the end of the page: the bar holds its place instead of scrolling away with the list.
+        await page.evaluate(() => window.scrollTo(0, document.body.scrollHeight));
+        const bar = page.getByRole("region", { name: "Selection" });
+        await expectInSightOnceSettled(page, bar, "the selection bar");
+        const add = page.getByRole("button", { name: "Add to print inbox" });
+        const print = page.getByRole("button", { name: "Print 3 labels" });
+        await expectInSight(page, add, "Add to print inbox");
+        await expectInSight(page, print, "Print 3 labels");
+        // Nothing of the bar sits under the top bar: its top is at or below the header's bottom edge.
+        const header = (await page.locator("header").first().boundingBox())!;
+        expect((await bar.boundingBox())!.y).toBeGreaterThanOrEqual(header.y + header.height - 1);
+        await add.click();
+        await expect(page.getByText(/Added 3 to the print inbox/)).toBeVisible();
+        await emptyInbox(page);
+      });
+
+      test("Location page (#236): the printer and layout controls are reachable and closable, and the focus returns to Change", async () => {
+        await prepare(mode);
+        await page.goto("/loc/DE-HAM-01");
+        await expect(page.getByRole("heading", { level: 1 })).toContainText("DE-HAM-01");
+        const change = page.locator('button[aria-label="Change printer and layout"]');
+        await change.click();
+        // No keyboard opens here: the controls are native selects, there is no text field to type in. So the "covered" modes
+        // run as plain screens, and the short ones (resized) are the case that matters.
+        // While the controls are open the page behind them is hidden from the roles: the dialog and its fields are found inside.
+        const dialog = page.getByRole("dialog", { name: "Printer and layout" });
+        await expect(dialog).toBeVisible();
+        const printer = dialog.getByRole("combobox", { name: "Printer" });
+        const layout = dialog.getByRole("combobox", { name: "Layout" });
+        // The box that holds the controls fits the visible area (it scrolls inside when its content is taller); each field is
+        // reachable in it, by scrolling if it must be.
+        await expectInSightOnceSettled(page, frameOf(dialog), "the box of the controls");
+        await printer.scrollIntoViewIfNeeded();
+        await expectInSightOnceSettled(page, printer, "the printer field");
+        await layout.scrollIntoViewIfNeeded();
+        await expectInSightOnceSettled(page, layout, "the layout field");
+        await layout.selectOption("qr_only");
+        await expect(page.getByTestId("print-line")).toContainText("QR code only");
+        await page.keyboard.press("Escape");
+        await expect(dialog).toBeHidden();
+        await expect(change).toBeFocused();
+        expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(true);
+      });
+
+      test("Location page (#236): a printer that was not reachable keeps the line, and the bar stays within the limit", async () => {
+        await prepare(mode);
+        const offline = async (route: Route) => {
+          const answer = await route.fetch();
+          await route.fulfill({ response: answer, json: { ...(await answer.json()), online: false } });
+        };
+        await page.route("**/api/v1/printers/*/status", offline);
+        try {
+          await page.goto("/loc/DE-HAM-01");
+          await expect(page.getByRole("heading", { level: 1 })).toContainText("DE-HAM-01");
+          await page.getByRole("checkbox", { name: "Select all" }).check();
+          await keyboard(mode);
+          const line = page.getByTestId("print-line");
+          await expect(line).toContainText("Not reachable when last checked. A print may be refused.");
+          await expect(line).toContainText("Prints on");
+          await expect(line).toContainText("QR code, code and title");
+          const area = page.getByRole("region", { name: "Selection" }).locator("xpath=..");
+          const top = (await page.locator("header").first().boundingBox())!;
+          const bar = (await area.boundingBox())!;
+          expect(top.y + top.height + bar.height, "the top bar and the selection bar with the warning take at most 70% of the visible height").toBeLessThanOrEqual((mode.visible ?? mode.height) * 0.7);
+        } finally {
+          await page.unrouteAll({ behavior: "ignoreErrors" });
+        }
+      });
+
+      test("Location page (#236): the bar is a part of a short screen, its result is in sight, and a focused row is never under it", async () => {
+        await prepare(mode);
+        await emptyInbox(page);
+        const state = (extra: number) => page.request.post(`${MAIN.url}/__e2e/location-state`, { data: { state: "ok", extra_assets: extra } });
+        await state(47);
+        try {
+          await page.goto("/loc/DE-HAM-01");
+          await expect(page.getByText("50 of 50 shown")).toBeVisible();
+          await page.getByRole("checkbox", { name: "Select all" }).check();
+          await keyboard(mode);
+          const area = page.getByRole("region", { name: "Selection" }).locator("xpath=..");
+          const viewHeight = mode.visible ?? mode.height;
+          // The top bar (4rem) and the selection bar together leave most of the screen to the rows, with the result showing too.
+          // Pressed from the end of the list, where the person is: the bar has stuck to the top by then.
+          await page.evaluate(() => window.scrollTo(0, document.body.scrollHeight));
+          await page.getByRole("button", { name: "Add to print inbox" }).click();
+          await expect(page.getByText(/Added 50 to the print inbox/)).toBeVisible();
+          // Both stay on screen while the list scrolls: the top bar above, the selection bar (result included) right below it.
+          const top = (await page.locator("header").first().boundingBox())!;
+          const bar = (await area.boundingBox())!;
+          expect(top.y + top.height + bar.height, "the top bar and the selection bar with a result take at most 70% of the visible height").toBeLessThanOrEqual(viewHeight * 0.7);
+          await expectInSight(page, page.getByText(/Added 50 to the print inbox/), "the result");
+          // Tabbing back up from the end of the list: every focused row is below the bar (scroll margin), not under it.
+          await page.evaluate(() => window.scrollTo(0, document.body.scrollHeight));
+          await page.getByRole("checkbox", { name: /^Select Dell Extra 47 / }).focus();
+          for (let step = 0; step < 24; step += 1) {
+            await page.keyboard.press("Shift+Tab");
+            const focused = (await page.locator(":focus").boundingBox())!;
+            const now = (await area.boundingBox())!;
+            expect(focused.y, `step ${step}: the focused row starts below the bar`).toBeGreaterThanOrEqual(now.y + now.height - 1);
+          }
+        } finally {
+          await state(0);
+          await emptyInbox(page);
+        }
       });
 
       test("Discard sheet (a confirmation): its buttons are in sight", async () => {

@@ -240,6 +240,11 @@ class PTouchBackend:
         """The tape the last send was checked against (#389), for the job record."""
         return roll_record(self.last_send_status)
 
+    def send_began(self) -> bool:
+        """The last print reached its send (the bytes may be at the printer): false while it is
+        still reading the printer's status. The queue's stop reads it (1.9.0 P4, #151)."""
+        return self.send_state.entered
+
     async def print_image(
         self,
         image: Image.Image,
@@ -260,6 +265,7 @@ class PTouchBackend:
         """
         half_cut = self._half_cut_or_full(half_cut)
         self.last_send_status = None
+        self.send_state.mark_unsent()
         # R26-2, before any SNMP; measured on the image as drawn, then scaled once (#413, M3).
         (length,) = self.check_label_lengths([image], tape_spec, drawn_dpi=drawn_dpi)
         image = self.at_head_resolution(image, drawn_dpi=drawn_dpi)
@@ -347,6 +353,7 @@ class PTouchBackend:
             raise ValueError("print_images requires at least one image")
         half_cut = self._half_cut_or_full(half_cut)
         self.last_send_status = None
+        self.send_state.mark_unsent()
         # R26-2: the whole batch or none, measured as drawn; then scaled once (#413, M3).
         lengths = self.check_label_lengths(images, tape_spec, drawn_dpi=drawn_dpi)
         images = [self.at_head_resolution(i, drawn_dpi=drawn_dpi) for i in images]

@@ -142,8 +142,78 @@ class LookupPage(BaseModel):
     total: int = Field(ge=0, description="How many items match, over all pages")
     truncated: bool = Field(
         default=False,
-        description=(
-            "The search read only the newest items of a very large collection: older ones "
-            "can match without being counted"
-        ),
+        description="Only a part of the items was read: others can match without being counted",
+    )
+
+
+class LocationAssetsPage(BaseModel):
+    """One page of the assets at a Snipe-IT location (1.9.0 P4 Task 10, #236).
+
+    ``sublocations`` are the locations named ``<code>-...`` (at most 200), always listed;
+    ``items`` also holds their assets only when asked for. ``truncated`` says that a bound
+    (200 child locations, 1000 assets) or a read limit cut the answer.
+    """
+
+    model_config = ConfigDict(frozen=True)
+
+    location: LookupHit
+    sublocations: list[LookupHit]
+    items: list[LookupHit]
+    page: int = Field(ge=1, description="The page asked for, from 1")
+    page_size: int = Field(ge=1, le=LOOKUP_PAGE_SIZE_MAX)
+    total: int = Field(ge=0, description="How many assets were read, over all pages")
+    truncated: bool = Field(
+        default=False, description="Child locations or assets beyond the read bounds exist"
+    )
+
+
+#: How one integration's part of a search across integrations ended. Fixed words: the status
+#: carries no text of the upstream or of the query.
+SearchStatus = Literal["ok", "unreachable", "timeout", "error"]
+
+
+class SearchGroup(BaseModel):
+    """One integration's answer to a search across integrations (#343).
+
+    A failing integration is a group with a status, never an HTTP error: the others still
+    answer. ``total`` is what the integration reports for all pages, not the number of ``hits``.
+    """
+
+    model_config = ConfigDict(frozen=True)
+
+    app: str = Field(description="The integration (the ``app`` of the lookup routes)")
+    display_name: str = Field(description="The integration's name for people")
+    total: int = Field(ge=0, description="How many items match, or at least that many (``more``)")
+    hits: list[LookupHit] = Field(description="The first hits, in the integration's own ranking")
+    status: SearchStatus = Field(
+        description="ok; unreachable (no connection); timeout (too slow, ``hits`` may be partial); "
+        "error (anything else)"
+    )
+    more: bool = Field(
+        default=False,
+        description="``total`` is a lower bound (Kept does not count): show it as ``N+``",
+    )
+
+
+class ExactHit(LookupHit):
+    """The item an id names, with the integration it belongs to (a hit alone does not say)."""
+
+    app: str = Field(description="The integration the item belongs to")
+
+
+class AggregateSearch(BaseModel):
+    """The answer of ``GET /api/v1/lookup/search`` (#343, ADR 0079)."""
+
+    model_config = ConfigDict(frozen=True)
+
+    query_is_exact_id: bool = Field(
+        description="At least one integration recognises the text as one of its ids "
+        "(whether or not the item exists)"
+    )
+    exact: list[ExactHit] = Field(
+        description="The items that the recognised ids name, one per recognising integration"
+    )
+    groups: list[SearchGroup] = Field(
+        description="One group per configured, searchable integration: the one with an exact "
+        "match first, then in the order of the integration list"
     )

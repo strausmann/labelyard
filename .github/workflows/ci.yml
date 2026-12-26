@@ -160,7 +160,26 @@ jobs:
         # Required settings are read at import time; obviously fake CI-only values.
         env:
           LABELYARD_PUBLIC_URL: http://localhost:8000
-        run: pytest -n 4 -m "not slow and not swatch_reference" --cov=app --cov-report=xml --cov-fail-under=80 --junitxml=junit.xml -o junit_family=legacy -v
+          # A test that runs 240 s writes every thread's stack and the waiting asyncio tasks here,
+          # one file per xdist worker (tests/helpers/hang_dump.py); pytest-timeout ends the
+          # worker at 300 s and its own output does not reach this log.
+          LABELYARD_HANG_DUMP_DIR: hang-dumps
+        # The runner was lost twice in the middle of this step (1.9.0 P4). The first line of the
+        # script prints memory, load and the biggest processes (name and size only, the log is
+        # public) every 30 s, so a run that ends that way shows whether the tests starved it.
+        run: |
+          (while sleep 30; do echo "runner: $(free -m | awk 'NR==2 {print $3 " MB used, " $7 " MB available"}'), load $(cut -d' ' -f1-3 /proc/loadavg), biggest (kB): $(ps -eo rss=,comm= --sort=-rss | head -5 | xargs)"; done) &
+          trap "kill $!" EXIT
+          pytest -n 4 -m "not slow and not swatch_reference" --cov=app --cov-report=xml --cov-fail-under=80 --junitxml=junit.xml -o junit_family=legacy -v
+
+      - name: Keep the stacks of a hung test
+        if: failure() && steps.pyproject.outputs.exists == 'true'
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: hang-dumps
+          path: ${{ steps.pyproject.outputs.path }}/hang-dumps
+          if-no-files-found: ignore
+          retention-days: 7
 
       # Shown on its own so the log proves the image-measured test ran (-rA lists its PASSED line).
       - name: Rendered calibration page test ran

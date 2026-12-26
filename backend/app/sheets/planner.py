@@ -195,6 +195,9 @@ class SheetView:
     # ``margin_id_in_flight`` only because a job that owns unconfirmed cells of the sheet carried
     # the margin ID: no queued, printing or unsettled page does (#403).
     margin_id_unconfirmed: bool = False
+    # The sheet is tagged ASN (``Sheet.asn``): only the ASN job puts labels on it. The planner
+    # ignores it; the reservation decides on it (``reservation.check_asn_targets``).
+    asn: bool = False
 
 
 @dataclass

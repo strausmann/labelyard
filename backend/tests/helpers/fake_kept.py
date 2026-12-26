@@ -165,6 +165,7 @@ def place_row(place: dict[str, Any]) -> dict[str, Any]:
         "icon": None,
         "path": place["path"],
         "thumbUrl": cover["file"]["thumbUrl"] if cover else None,
+        **ROW_PEOPLE,
     }
 
 
@@ -313,8 +314,19 @@ def _empty_page() -> dict[str, Any]:
     return {"items": [], "next_cursor": None}
 
 
+#: The person fields every list, search and place row of the fake carries: the worst case,
+#: whatever Kept really sends in a row, so a leak through a row is visible (P4 Task 8b, I2).
+ROW_PEOPLE: dict[str, Any] = {
+    "belongsTo": {"id": "p1", "displayName": OWNER},
+    "loanLine": {"direction": "lent", "counterpartyName": OWNER},
+    "createdBy": {"displayName": OWNER},
+    "owner": OWNER,
+}
+
+
 def _row(thing: dict[str, Any]) -> dict[str, Any]:
-    """The thing as a list or search row: without the thing page's own fields."""
+    """The thing as a list or search row: without the thing page's own fields, but with every
+    person field (:data:`ROW_PEOPLE`)."""
     keys = [
         "id",
         "locationId",
@@ -332,7 +344,7 @@ def _row(thing: dict[str, Any]) -> dict[str, Any]:
         "isContainer",
         "tags",
     ]
-    return {k: thing[k] for k in keys}
+    return {**{k: thing[k] for k in keys}, **ROW_PEOPLE}
 
 
 def _json(body: object) -> httpx.Response:

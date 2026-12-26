@@ -28,6 +28,51 @@ test.describe("integration settings pages (#388)", () => {
     await expect(page.getByRole("navigation", { name: "Breadcrumb" }).getByText("Connection")).toHaveAttribute("aria-current", "page");
   });
 
+  test("the Item details panel (person names, ADR 0080) is there for Snipe-IT and Grocy, not for Spoolman and Kept", async ({ signedInPage: page }) => {
+    await page.setViewportSize({ width: 1280, height: 900 });
+    for (const [app, name, shown] of [["snipeit", "Snipe-IT", true], ["grocy", "Grocy", true], ["spoolman", "Spoolman", false], ["kept", "Kept", false]] as const) {
+      await page.goto(`/settings/integrations/${app}/connection`);
+      await expect(page.getByRole("group", { name })).toBeVisible();
+      await expect(page.getByRole("region", { name: "Item details" })).toHaveCount(shown ? 1 : 0);
+    }
+  });
+
+  test("the person switch is off, saves with Save, survives a reload and asks before leaving", async ({ signedInPage: page }) => {
+    await page.setViewportSize({ width: 1280, height: 900 });
+    await page.goto("/settings/integrations/snipeit/connection");
+    const toggle = page.getByRole("region", { name: "Item details" }).getByRole("switch", { name: "Show person names" });
+    await expect(toggle).not.toBeChecked();
+    const save = page.getByRole("group", { name: "Snipe-IT" }).getByRole("button", { name: "Save" });
+    // A reload right after the click cuts the write off under load: the hub has answered before the page is loaded again.
+    const saveAndWait = () => Promise.all([page.waitForResponse((r) => r.request().method() === "PUT" && new URL(r.url()).pathname.endsWith("/settings")), save.click()]);
+    try {
+      await toggle.check({ force: true });
+      await page.getByRole("navigation", { name: "Breadcrumb" }).getByRole("link", { name: "Integrations" }).click();
+      const ask = page.getByRole("alertdialog", { name: "Leave without saving?" });
+      await expect(ask).toBeVisible();
+      await ask.getByRole("button", { name: "Keep editing" }).click();
+      await saveAndWait();
+      await page.reload();
+      await expect(toggle).toBeChecked();
+    } finally {
+      // A failure above must not leave the hub with names on: the later specs run against the same hub.
+      // Best effort: if the restore itself fails (the page never loads), the first error is the one the test reports.
+      try {
+        page.on("dialog", (dialog) => void dialog.accept());
+        await page.goto("/settings/integrations/snipeit/connection");
+        await expect(toggle).toBeVisible();
+        if (await toggle.isChecked()) {
+          await toggle.uncheck({ force: true });
+          await saveAndWait();
+          await page.reload();
+          await expect(toggle).not.toBeChecked();
+        }
+      } catch (restoreError) {
+        console.warn("the person switch could not be restored:", restoreError);
+      }
+    }
+  });
+
   test("leaving a tab with an edit asks first, inside the page", async ({ signedInPage: page }) => {
     await page.setViewportSize({ width: 1280, height: 900 });
     await page.goto("/settings/integrations/spoolman/labels");

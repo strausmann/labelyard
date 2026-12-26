@@ -333,7 +333,7 @@ export function ChosenPlace({ type, trays }: { type: SheetTypeDetail; trays: Tra
       {zoom ? <SheetFrontDiagram geometry={g} zones={zones} idRect={rect} view={zoom} label={t`The sheet code, enlarged`} /> : null}
       {rect && row ? (
         <dl className="m-0 grid grid-cols-[auto_1fr] gap-x-3 gap-y-0.5 text-small">
-          <dt className="text-ink-2">{t`Place`}</dt>
+          <dt className="text-ink-2">{t({ message: "Place", context: "position in the margin" })}</dt>
           <dd className="m-0 font-bold">{place}</dd>
           <dt className="text-ink-2">{t`Size`}</dt>
           <dd className="m-0 font-bold tabular-nums">{t`${n(rect.w_mm)} × ${n(rect.h_mm)} mm`}</dd>

@@ -32,9 +32,12 @@ from app.printer_backends.exceptions import (
     only_labels_phrase,
 )
 from app.services.errors import (
+    HUB_STOPPING_CODE,
+    HUB_STOPPING_MESSAGE,
     LOOKUP_TIMEOUT_CODE,
     LOOKUP_TIMEOUT_MESSAGE,
     AmbiguousLookupError,
+    HubStoppingError,
     LookupDeadlineError,
     LookupRefusedError,
     LookupTooBroadError,
@@ -63,6 +66,8 @@ SYNC_ERROR_MAP: dict[type[Exception], tuple[int, str]] = {
     QrPayloadTooLongError: (422, "qr_payload_too_long"),
     TapeLabelTooLongError: (422, "tape_label_too_long"),
     SnmpQueryError: (503, "snmp_query_failed"),
+    # 1.9.0 P4 (#151): the hub was told to stop; nothing was stored. Answered with Retry-After.
+    HubStoppingError: (503, HUB_STOPPING_CODE),
 }
 
 KNOWN_PRINT_ERROR_TYPES: tuple[type[Exception], ...] = tuple(SYNC_ERROR_MAP)
@@ -73,6 +78,7 @@ _FIXED_MESSAGES: dict[str, str] = {
     "integration_unknown_app": "The requested integration is not available.",
     "integration_lookup_failed": "The integration failed or could not be reached.",
     LOOKUP_TIMEOUT_CODE: LOOKUP_TIMEOUT_MESSAGE,
+    HUB_STOPPING_CODE: HUB_STOPPING_MESSAGE,
 }
 
 _UNSUPPORTED_WIDTH = "The currently loaded tape width is not supported by the layout engine."

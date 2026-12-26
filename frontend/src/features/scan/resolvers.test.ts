@@ -74,6 +74,24 @@ describe("the registered resolvers together", () => {
     expect(resolveScan(qr("https://hub.example.invalid/asset/42"))).toEqual({ resolverId: "label-link", route: "/asset/42" });
   });
 
+  it("a location label link opens the location page, whatever the code looks like (#236)", () => {
+    expect(resolveScan(qr("https://hub.example.invalid/loc/SH-A01-D03"))).toEqual({ resolverId: "label-link", route: "/loc/SH-A01-D03" });
+    expect(resolveScan(qr("https://hub.example.invalid/loc/17"))?.route).toBe("/loc/17");
+  });
+
+  it.each([
+    ["loc:SH-A01-D03", "/loc/SH-A01-D03"],
+    ["LOC:17", "/loc/17"],
+    ["  loc:SH-A01-D03  ", "/loc/SH-A01-D03"],
+    ["loc:a b/c", "/loc/a%20b%2Fc"],
+  ])("the code text %j opens the location page", (text, route) => {
+    expect(resolveScan(qr(text))).toEqual({ resolverId: "snipeit-location", route });
+  });
+
+  it.each(["loc:", "loc:   ", "location:SH-A01", "xloc:SH-A01"])("%j is not a location code", (text) => {
+    expect(resolveScan(qr(text))).toBeNull();
+  });
+
   it("a product Grocycode opens the Grocy product", () => {
     expect(resolveScan(qr("grcy:p:13"))).toEqual({ resolverId: "grocycode", route: "/product/13" });
     expect(resolveScan(qr("grcy:p:13:60bf8b5244b04"))?.route).toBe("/product/13");

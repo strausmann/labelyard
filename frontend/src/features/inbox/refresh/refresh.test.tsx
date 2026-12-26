@@ -98,6 +98,18 @@ const openRouter = async () => {
 };
 
 describe("refresh and diff", () => {
+  it("never shows a Kept database id in the comparison of a line without a title", async () => {
+    const id = "place:0199b0a2-6c1e-7a4b-9f00-2b6d8e1c4a31";
+    const bare = inboxLine("1", { title: null, snapshot: null, source_app: "kept", item_ref: id });
+    server({}, { lines: [bare, spool(), petg(), flour(), laptop()] });
+    await refreshed();
+    const list = screen.getByRole("list", { name: "Print inbox" });
+    await userEvent.click(within(list).getAllByRole("button", { name: /Show changes/ })[0]!);
+    const dialog = await screen.findByRole("dialog", { name: "Untitled" });
+    expect(dialog).not.toHaveTextContent("place:");
+    expect(dialog).not.toHaveTextContent("0199b0a2");
+  });
+
   it("summary sentence uses plural for each count", async () => {
     let n = 0;
     server({

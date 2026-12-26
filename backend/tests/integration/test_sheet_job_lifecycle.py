@@ -39,9 +39,8 @@ TIMEOUT_S = 10.0
 
 @pytest.fixture(autouse=True)
 def _stub_renderer(monkeypatch: pytest.MonkeyPatch) -> Iterator[None]:
-    """A stub renderer; the handler registry is restored (the lifespan registers its own)."""
+    """A stub renderer. The lifespan registers its own handler and takes it back itself."""
     monkeypatch.setitem(page_jobs._RENDERERS, "sheet_page", lambda _p: PDF)
-    monkeypatch.setitem(page_jobs._HANDLERS, "sheet_page", page_jobs._NOOP)
     yield
 
 
@@ -265,6 +264,7 @@ async def test_startup_sweep_settles_a_job_that_ended_while_the_hub_was_down() -
         assert (await s.execute(select(Sheet))).scalar_one().last_used_at is not None
 
 
+@pytest.mark.cleanup_at_start
 async def test_startup_sweep_runs_before_the_first_retention_eviction(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:

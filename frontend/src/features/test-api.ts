@@ -144,6 +144,8 @@ export const settingsList = (over: Record<string, Partial<SettingFixture>> = {})
     settingView("integrations.snipeit.api_key", "secret", { is_set: true }),
     settingView("integrations.snipeit.web_url", "url", { value: "" }),
     settingView("integrations.snipeit.timeout", "float", { value: 5 }),
+    settingView("integrations.snipeit.show_person_names", "bool", { value: false }),
+    settingView("integrations.grocy.show_person_names", "bool", { value: false }),
     settingView("integrations.grocy.url", "url", { value: "" }),
     settingView("integrations.grocy.api_key", "secret"),
     settingView("integrations.grocy.web_url", "url", { value: "" }),
@@ -170,6 +172,9 @@ export const settingsList = (over: Record<string, Partial<SettingFixture>> = {})
     settingView("integrations.paperless.url", "url", { value: "" }),
     settingView("integrations.paperless.token", "secret"),
     settingView("integrations.paperless.timeout", "float", { value: 5 }),
+    settingView("integrations.paperless.name", "str", { value: "Family Paperless", is_set: true }),
+    settingView("integrations.paperless.asn_prefix", "str", { value: "ASN", is_set: true }),
+    settingView("integrations.paperless.asn_stale_days", "int", { value: 30, is_set: true }),
     settingView("access.webhook_api_key", "secret"),
     settingView("jobs.retention_days", "int", { value: 30 }),
     settingView("inbox.max_items", "int", { value: 500 }),
@@ -405,6 +410,7 @@ export function sheetRead(
     cells: rows,
     back_side_missing: false,
     back_side_state: null,
+    asn: false,
     ...over,
   };
 }
@@ -426,6 +432,7 @@ export function sheetSummary(code = "L4736-0001", over: Partial<Schemas["SheetSu
     label_h: sheet.label_h,
     last_used_at: sheet.last_used_at,
     back_side_missing: sheet.back_side_missing,
+    asn: sheet.asn,
     ...over,
   };
 }

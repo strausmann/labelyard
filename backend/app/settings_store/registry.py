@@ -184,6 +184,29 @@ def _kept_label() -> list[SettingDef]:
     return defs
 
 
+PAPERLESS_ASN_PREFIX_KEY = "integrations.paperless.asn_prefix"
+PAPERLESS_ASN_STALE_DAYS_KEY = "integrations.paperless.asn_stale_days"
+PAPERLESS_NAME_KEY = "integrations.paperless.name"
+PAPERLESS_NAME_MAX = 64
+"""The most characters of a connection's name: the table's ``name`` and this setting alike."""
+PAPERLESS_ASN_PREFIX_MAX = 32
+PAPERLESS_ASN_STALE_DAYS_RANGE: tuple[int, int] = (1, 3650)
+
+
+def _paperless_asn() -> list[SettingDef]:
+    """1.9.0 P4 (#151, spec 10.4 and 10.7): the ASN label settings of the connection ``default``.
+
+    Further connections carry their own ``name``, ``prefix`` and ``stale_days`` in their table
+    row; the ``name`` of ``default`` is a setting too (its identifier stays ``default``). There
+    is no padding setting: the padding belongs to a series. No environment variable locks them.
+    """
+    return [
+        SettingDef(PAPERLESS_NAME_KEY, "str", "Paperless", None),
+        SettingDef(PAPERLESS_ASN_PREFIX_KEY, "str", "ASN", None),
+        SettingDef(PAPERLESS_ASN_STALE_DAYS_KEY, "int", 30, None),
+    ]
+
+
 KEPT_WEBHOOK_ENABLED_KEY = "webhooks.kept_label.enabled"
 KEPT_WEBHOOK_SECRET_KEY = "webhooks.kept_label.secret"
 KEPT_WEBHOOK_PREVIOUS_KEY = "webhooks.kept_label.secret_previous"
@@ -338,6 +361,11 @@ def _inbox() -> list[SettingDef]:
     return defs
 
 
+def person_switch_key_of(name: str) -> str:
+    """The key of the person-names switch of ``name`` (ADR 0080), whether it exists or not."""
+    return f"integrations.{name}.show_person_names"
+
+
 def _images() -> list[SettingDef]:
     """ADR 0078: the picture cache's budget, time to live and per-integration share."""
     defaults = {
@@ -355,7 +383,12 @@ _DEFS: list[SettingDef] = [
     # D4: shown read-only, always taken from the environment.
     SettingDef("general.public_url", "url", "", "public_url"),
     *_integration("snipeit", secrets=(("api_key", "snipeit_api_key"),), web=True),
+    # ADR 0080 (milestone decision D10): person names are hidden unless an admin turns this on.
+    # Only an integration whose plugin declares a person fact has one (``person_switch_key``).
+    SettingDef(person_switch_key_of("snipeit"), "bool", False, None),
     *_integration("grocy", secrets=(("api_key", "grocy_api_key"),), web=True),
+    # ADR 0080: a chore's assigned user is a person (maintainer decision 2026-12-22).
+    SettingDef(person_switch_key_of("grocy"), "bool", False, None),
     *_grocy_label(),
     *_integration(
         "spoolman",
@@ -368,6 +401,7 @@ _DEFS: list[SettingDef] = [
     *_kept_label(),
     *_kept_webhook(),
     *_integration("paperless", secrets=(("token", "paperless_token"),)),
+    *_paperless_asn(),
     # #405: one deadline over the lookups of a batch, sheet print or render check.
     SettingDef(
         "integrations.lookup_batch_deadline_s",
@@ -395,6 +429,17 @@ SETTINGS: dict[str, SettingDef] = {d.key: d for d in _DEFS}
 ALWAYS_LOCKED: frozenset[str] = frozenset({"general.public_url"})
 
 INTEGRATIONS: tuple[str, ...] = ("snipeit", "grocy", "spoolman", "kept", "paperless")
+
+
+def person_switch_key(app: str) -> str | None:
+    """The setting that shows ``app``'s person names (ADR 0080); ``None`` when it has none.
+
+    Only an integration whose plugin declares a person fact has the switch; the person-names
+    guard (``tests/integration/api/test_person_names_guard.py``) fails when a plugin returns a
+    person fact without one.
+    """
+    key = person_switch_key_of(app)
+    return key if key in SETTINGS else None
 
 
 def integration_url_key(name: str) -> str:

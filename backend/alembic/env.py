@@ -24,7 +24,12 @@ elif config.config_file_name is not None:
 # add your model's MetaData object here
 # for 'autogenerate' support
 import app.models  # noqa: E402, F401 — must follow alembic-config block; F401 keeps the registration import
+from app.compat import aiosqlite_stop_once  # noqa: E402 — same reason as above
 from sqlmodel import SQLModel  # noqa: E402 — same reason as above
+
+# The engine below is Alembic's own (``alembic upgrade`` runs without app.db.engine): it gets the
+# workaround for omnilib/aiosqlite#403 too.
+aiosqlite_stop_once.install()
 
 target_metadata = SQLModel.metadata
 

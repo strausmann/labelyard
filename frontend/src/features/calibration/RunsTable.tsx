@@ -2,19 +2,12 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 
 import { useLingui } from "@lingui/react/macro";
+import { WarnIcon } from "../../shell/icons";
 import type { CalibrationRun } from "./api";
 
 /** A cell of the table; on a phone every row becomes a card and each cell names its column (mockup M7, 390 px). */
 const CELL = "px-3 py-3 align-top max-sm:grid max-sm:grid-cols-[7rem_minmax(0,1fr)] max-sm:gap-3 max-sm:px-4 max-sm:py-1 max-sm:before:font-bold max-sm:before:text-small max-sm:before:content-[attr(data-label)]";
 const HEAD = "px-3 py-3 text-left text-small font-bold";
-
-export function WarnIcon({ size = 16 }: { size?: number }) {
-  return (
-    <svg viewBox="0 0 24 24" width={size} height={size} aria-hidden="true" className="shrink-0 fill-none stroke-warn stroke-2 [stroke-linejoin:round]">
-      <path d="M12 3 2 20h20L12 3ZM12 10v4M12 17v.5" />
-    </svg>
-  );
-}
 
 /** The run's page in words: "Check page", "Probe page (retry)". */
 export function useRunKind(): (run: CalibrationRun) => string {

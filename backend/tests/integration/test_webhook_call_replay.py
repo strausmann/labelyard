@@ -305,6 +305,9 @@ async def test_replay_answers_503_when_the_webhook_is_switched_off(hub: Hub) -> 
         await _set_enabled(app, True)
         again = await client.post(_replay_url(call.id), headers=ADMIN)
         assert again.status_code == 201 and again.json()["http_status"] == 202
+        # The label is accepted before it prints: the test waits for the end of the job, or the
+        # stop that follows would cut the deferred print (a race that was red at 9cd74724).
+        await _ends(again.json()["produced"]["jobs"][0]["id"], "done")
     assert len(hub.backend.printed_images) == 1
 
 
@@ -386,3 +389,86 @@ async def test_a_validation_error_value_never_reaches_any_log_nor_the_raised_err
         assert "4711" not in str(raised.value)
         assert raised.value.__cause__ is None and raised.value.__context__ is None
         assert "4711" not in caplog.text
+
+
+async def test_a_replay_after_the_stop_signal_is_503_and_records_nothing(hub: Hub) -> None:
+    """The hub is told to stop: the replay would print after the restart for an admin who is told
+    to try again. 503 with ``Retry-After``, and no record of a replay that never ran."""
+    async with hub.running() as (client, app):
+        call = await _misconfigured_call(client)
+        await _fix_rules_to_print()
+        app.state.print_queue.begin_drain()
+
+        r = await client.post(_replay_url(call.id), headers=ADMIN)
+
+        assert r.status_code == 503, r.text
+        assert r.headers["Retry-After"].isdigit()
+        assert r.json()["type"] == "hub-stopping"
+        assert len(await _calls()) == 1
+    assert hub.backend.printed_images == []
+
+
+async def test_a_stop_between_two_copies_records_the_queued_copy_and_no_replay_prints_it_again(
+    hub: Hub, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """Two copies: the first is accepted, then the signal lands. What is queued prints after the
+    restart, so the record says so (202 ``printed``, the job id, reason ``hub_stopping``) and a
+    later replay is "already done": it never prints the first copy a second time. Counter-test:
+    without the catch the record is 503 ``rejected`` with no job id and the second replay runs."""
+    from app.inbox import grocy_execute
+
+    async with hub.running() as (client, app):
+        call = await _misconfigured_call(client)
+        await _set_rules(_print_now(copies=2))
+        real = grocy_execute._accept
+
+        async def accept_then_stop(*a: Any, **k: Any) -> Any:
+            job = await real(*a, **k)
+            app.state.print_queue.begin_drain()  # the signal lands between copy 1 and copy 2
+            return job
+
+        with monkeypatch.context() as patched:
+            patched.setattr(grocy_execute, "_accept", accept_then_stop)
+            r = await client.post(_replay_url(call.id), headers=ADMIN)
+
+        assert r.status_code == 201, r.text
+        recorded = r.json()
+        assert (recorded["http_status"], recorded["outcome"]) == (202, "printed")
+        assert recorded["reason"] == "hub_stopping"
+        assert len(recorded["produced"]["jobs"]) == 1, "the queued copy is recorded"
+        app.state.print_queue._draining = False  # the restart: the door is open again
+        again = await client.post(_replay_url(call.id), headers=ADMIN)
+        assert again.status_code == 409, again.text
+        assert again.json()["detail"]["error_code"] == "replay_already_done"
+        assert len(await _calls()) == 2, "the refused second replay leaves no record"
+
+
+async def test_a_stop_that_comes_during_the_replay_is_recorded_not_a_500(
+    hub: Hub, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """The signal lands after the check at the door, inside the run: the attempt is recorded as
+    refused (503 ``hub_stopping``) like any refusal of a replay, the route answers 201 with that
+    record, and the call can be replayed again after the restart."""
+    from app.inbox import grocy_execute
+    from app.services.errors import HubStoppingError
+
+    async with hub.running() as (client, _app):
+        call = await _misconfigured_call(client)
+        await _fix_rules_to_print()
+
+        async def stopping(*_a: Any, **_k: Any) -> Any:
+            raise HubStoppingError
+
+        with monkeypatch.context() as patched:
+            patched.setattr(grocy_execute, "process_label", stopping)
+            r = await client.post(_replay_url(call.id), headers=ADMIN)
+
+        assert r.status_code == 201, r.text
+        assert r.json()["http_status"] == 503
+        assert r.json()["reason"] == "hub_stopping"
+        assert r.json()["outcome"] == "rejected"
+        assert r.json()["replay_of"] == str(call.id)
+        again = await client.post(_replay_url(call.id), headers=ADMIN)  # not "already done"
+        assert again.status_code == 201, again.text
+        assert again.json()["http_status"] == 202
+        await _ends(again.json()["produced"]["jobs"][0]["id"], "done")

@@ -20,6 +20,12 @@ const all = (snipeit: boolean, grocy: boolean, spoolman: boolean): InfoData["int
 ];
 
 describe("lookup search source", () => {
+  it("a number typed with # leads to the item with that number, not to an unknown one", async () => {
+    await initI18n("en");
+    const results = await lookupSource.search("#12", withIntegrations(all(true, true, true)));
+    expect(results.map((r) => r.href)).toEqual(["/lookup/snipeit/12", "/lookup/grocy/12", "/lookup/spoolman/12"]);
+  });
+
   it("offers one lookup per configured integration that can look an item up, as /info says", async () => {
     await initI18n("en");
     // Paperless is set up but has no item pages (`lookup` false): it is never offered.
@@ -40,6 +46,21 @@ describe("lookup search source", () => {
       ["Look up HH-AK0042 in Snipe-IT", "/lookup/snipeit/HH-AK0042"],
       ["Look up HH-AK0042 in Grocy", "/lookup/grocy/HH-AK0042"],
     ]);
+  });
+
+  it("leaves a name to the search across integrations, for the integrations that can list their items", async () => {
+    await initI18n("en");
+    const mixed: InfoData["integrations"] = INFO.integrations.map((i) => (i.name === "grocy" ? { ...i, searchable: false } : i));
+    // A name: only the integration without a listing keeps its lookup; the others are searched.
+    expect((await lookupSource.search("teal", withIntegrations(mixed))).map((r) => r.href)).toEqual(["/lookup/grocy/teal"]);
+    // An identifier is still offered everywhere: its item may be one that no search lists.
+    expect((await lookupSource.search("AT-0107", withIntegrations(mixed))).map((r) => r.href)).toHaveLength(3);
+    // So is a text that may be one: no space and a digit in it, in a format the hub does not know by shape.
+    expect((await lookupSource.search("HH-AK0042", withIntegrations(mixed))).map((r) => r.href)).toHaveLength(3);
+    // A phrase with a digit in it is a name.
+    expect((await lookupSource.search("laptop 14", withIntegrations(mixed))).map((r) => r.href)).toEqual(["/lookup/grocy/laptop%2014"]);
+    // Too short to search: the lookups stay.
+    expect((await lookupSource.search("t", withIntegrations(mixed))).map((r) => r.href)).toHaveLength(3);
   });
 
   it("offers nothing for an integration that is not set up", async () => {

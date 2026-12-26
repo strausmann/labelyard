@@ -322,11 +322,16 @@ async def test_a_silent_printer_neither_holds_the_admission_slot_nor_is_read_per
     """No web address, a printer that does not answer its status query, a rule with two tape
     decisions, three deliveries at once. The address check is an early hint (a tape that cannot
     be read leaves the decision to the deferred job, ADR 0090), so it may not keep the one
-    admission place for seconds: every delivery answers 202 within the budget, none gets a 429
-    that the tape read caused, the tape is read at most once per delivery, and the jobs still
-    fail ``web_address_required`` on the 12 mm tape they then find."""
+    admission place while the printer is silent: every delivery answers 202 while the status
+    query is still unanswered, none gets a 429 that the tape read caused, the silent printer is
+    asked once and not again by the next deliveries or the second decision, and the jobs still
+    fail ``web_address_required`` on the 12 mm tape they then find.
+
+    There is no wall-clock bound on purpose: the status query is gated until the end of the
+    test, so a delivery that waited for it could never answer (a hang the 30 s guard catches,
+    or a 429 for the deliveries queued behind it). How fast a loaded runner works is no part of
+    the claim."""
     import asyncio
-    import time
 
     from tests.helpers.kept_rig import _job, gate_preflight
 
@@ -342,26 +347,24 @@ async def test_a_silent_printer_neither_holds_the_admission_slot_nor_is_read_per
 
     monkeypatch.setattr(PrintService, "loaded_tape_mm", counted)
 
-    async def send(i: int) -> tuple[Any, float]:
-        started = time.monotonic()
-        answer = await rig.send(
+    async def send(i: int) -> Any:
+        return await rig.send(
             body(code=f"K7D{i}2Q", name=f"Silent {i}"),
             t=now_t(),
             delivery=f"silent-{i}",
         )
-        return answer, time.monotonic() - started
 
     async with kept_rig(_tape_backend) as rig:  # no web address
         try:
             await set_rules(NO_LAYOUT, [([], outcome(_print_kept(), _print_kept()))])
-            async with asyncio.timeout(8):
+            async with asyncio.timeout(30):  # a hang guard, not a speed claim
                 answers = await asyncio.gather(*(send(i) for i in range(1, 4)))
-            assert [a.status_code for a, _ in answers] == [202, 202, 202], [
-                a.text for a, _ in answers
-            ]
-            assert all(took < 3.0 for _, took in answers), [round(t, 2) for _, t in answers]
-            assert 1 <= early_reads <= 3
-            job_ids = [j for a, _ in answers for j in a.json()["job_ids"]]
+            assert [a.status_code for a in answers] == [202, 202, 202], [a.text for a in answers]
+            assert not release.is_set()  # they answered with the status query still unanswered
+            # one read in all: the first delivery's read ran out of time and the printer is
+            # remembered as silent, so neither the next deliveries nor the second decision ask
+            assert early_reads == 1
+            job_ids = [j for a in answers for j in a.json()["job_ids"]]
             assert len(job_ids) == 6
         finally:
             release.set()

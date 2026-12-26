@@ -42,6 +42,12 @@ from app.settings_store.registry import (
     KEPT_LABEL_COPIES_RANGE,
     KEPT_LABEL_KINDS,
     MANAGED_KEYS,
+    PAPERLESS_ASN_PREFIX_KEY,
+    PAPERLESS_ASN_PREFIX_MAX,
+    PAPERLESS_ASN_STALE_DAYS_KEY,
+    PAPERLESS_ASN_STALE_DAYS_RANGE,
+    PAPERLESS_NAME_KEY,
+    PAPERLESS_NAME_MAX,
     SETTINGS,
     SPOOLMAN_AUTH_MODE_KEY,
     SPOOLMAN_HEADER_VALUE_KEY,
@@ -54,7 +60,7 @@ from app.settings_store.registry import (
     integration_url_key,
 )
 from app.sheets.limits import MAX_ACTIVE_LIMIT
-from app.sheets.text import check_http_url
+from app.sheets.text import check_http_url, sanitise_text
 
 _log = logging.getLogger(__name__)
 
@@ -96,12 +102,20 @@ class SecretRequiredForNewUrlError(SettingsError):
     code = "secret_required_for_new_url"
 
 
+class SecretAddressRequiredError(SettingsError):
+    code = "secret_address_required"
+
+
 def _norm_url(url: str) -> str:
     return url.strip().rstrip("/")
 
 
-def _strip_userinfo(url: str) -> str:
-    """Remove ``user:pass@`` from a URL before it is shown anywhere."""
+def strip_userinfo(url: str) -> str:
+    """Remove ``user:pass@`` from a URL before it is shown anywhere.
+
+    The one helper: the settings description and the detail of a Paperless connection use it.
+    An address that cannot be read gives ``""`` (it is not shown at all).
+    """
     try:
         parts = urlsplit(url)
         if parts.username is None and parts.password is None:
@@ -151,6 +165,13 @@ def _validate(d: SettingDef, value: Any) -> Any:
             low, high = (INBOX_INT_RANGES | IMAGE_INT_RANGES)[d.key]
             if not low <= value <= high:
                 raise bad(f"must be between {low} and {high}")
+        if d.key == PAPERLESS_ASN_STALE_DAYS_KEY and not (
+            PAPERLESS_ASN_STALE_DAYS_RANGE[0] <= value <= PAPERLESS_ASN_STALE_DAYS_RANGE[1]
+        ):
+            raise bad(
+                f"must be between {PAPERLESS_ASN_STALE_DAYS_RANGE[0]} "
+                f"and {PAPERLESS_ASN_STALE_DAYS_RANGE[1]}"
+            )
         if d.key in KEPT_COPIES_KEYS and not (
             KEPT_LABEL_COPIES_RANGE[0] <= value <= KEPT_LABEL_COPIES_RANGE[1]
         ):
@@ -210,6 +231,12 @@ def _validate(d: SettingDef, value: Any) -> Any:
                 raise bad(str(exc)) from None
         return _norm_url(text)
     # str
+    if d.key == PAPERLESS_NAME_KEY:
+        # The name of a connection, cleaned as the name of a table connection is (one rule).
+        try:
+            return sanitise_text(value, max_len=PAPERLESS_NAME_MAX, required=True)
+        except ValueError:
+            raise bad(f"must be 1 to {PAPERLESS_NAME_MAX} characters") from None
     if len(text) > 256:
         raise bad("too long")
     if d.key == _SPOOLMAN_HEADER_NAME_KEY and text:
@@ -218,12 +245,30 @@ def _validate(d: SettingDef, value: Any) -> Any:
             raise bad(problem)
     if d.key == _SPOOLMAN_USERNAME_KEY and ":" in text:
         raise bad("must not contain a colon")
+    if d.key == PAPERLESS_ASN_PREFIX_KEY and (
+        not text
+        or len(text) > PAPERLESS_ASN_PREFIX_MAX
+        or any(not 0x21 <= ord(c) <= 0x7E for c in text)
+    ):
+        # The text of a label and the QR code on it: visible ASCII, no space (a digit is allowed,
+        # Paperless strips the prefix before it reads the number, spec 10.1).
+        raise bad(f"must be 1 to {PAPERLESS_ASN_PREFIX_MAX} visible ASCII characters, no space")
     if d.key == "general.time_zone":
         try:
             ZoneInfo(text)
         except (ZoneInfoNotFoundError, ValueError, OSError):
             raise bad("unknown time zone") from None
     return text
+
+
+def validate_setting_value(key: str, value: Any) -> Any:
+    """The normalised ``value`` for the setting ``key``, or :class:`InvalidSettingValueError`.
+
+    The one rule set of a setting's value, for callers that hold a value of the same kind
+    outside the store (a Paperless connection's address, token, timeout and prefix, ADR 0049).
+    The error names the key and never the value.
+    """
+    return _validate(SETTINGS[key], value)
 
 
 class SettingsStore:
@@ -349,7 +394,7 @@ class SettingsStore:
                 is_set = locked or key in self._values
                 value = self.get(key)
                 if d.kind == "url" and isinstance(value, str):
-                    value = _strip_userinfo(value)
+                    value = strip_userinfo(value)
             state = "ok"
             if key in self._undecryptable and not locked:
                 state = "undecryptable"
@@ -452,6 +497,34 @@ class SettingsStore:
             raise SecretRequiredForNewUrlError(
                 "the URL changed; enter the secret again so it is only sent to the new URL",
                 keys=[secret_key],
+            )
+
+    def require_secret_addresses(self, values: dict[str, Any]) -> None:
+        """A secret from outside names, in the same request, the address it belongs to.
+
+        For the settings API only; services that write settings themselves are not senders that
+        saw an address. Without the address the secret would be bound to whatever is stored now,
+        which another admin may have changed since the sender saw it. Not asked for: a cleared
+        secret, an address the container sets (it cannot be sent) and an integration that has no
+        address yet (``url_required_for_secret`` says that).
+
+        Raises:
+            SecretAddressRequiredError: ``keys`` names the secrets sent without their address.
+        """
+        missing = []
+        for key, value in values.items():
+            url_key = self._url_key_for(key)
+            if url_key is None or url_key in values or value in ("", None):
+                continue
+            if self.is_locked(key) or self.is_locked(url_key):
+                continue
+            if _norm_url(str(self.get(url_key) or "")):
+                missing.append(key)
+        if missing:
+            raise SecretAddressRequiredError(
+                "send the address of the integration in the same request as its secret; "
+                "in the web app, reload the page",
+                keys=sorted(missing),
             )
 
     # -- writing ------------------------------------------------------------

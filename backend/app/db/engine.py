@@ -12,6 +12,7 @@ from typing import Any
 from sqlalchemy import event
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker, create_async_engine
 
+from app.compat import aiosqlite_stop_once
 from app.config import get_settings
 from app.repositories.write_lock import install_statement_counter
 
@@ -46,6 +47,9 @@ def _ensure_data_dir(url: str) -> None:
 
 
 _ensure_data_dir(DATABASE_URL)
+# Before the first connection: stop() of an aiosqlite connection is asked once (see the module).
+# On the Pool class, so the engines of Alembic and of the tests have it too.
+aiosqlite_stop_once.install()
 
 engine = create_async_engine(
     DATABASE_URL,

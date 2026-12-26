@@ -99,7 +99,12 @@ Each ADR follows the [Nygard format](https://cognitect.com/blog/2011/11/15/docum
 | [0076](0076-the-scope-chain-gains-inbox-below-read.md) | API keys gain the lowest scope `inbox`, which may only add labels to the print inbox | Accepted |
 | [0077](0077-integrations-are-listed-in-one-capability-table.md) | Integrations are listed in one capability table that every hard-coded list of names is checked against | Accepted |
 | [0078](0078-integration-images-go-through-a-hub-proxy.md) | Integration images reach the browser only through a hub proxy that fetches from the configured address, validates and re-encodes | Accepted |
+| [0079](0079-search-across-integrations-answers-partial-results.md) | Search across integrations answers partial results as data: one group per integration with a fixed status, exact match first, word-like id forms (Kept, Snipe-IT) are no ids unless the item exists, lower-bound totals marked `more` | Accepted |
+| [0080](0080-person-names-are-hidden-by-default.md) | Person names from integrations (Snipe-IT assignee, Grocy chore user) are hidden unless an admin turns them on per integration; the plugin never reads them while the switch is off, and a search matches only fields that hold no person | Accepted |
 | [0081](0081-kept-is-a-read-only-integration.md) | Kept is a read-only integration: a sealed `read` token, nothing written back, three label kinds, no person fields | Accepted |
+| [0082](0082-asn-numbers-come-from-four-sets.md) | ASN numbers come from four sets (assigned live, printed not scanned, lost, free) and are unique by connection and integer; only a definite "nothing printed" frees a number; picks are all-or-nothing | Accepted |
+| [0083](0083-paperless-connections-and-asn-series.md) | Paperless connections have their own number space and a different address each; a connection prints through explicit series (letters-only marker, non-overlapping range, padding); the label text is `<instance prefix>-<marker>-<number>` | Accepted |
+| [0084](0084-asn-sheets-take-only-asn-labels.md) | A sheet printed by the ASN job is tagged and takes no other label: one refusal code (`sheet_reserved_for_asn`) checked where cells are reserved, the fillers and choosers skip it, only the ASN job holds `allow_asn`, hand marks stay allowed | Accepted |
 | [0085](0085-the-kept-label-webhook-is-authenticated-by-its-signature-alone.md) | The Kept label webhook is authenticated by its signature alone: raw-body HMAC, 300 s window, constant-time compare, sealed rotating secret | Accepted |
 | [0086](0086-a-signed-kept-delivery-is-accepted-once.md) | A signed Kept delivery is accepted once: one canonical digest, reserve first per effect unit, resume by either alias, load-bearing in-process locks, one worker | Accepted |
 | [0087](0087-kept-deliveries-are-routed-by-a-kept-rule-source.md) | Kept deliveries are routed by a Kept rule source: label from the payload per decision, copies from the sender, test deliveries never print | Accepted |
@@ -107,6 +112,8 @@ Each ADR follows the [Nygard format](https://cognitect.com/blog/2011/11/15/docum
 | [0089](0089-a-kept-labels-style-and-direction-are-set-per-kind-and-the-variant-follows-the-medium.md) | A Kept label's style and direction are set per kind and the variant follows the medium; the rc.2 label stays as the Classic style and every configured install migrates to it | Accepted |
 | [0090](0090-the-qr-of-a-kept-label-follows-the-medium.md) | The QR of a Kept label follows the medium: the address from 12 mm tape, QL rolls and sheet cells up, the bare short code on 9 and 6 mm tape; the web address is needed only where the address is printed | Accepted |
 | [0091](0091-a-kept-label-shows-the-full-place-path.md) | A Kept thing label shows the full place path (`UG › Büro`, no location, no "In"); a path that does not fit is cut at the front | Accepted |
+| [0092](0092-dependencies-are-updated-by-self-hosted-renovate.md) | Dependencies are updated by self-hosted Renovate | Accepted |
+| [0093](0093-a-new-secret-names-the-address-it-belongs-to.md) | A new secret names the address it belongs to | Accepted |
 
 The [decision register](register.md) lists the short `D<n>` labels cited in code.
 

@@ -105,6 +105,16 @@ const cellRow = (n: number) => document.querySelector<HTMLElement>(`[data-cell-r
 const gridCell = (n: number) => document.querySelector<SVGElement>(`[data-cell="${n}"]`)!;
 
 describe("the sheet section of the print inbox", () => {
+  it("never shows a Kept database id as the name of a line without a title", async () => {
+    const bare = inboxLine("5", { title: null, snapshot: null, source_app: "kept", item_ref: "place:0199b0a2-6c1e-7a4b-9f00-2b6d8e1c4a31" });
+    await open([bare]);
+    await printButton("Print 1 of 1 label onto L4736-0001");
+    const cells = await screen.findByRole("list", { name: "Cell to item" });
+    expect(cells).toHaveTextContent(/kept · An item/i);
+    expect(cells).not.toHaveTextContent("place:");
+    expect(cells).not.toHaveTextContent("0199b0a2");
+  });
+
   it("one preview request for three quick changes", async () => {
     const lines = [oat(), flour(), petg(), router()];
     const { calls } = await open(lines);
@@ -441,6 +451,32 @@ describe("the printer and sheet of /inbox?sheet=<code>", () => {
     mockApi(routes({ extra: { "GET /api/v1/inbox": () => inboxRead([oat()]), [`POST ${PREVIEW}`]: planner([oat()]), "GET /api/v1/sheets/L4736-9999": () => respond(404, apiErrorBody("sheet_not_found", "No sheet.")) } }));
     await renderApp({ path: "/inbox?sheet=L4736-9999" });
     expect(await screen.findByText("The hub does not know a sheet L4736-9999.", undefined, APP_WAIT)).toBeVisible();
+  });
+});
+
+describe("the print inbox never offers an ASN sheet", () => {
+  // The tightest fit for one label is the ASN sheet (18 free against 31): without the rule it would be picked.
+  const ASN = sheet("L4736-0009", 30, { asn: true });
+  const hub = async (path: string) => {
+    const lines = [oat()];
+    const asnRead = sheetRead("L4736-0009", { used: USED_17 }, { asn: true, used: 30, free: 18 });
+    const api = mockApi(routes({ sheets: [ASN, sheet(CODE, 17)], extra: { "GET /api/v1/inbox": () => inboxRead(lines), [`POST ${PREVIEW}`]: planner(lines), "GET /api/v1/sheets/L4736-0009": asnRead } }));
+    await renderApp({ path });
+    await screen.findByRole("heading", { level: 2, name: "Print onto a sheet" });
+    return api;
+  };
+  const placements = (calls: Call[]) => (JSON.parse(previews(calls).at(-1)!.body!) as { placements: unknown[] }).placements;
+
+  it("the sheet it picks by itself is an ordinary one", async () => {
+    const { calls } = await hub("/inbox");
+    await waitFor(() => expect(placements(calls)).toEqual([{ sheet: CODE, cells: "first_free" }]), APP_WAIT);
+  });
+
+  it("a sheet named in the link is not taken, and the page says why", async () => {
+    const { calls } = await hub("/inbox?sheet=L4736-0009");
+    expect(await screen.findByText("L4736-0009 is reserved for ASN labels and takes no other label.", undefined, APP_WAIT)).toBeVisible();
+    await waitFor(() => expect(previews(calls).length).toBeGreaterThan(0), APP_WAIT);
+    expect(previews(calls).every((c) => (JSON.parse(c.body!) as { placements: Array<{ sheet?: string }> }).placements.every((p) => p.sheet !== "L4736-0009"))).toBe(true);
   });
 });
 

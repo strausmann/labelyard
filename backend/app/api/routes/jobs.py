@@ -54,8 +54,13 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.api.identity_hold import ensure_not_held
 from app.api.job_views import job_read
+from app.api.print_errors import with_hub_stopping
 from app.api.routes.sheet_common import actor
 from app.api.tape_guard import require_tape_printer_http
+from app.asn import job as asn_job
+from app.asn.errors import documented
+from app.asn.labels import AsnLabelDoesNotFitError
+from app.asn.labels import refusal as asn_label_refusal
 from app.auth.dependencies import AuthContext
 from app.auth.ownership import may_see, owner_only
 from app.auth.scope_deps import require_admin, require_print, require_read
@@ -73,6 +78,7 @@ from app.schemas.grocy_label import grocycode_ref, is_grocycode
 from app.schemas.job import CellsReleased, JobRead
 from app.schemas.print_request import PrintOptions, RawLabelData
 from app.schemas.problem import ProblemDetail
+from app.services.errors import HubStoppingError
 from app.services.page_jobs import IDENTITY_HELD_KINDS, PagePayload
 from app.services.print_queue import UnrenderableJobError
 from app.services.producers.print_queue_producer import publish_job_state_changed
@@ -548,7 +554,8 @@ async def resume_job(
         "``cells_taken`` (with the cell numbers) when a cell is no longer free, 409 "
         "``printer_disabled`` for a disabled printer (a calibration page too), 422 "
         "``tray_unknown`` when the tray was removed or disabled since, and 409 "
-        "``sheet_discarded`` for a discarded sheet, 409 ``sheet_purged`` "
+        "``sheet_discarded`` for a discarded sheet, 409 ``sheet_reserved_for_asn`` for a sheet "
+        "the Paperless ASN job printed (only that job prints onto it), 409 ``sheet_purged`` "
         "(``error_detail.sheet_code``) for a purged one; nothing is reserved or created in any of "
         "these cases.  A page with the sheet code on the back is re-sent from its payload "
         "(same strip, date and turn) while its sheet is active and still has its code on the "
@@ -562,16 +569,41 @@ async def resume_job(
         "again.  The code of a looked-up item follows the integration's web address as it is "
         "now: a job stored before the address was set prints the web form on retry, like a new "
         "print.  A tape job of a printer that is now a page printer answers 409 "
-        "``media_kind_mismatch``."
+        "``media_kind_mismatch``.  A page of the Paperless ASN job (its cells carry the source "
+        "``paperless-asn``) is retried onto the same cells with the same numbers: the hub first "
+        "refuses for its own reasons, as above, without asking Paperless, then asks Paperless "
+        "about exactly the page's numbers (409 ``asn_number_taken`` when one is assigned or held "
+        "now, a number the failed page left ``printed`` included: that number is released from "
+        "the stale list first), checks the prefix like the job, and holds the numbers again with "
+        "the cells.  The stored text must still be the text its number has (409 "
+        "``asn_series_changed`` after the prefix, the marker, the padding or the range of its "
+        "series changed, or when the series is gone); the page is never printed with another "
+        "text.  A page without its connection and series answers 409 ``job_not_retryable``."
     ),
-    responses={
-        403: {
-            "description": (
-                "A sheet page holds a code the key may not read (`insufficient_scope`, "
-                "`error_detail.reason` `qr_withheld`): only an admin key prints it again."
-            )
+    responses=with_hub_stopping(
+        {
+            403: {
+                "description": (
+                    "A sheet page holds a code the key may not read (`insufficient_scope`, "
+                    "`error_detail.reason` `qr_withheld`): only an admin key prints it again."
+                )
+            },
+            **documented(
+                "asn_number_taken",
+                "asn_series_changed",
+                "asn_prefix_changed",
+                "asn_prefix_unconfirmed",
+                "asn_prefix_mismatch",
+                "asn_reading",
+                "asn_busy",
+                "asn_label_qr_too_small",
+                "asn_label_text_too_long",
+                "asn_too_many_documents",
+                "integration_not_configured",
+                "integration_lookup_failed",
+            ),
         }
-    },
+    ),
 )
 async def retry_job(
     request: Request,
@@ -599,6 +631,10 @@ async def retry_job(
             detail=problem.model_dump(exclude_none=True),
         )
     queue = getattr(request.app.state, "print_queue", None)
+    if queue is not None:
+        # The stop signal came (1.9.0 P4, #151): 503 before any row is written, or the retry
+        # would print after the restart although the caller was told to try again.
+        queue.require_accepting()
     if is_page_payload(job.payload):
         return await _retry_page_job(request, session, queue, job, _auth)
     if is_deferred_sheet(job.payload):
@@ -625,6 +661,10 @@ async def retry_job(
     if queue is not None:
         try:
             await queue.enqueue_persisted(new_job)
+        except HubStoppingError:
+            # The stop came between the check above and the hand-off: the row is withdrawn.
+            await _fail_unqueued(session, new_job.id, "hub_stopping: not queued")
+            raise
         except UnrenderableJobError as exc:
             await _fail_unqueued(session, new_job.id, "retry_unrenderable_payload")
             raise _retry_rejected(
@@ -831,8 +871,11 @@ async def _retry_page_job(
     first submit, and both are kept on purpose. After the admin has corrected the values, a new
     check print is a new calibration-page request.
 
-    A sheet page goes to ``print_service.retry_sheet_page``: the same cells, a new job, a fresh
-    snapshot. A ``done`` sheet page is not retried (its labels came out).
+    A sheet page goes to ``_retry_sheet_page``: the same cells, a new job, a fresh snapshot. A page
+    of the Paperless ASN job (recognised by the source of its cells) goes through
+    ``asn_job.retry_asn_page``, which asks Paperless between the two halves of the retry; any
+    other sheet page goes to ``print_service.retry_sheet_page``. A ``done`` sheet page is not
+    retried (its labels came out).
     """
     kind = job.payload.get("kind")
     if kind == "sheet_page" and job.state == JobState.DONE.value:
@@ -906,21 +949,38 @@ async def _retry_sheet_page(
     # R10-1 class). The loaded job stays usable (expire_on_commit=False); the session starts
     # again when the new job is read.
     await session.commit()
+    who: dict[str, Any] = {
+        "actor": actor(auth) if auth is not None else "hub",
+        "settings_store": request.app.state.settings_store,
+        "api_key_id": auth.api_key_id if auth is not None else None,
+        "source_ip": auth.ip if auth is not None else None,
+        "bus": getattr(request.app.state, "event_bus", None),
+    }
     try:
-        new_id = await print_service.retry_sheet_page(
-            db_engine.async_session,
-            queue,
-            job,
-            actor=actor(auth) if auth is not None else "hub",
-            settings_store=request.app.state.settings_store,
-            api_key_id=auth.api_key_id if auth is not None else None,
-            source_ip=auth.ip if auth is not None else None,
-            bus=getattr(request.app.state, "event_bus", None),
-        )
+        if asn_job.is_asn_page(job.payload):
+            # A page of the ASN job (recognised by the source of its cells) asks Paperless about
+            # its own numbers and holds them again with its cells; the route never writes the
+            # ``allow_asn`` flag. An ``AsnApiError`` is answered by the app's handler (with the
+            # ``Retry-After`` of a busy hub).
+            new_id = await asn_job.retry_asn_page(
+                db_engine.async_session,
+                request.app.state.paperless_connections,
+                queue,
+                job,
+                **who,
+            )
+        else:
+            new_id = await print_service.retry_sheet_page(
+                db_engine.async_session, queue, job, **who
+            )
     except SheetApiError as exc:
         if exc.error_code == "printer-unavailable":
             raise _printer_unavailable(job.printer_id) from exc
         raise exc.to_http() from None
+    except AsnLabelDoesNotFitError as exc:
+        # A stored ASN cell that the printer's resolution now refuses: its own registered code,
+        # never "the stored payload is not valid" (it is a content mismatch, not a ValueError)
+        raise asn_label_refusal(exc).to_http() from None
     except ValueError as exc:  # the stored payload does not describe a sheet page
         raise _stored_page_invalid() from exc
     return await _read_new_job(request, auth, session, new_id, job.printer_id)

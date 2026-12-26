@@ -212,7 +212,11 @@ async def test_integration_test_uses_unsaved_values(client) -> None:
         ("snipeit", "/api/v1/hardware?limit=1", ("authorization", f"Bearer {FAKE_TOKEN}")),
         ("grocy", "/api/system/info", ("grocy-api-key", FAKE_TOKEN)),
         ("spoolman", "/api/v1/info", None),
-        ("paperless", "/api/documents/?page_size=1", ("authorization", f"Token {FAKE_TOKEN}")),
+        (
+            "paperless",
+            "/api/documents/?page_size=1&fields=id",
+            ("authorization", f"Token {FAKE_TOKEN}"),
+        ),
     ],
 )
 async def test_integration_probe_shapes(client, name, url_path, auth_header) -> None:
@@ -379,7 +383,7 @@ async def test_paperless_probe_ok_with_valid_token_despite_api_root_redirect(cli
         resp = await _test_paperless(client, PAPERLESS)
         body = resp.json()
         assert body["ok"] is True and body["status"] == 200
-        assert route.calls.last.request.url.query == b"page_size=1"
+        assert route.calls.last.request.url.query == b"page_size=1&fields=id"
         assert FAKE_TOKEN not in resp.text
 
 
@@ -424,7 +428,7 @@ async def test_paperless_probe_ignores_query_in_typed_url(client) -> None:
         route = _mock_paperless(router)
         body = (await _test_paperless(client, PAPERLESS + "/?next=/x")).json()
         assert body["ok"] is True
-        assert route.calls.last.request.url.query == b"page_size=1"
+        assert route.calls.last.request.url.query == b"page_size=1&fields=id"
 
 
 async def test_paperless_probe_does_not_follow_redirect_with_secret(client) -> None:

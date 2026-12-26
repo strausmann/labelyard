@@ -64,7 +64,7 @@ test.describe("lookup", () => {
       await page.goto("/product/3");
       await page.getByRole("region", { name: "Print", exact: true }).getByRole("button", { name: "Add to print inbox" }).click();
       await expect(page.getByText("Added to the print inbox.")).toBeVisible();
-      await page.goto("/loc/5");
+      await page.goto("/lookup/snipeit/loc:5"); // /loc/<id> is the location page now; the item page of a location is under /lookup
       await page.getByRole("region", { name: "Print", exact: true }).getByRole("button", { name: "Add to print inbox" }).click();
       await expect(page.getByText("Added to the print inbox.")).toBeVisible();
       await page.getByRole("link", { name: "Print inbox, 2 items" }).click();

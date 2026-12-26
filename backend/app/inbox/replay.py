@@ -49,6 +49,7 @@ from app.inbox.layouts import InboxApiError
 from app.models.api_key import ApiKey
 from app.models.webhook_call import WebhookCall
 from app.schemas.grocy_label import GrocyLabelAccepted
+from app.services.errors import HUB_STOPPING_CODE, HUB_STOPPING_MESSAGE, HubStoppingError
 
 logger = logging.getLogger(__name__)
 
@@ -194,7 +195,16 @@ async def _run(
 async def replay_call(
     request: Request, session: AsyncSession, auth: AuthContext, original: WebhookCall
 ) -> UUID:
-    """Replay ``original`` and write the new record; returns the new record's id."""
+    """Replay ``original`` and write the new record; returns the new record's id.
+
+    From the stop signal on the replay is refused at the door (``HubStoppingError``, 503 with
+    ``Retry-After``, no record): it would print after the restart for an admin who was told to try
+    again. A stop that lands inside the run is recorded like any other refusal of a replay
+    (503 ``hub_stopping``), so the call can be replayed again after the restart.
+    """
+    queue = getattr(request.app.state, "print_queue", None)
+    if queue is not None:
+        queue.require_accepting()
     check_replayable(original)
     await check_key(session, original)
     document = check_payload(original)
@@ -222,6 +232,11 @@ async def replay_call(
             result.outcome = "rejected"
             result.response = json.dumps(
                 {"detail": {"error_code": result.reason, "error_message": message}}
+            )
+        except HubStoppingError:
+            result.http_status, result.reason, result.outcome = 503, HUB_STOPPING_CODE, "rejected"
+            result.response = json.dumps(
+                {"detail": {"error_code": HUB_STOPPING_CODE, "error_message": HUB_STOPPING_MESSAGE}}
             )
         except Exception as exc:
             # Anything else: the attempt may already have printed, so it is recorded all the

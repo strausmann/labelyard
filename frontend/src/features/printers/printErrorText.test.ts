@@ -8,6 +8,7 @@ import { printErrorText, type Translate } from "./printErrorText";
 
 const t: Translate = (d) => i18n._(d);
 const UNREACHABLE = "The printer is not reachable. Check that it is switched on and connected, then try again.";
+const HUB_STOPPING = "The hub is restarting and takes no new print. Nothing was printed. Try again in a minute.";
 
 describe("printErrorText", () => {
   beforeEach(async () => {
@@ -33,6 +34,8 @@ describe("printErrorText", () => {
     ["content_type_data_mismatch", { missing_fields: ["title"] }, "The label is missing data this layout needs."],
     ["printer_offline", null, UNREACHABLE],
     ["snmp_query_failed", null, UNREACHABLE],
+    ["hub_stopping", null, HUB_STOPPING],
+    ["hub-stopping", null, HUB_STOPPING], // the problem shape spells the code with a dash
     ["printer_disabled", null, "The printer is switched off in the hub. Switch it on in the printer settings."],
   ] as const)("%s %j reads in the app's own words", (code, detail, words) => {
     expect(printErrorText(code, detail, t)).toBe(words);

@@ -41,6 +41,7 @@ from uuid import UUID, uuid4
 from PIL import Image, ImageDraw
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 
+from app.asn.labels import AsnLabelDoesNotFitError
 from app.auth.dependencies import AuthContext
 from app.calibration import service as calibration_service
 from app.config import get_settings
@@ -67,6 +68,7 @@ from app.schemas.content_type import ContentType, SpoolKind, has_qr, is_spool_la
 from app.schemas.label_data import LabelData, name_and_other
 from app.schemas.print_request import PrintLookupRequest, label_from_raw
 from app.schemas.sheet_print import (
+    MAX_ITEMS,
     QR_PAYLOAD_MAX,
     RAW_LISTING_MAX,
     RAW_SECONDARY_MAX,
@@ -104,7 +106,7 @@ from app.services.spool_label.draw import symbol_fits, text_fits
 from app.services.spool_label.font import to_px
 from app.services.spool_swatch import SHEET_METRICS, swatch_layout, swatch_tier
 from app.settings_store import SettingsStore
-from app.sheets import cell_label
+from app.sheets import cell_dispatch, cell_label
 from app.sheets import sheet_service as ss
 from app.sheets.cell_render import (
     DEFAULT_CELL_RENDERER,
@@ -184,8 +186,10 @@ from app.sheets.reservation import (
     ExpectedPage,
     ItemMeta,
     NewSheetIn,
+    OnReserved,
     PlacementRequest,
     ReservedPage,
+    check_asn_targets,
     expected_of,
     load_sheet_view,
     margin_id_in_flight,
@@ -196,6 +200,7 @@ from app.sheets.reservation import (
 )
 from app.sheets.sheet_page import (
     PREVIEW_DPI,
+    AsnPageRef,
     FeedMarkPayload,
     MarginIdPayload,
     MarginRect,
@@ -666,13 +671,13 @@ def _next_hint(code: str, ahead: int) -> str:
 
 
 async def _new_view(
-    session: AsyncSession, placement: PlacementInModel, ahead: dict[str, int]
+    session: AsyncSession, placement: PlacementInModel, ahead: dict[str, int], *, asn: bool = False
 ) -> tuple[SheetView, _SheetInfo]:
     """The view of a sheet this request would create, without creating it."""
     new = placement.new_sheet
     assert new is not None
     return await _new_view_of(
-        session, new.type, new.version, new.id_placement, ahead, id_cell=new.id_cell
+        session, new.type, new.version, new.id_placement, ahead, id_cell=new.id_cell, asn=asn
     )
 
 
@@ -684,6 +689,7 @@ async def _new_view_of(
     ahead: dict[str, int],
     *,
     id_cell: int | None = None,
+    asn: bool = False,
 ) -> tuple[SheetView, _SheetInfo]:
     """The view of a sheet of ``type_key`` that would be created, without creating it.
 
@@ -727,6 +733,7 @@ async def _new_view_of(
         id_cell_no=id_cell if placement == "cell" else None,
         margin_rule=(await margin_rules(session, [t]))[t.id],
         type_label=sheet_type_label(t.vendor, t.product_codes, t.key),
+        asn=asn,
     )
     return view, _SheetInfo(
         t.key,
@@ -740,9 +747,12 @@ async def _new_view_of(
 
 
 async def _placements(
-    session: AsyncSession, request: SheetPrintRequest
+    session: AsyncSession, request: SheetPrintRequest, *, allow_asn: bool = False
 ) -> tuple[list[PlacementIn], dict[int, _SheetInfo], set[int]]:
-    """Views for every placement. One sheet is one object (the planner's caller contract)."""
+    """Views for every placement. One sheet is one object (the planner's caller contract).
+
+    A sheet the run may not put labels on (tagged ASN without ``allow_asn``, ADR 0084) is refused
+    here, before any lookup; the reservation decides again under the write lock."""
     by_code: dict[str, SheetView] = {}
     infos: dict[int, _SheetInfo] = {}
     new_views: set[int] = set()
@@ -756,12 +766,67 @@ async def _placements(
                 by_code[p.sheet] = view
                 infos[id(view)] = await _info_of_existing(session, view)
         else:
-            view, info = await _new_view(session, p, ahead)
+            view, info = await _new_view(session, p, ahead, asn=allow_asn)
             infos[id(view)] = info
             new_views.add(id(view))
         cells = p.cells if isinstance(p.cells, str) else list(p.cells)
         out.append(PlacementIn(sheet=view, cells=cells, skip=list(p.skip), count=p.count))
+    check_asn_targets([p.sheet for p in out], allow_asn=allow_asn)
     return out, infos, new_views
+
+
+@dataclass(frozen=True)
+class SheetRoom:
+    """What the ASN job needs to know about the one sheet of a run before it asks Paperless."""
+
+    room: int  # the items the sheet takes: its free cells, the ID cell already counted out
+    geometry: Geometry
+    allow_qr: bool
+    render_dpi: int
+    sheet_code: str | None  # ``None``: a sheet this run would create
+
+
+async def sheet_room(
+    session_factory: async_sessionmaker[AsyncSession],
+    *,
+    printer: Printer,
+    placement: PlacementInModel,
+    allow_asn: bool = False,
+) -> SheetRoom:
+    """How many items the one sheet of ``placement`` takes, and what the job needs to size a label.
+
+    The planner answers it (the same one that plans the print: the ID cell of a new sheet and the
+    cells that are not free are already counted out), so the count the ASN preview names is the
+    count the print then places. It reads and writes nothing else; the reservation decides again
+    under the write lock. ``allow_asn`` is the ASN job's alone, as in ``print_sheets``.
+
+    Raises the planner's own refusals: an unknown or discarded sheet or type, a sheet without a
+    free cell (``insufficient_cells``), a printer that is no page printer.
+    """
+    if not is_page_printer(printer):
+        raise MediaKindMismatchError()
+    request = SheetPrintRequest.model_construct(
+        items=[], placements=[placement], tray=None, expected_cells=None
+    )
+    async with session_factory() as session:
+        tray = await calibration_service.resolve_tray(session, printer.id, None)
+        snapshot = await calibration_service.snapshot(session, printer.id, tray)
+        facts: PrinterFacts = await load_printer_facts(session, printer.id)
+        views, _infos, _new = await _placements(session, request, allow_asn=allow_asn)
+        margin = MarginContext(
+            deviation=snapshot_to_deviation(snapshot),
+            scan_payload=scan_payload_builder(str(get_settings().public_url)),
+            render_dpi=facts.render_dpi,
+            language=None,
+        )
+        _plan, placed = await asyncio.to_thread(
+            plan_one_sheet, views, MAX_ITEMS, hw_margins_hmm=facts.margins_hmm, margin=margin
+        )
+        await session.commit()  # no read transaction stays open
+    (view,) = views
+    return SheetRoom(
+        placed, view.sheet.geometry, view.sheet.allow_qr, facts.render_dpi, view.sheet.code
+    )
 
 
 def one_sheet_request(request: SheetPrintRequest) -> SheetPrintRequest:
@@ -810,6 +875,7 @@ class _CellJob:
     content_type: ContentType
     data: LabelData
     item_index: int | None  # None for the sheet ID cell
+    source: str | None = None  # the cell's source: ``paperless-asn`` is drawn by its own design
 
 
 @dataclass
@@ -871,6 +937,10 @@ def _render_cell(
     Whether the job could draw it at all is arithmetic: if not even the job's resolution can, the
     item is drawn normally, which refuses it as a content mismatch (spec 12.5).
     """
+    asn = cell_dispatch.draw(job.source, job.data, box, render_dpi, qr_mask=PREVIEW_QR_MASK)
+    if asn is not None:  # an ASN cell: its own design in the label box, reduced like a spool cell
+        return CellImage(downscale_to_preview(asn.image, box), asn.truncated)
+    cell_dispatch.refuse_generic(job.source, job.data)
     w_mm, h_mm = box.w / 100, box.h / 100
     if is_spool_label(job.content_type):
         return _spool_preview_cell(renderer, box, job, render_dpi)
@@ -1070,8 +1140,14 @@ def _draw_page(
     for job in jobs:
         try:
             image = _render_cell(
-                renderer, content_box(geometry, job.cell), job, render_dpi, geometry
+                renderer,
+                cell_dispatch.cell_box(geometry, job.cell, job.source),
+                job,
+                render_dpi,
+                geometry,
             )
+        except AsnLabelDoesNotFitError:
+            raise  # the ASN job and its preview answer it with a code of their own
         except ContentTypeDataMismatchError as exc:
             if job.item_index is None:
                 raise
@@ -1086,6 +1162,7 @@ def _draw_page(
         render_dpi=render_dpi,
         feed_mark=feed_mark,
         margin_rect=margin_rect,
+        sources={job.cell: job.source for job in jobs},
     )
     return _Drawn(images, truncated, png)
 
@@ -1346,8 +1423,12 @@ async def preview(
     language: str | None,
     viewer: AuthContext | None = None,
     item_hints: Sequence[ItemHint] | None = None,
+    allow_asn: bool = False,
 ) -> SheetPreview:
     """The plan and the pictures of a sheet print, written nowhere.
+
+    ``allow_asn`` is the ASN job's alone (ADR 0084): a sheet tagged ASN is refused
+    (``sheet_reserved_for_asn``) without it.
 
     ``viewer`` is the caller: one that cannot print sees a looked-up item's code only in its web
     form, else a stand-in flagged ``qr_withheld`` on the cell (ADR 0033). ``None`` draws the
@@ -1374,7 +1455,7 @@ async def preview(
 
         # Everything that needs only the item count comes before any integration call: a refused
         # request must not fire up to 500 lookups first.
-        placements, infos, new_views = await _placements(session, request)
+        placements, infos, new_views = await _placements(session, request, allow_asn=allow_asn)
         margin = MarginContext(
             deviation=snapshot_to_deviation(snapshot),
             scan_payload=scan,
@@ -1435,7 +1516,23 @@ async def preview(
         for cell in page.item_cells:
             item = items[next_item]
             content_type, was_mapped = map_content_type(item.content_type, view.allow_qr)
-            jobs.append(_CellJob(cell, content_type, item.label, next_item))
+            if cell_dispatch.is_asn_cell(item.meta.source):
+                # Review 28a, I1: the preview asks what the print asks, so a type the job refuses
+                # (no QR codes, round cells) is not drawn as if it would print. Only an ASN item
+                # is asked here: every other source keeps the preview as it was. No route can
+                # reach this branch (the source is the ASN job's alone, ``ASN_JOB_CONTEXT``, and
+                # the job's own preview draws no picture): it is a guard for a future caller, and
+                # it is not "the preview of the ASN job".
+                await asyncio.to_thread(
+                    check_item_fits,
+                    item,
+                    next_item,
+                    allow_qr=view.allow_qr,
+                    geometry=view.geometry,
+                    cell=cell,
+                    render_dpi=facts.render_dpi,
+                )
+            jobs.append(_CellJob(cell, content_type, item.label, next_item, item.meta.source))
             purposes[cell] = (next_item, item.meta.purpose)
             if was_mapped:
                 mapped_cells.add(cell)
@@ -1528,6 +1625,19 @@ async def preview(
 # ---------------------------------------------------------------------------- print
 
 
+def require_accepting(queue: object) -> None:
+    """``HubStoppingError`` once the hub was told to stop (1.9.0 P4, #151); a queue without the
+    gate (a test double) accepts.
+
+    Asked before anything is read, looked up or made: a print refused only at the hand-off to the
+    queue has by then asked Paperless, planned the sheet and reserved cells, numbers and a new
+    sheet, and has to undo all of it. ``PageQueue`` stays as it is for the doubles that have no
+    gate; the real queue has ``require_accepting``."""
+    gate = getattr(queue, "require_accepting", None)
+    if gate is not None:
+        gate()
+
+
 class PageQueue(Protocol):
     """What the print needs of the print queue."""
 
@@ -1586,6 +1696,19 @@ def check_item_fits(
     content_type, _ = map_content_type(item.content_type, allow_qr)
     try:
         check_required(content_type, item.label)
+    except ContentTypeDataMismatchError as exc:
+        raise ItemContentMismatchError(index, exc.missing_fields) from None
+    if cell_dispatch.check_fits(
+        item.meta.source,
+        item.label,
+        index=index,
+        allow_qr=allow_qr,
+        geometry=geometry,
+        render_dpi=render_dpi,
+    ):
+        return  # an ASN cell: its own design in the label box, never the generic path below
+    try:
+        cell_dispatch.refuse_generic(item.meta.source, item.label)
     except ContentTypeDataMismatchError as exc:
         raise ItemContentMismatchError(index, exc.missing_fields) from None
     box = content_box(geometry, cell)
@@ -1731,12 +1854,18 @@ def _check_plan_items(
 
 
 def _placement_request(
-    p: PlacementInModel, version: int | None = None, info: _SheetInfo | None = None
+    p: PlacementInModel,
+    version: int | None = None,
+    info: _SheetInfo | None = None,
+    *,
+    asn: bool = False,
 ) -> PlacementRequest:
     """The reservation's placement. ``version``: the concrete version of a new sheet, resolved
     and checked by the caller; a request that left it out is not allowed to get whatever is
     current when the reservation runs. ``info``: the view's info, which carries the placement
-    and ID cell resolved for a new sheet (R-350-9), so the dry plan and the reservation agree."""
+    and ID cell resolved for a new sheet (R-350-9), so the dry plan and the reservation agree.
+    ``asn``: the new sheet is tagged ASN; only the ASN job's run says so (``allow_asn``), no
+    request model carries it."""
     new = p.new_sheet
     placement = new.id_placement if new is not None else None
     if info is not None and info.id_placement is not None:
@@ -1750,6 +1879,7 @@ def _placement_request(
             version=new.version if version is None else version,
             id_placement=placement or "margin",
             id_cell=info.id_cell if info is not None else new.id_cell,
+            asn=asn,
         ),
         cells=p.cells if isinstance(p.cells, str) else list(p.cells),
         skip=list(p.skip),
@@ -1824,8 +1954,11 @@ def _page_payload(
     calibration: Any,
     calibration_history_id: UUID | None = None,
     scan: Callable[[str], str],
+    asn_page: AsnPageRef | None = None,
 ) -> PagePayload:
-    """The ``sheet_page`` payload of one reserved page: everything the runner draws from."""
+    """The ``sheet_page`` payload of one reserved page: everything the runner draws from.
+
+    ``asn_page`` is the ASN job's connection and series, stored as ``detail.asn``."""
     cells: list[SheetCellPayload] = []
     id_cell: SheetCellPayload | None = None
     for a in page.assignments:
@@ -1854,6 +1987,7 @@ def _page_payload(
         margin_id=margin,
         feed_mark=mark,
         job_summary={"sheet_code": page.sheet_code, "cell_count": len(cells)},
+        asn=asn_page,
         **_decision_keys(page, margin),
     )
     return PagePayload(
@@ -1880,6 +2014,20 @@ async def _release_all(
                 await release(session, job_id, bus=bus)
         except Exception:
             logger.exception("could not release the reservation of job %s", job_id)
+
+
+async def _drop_unused_new_sheets(
+    session_factory: async_sessionmaker[AsyncSession], pages: Sequence[ReservedPage], bus: Any
+) -> None:
+    """Take away the sheets of freed pages that this call made and that nothing was ever on. One
+    session each; one that fails is logged and the sheet stays (an empty ASN sheet is harmless:
+    a person can discard it)."""
+    for page in pages:
+        try:
+            async with session_factory() as session:
+                await ss.delete_unused_sheet(session, page.sheet_id, bus=bus)
+        except Exception:
+            logger.exception("could not remove the empty new sheet %s", log_value(page.sheet_code))
 
 
 async def _job_row_exists(session_factory: async_sessionmaker[AsyncSession], job_id: UUID) -> bool:
@@ -1943,13 +2091,20 @@ async def _undo_partial_print(
     exc: BaseException,
     *,
     stored: bool = False,
+    drop_new_sheets: bool = False,
 ) -> None:
     """After a failure: free the cells of pages that have no job, shrink the batch to the pages
     that do, and tell the client which those are (ruling T7-2).
 
     The failing page counts as queued if its ``jobs`` row exists (ruling T7-1). ``stored``: the
     page's row was stored before the reservation (a Grocy label), so it always exists; the row's
-    state decides instead (``_stored_row_keeps_cells``, R-281-16)."""
+    state decides instead (``_stored_row_keeps_cells``, R-281-16).
+
+    ``drop_new_sheets``: a page that was freed and whose sheet this call created is checked, and
+    the sheet is deleted when nothing ever was on it (``delete_unused_sheet``: no cell, no ASN
+    reservation, no job, never printed). A sheet a person made, one that carries anything and the
+    sheet of a page that has a job are never touched. The prefix counter is not given back: the
+    code is burned and the next sheet gets the next number."""
     queued = list(submitted)
     pending = list(reserved[len(submitted) :])
     if pending:
@@ -1957,6 +2112,8 @@ async def _undo_partial_print(
         if await keeps(session_factory, pending[0].job_id):
             queued.append(pending.pop(0).job_id)
     await _release_all(session_factory, [p.job_id for p in pending], bus)
+    if drop_new_sheets:
+        await _drop_unused_new_sheets(session_factory, [p for p in pending if p.new_sheet], bus)
     if batch_id is None:
         return
     ids = [str(j) for j in queued]
@@ -2022,6 +2179,8 @@ async def _queue_pages(
     stored: bool = False,
     retry_of: UUID | None = None,
     calibration_history_id: UUID | None = None,
+    asn_page: AsnPageRef | None = None,
+    drop_new_sheets: bool = False,
 ) -> tuple[UUID, list[PrintedPage]]:
     """Payloads, the batch and the page jobs of reserved pages; the part of a print that follows
     the reservation, shared by ``print_sheets`` and ``create_sheet_with_id_label``.
@@ -2030,6 +2189,8 @@ async def _queue_pages(
     the hand-off swaps its payload (``submit_stored_page_job``) instead of inserting a row.
     ``retry_of``: the id of the job a retried Grocy label repeats, kept in each page payload.
     ``calibration_history_id``: the history entry ``snapshot`` stands for (#336, S7).
+    ``drop_new_sheets``: the undo takes away again a sheet the failed call made when nothing was
+    ever on it (the ASN job: its refused attempt must not leave a started sheet for the picker).
 
     Everything that can fail without touching the queue comes first, so that the queue is the
     only failure point left once the first page is submitted. A failure frees the reservations
@@ -2052,6 +2213,7 @@ async def _queue_pages(
                 calibration=snapshot,
                 calibration_history_id=calibration_history_id,
                 scan=scan,
+                asn_page=asn_page,
             )
             if retry_of is not None:
                 payload = payload.model_copy(update={"retry_of": retry_of})
@@ -2100,6 +2262,7 @@ async def _queue_pages(
                 bus,
                 exc,
                 stored=stored,
+                drop_new_sheets=drop_new_sheets,
             )
         )
         raise
@@ -2123,8 +2286,20 @@ async def print_sheets(
     source_app: str = "manual",
     retry_of: UUID | None = None,
     item_hints: Sequence[ItemHint] | None = None,
+    allow_asn: bool = False,
+    on_reserved: OnReserved | None = None,
+    asn_page: AsnPageRef | None = None,
 ) -> SheetPrintResponse:
     """Print the items onto sheets: one page job per planned page, one batch for all of them.
+
+    ``allow_asn`` is the ASN job's alone (``asn/job.py``; no request model carries it, ADR 0084):
+    without it a sheet tagged ASN is refused (``sheet_reserved_for_asn``), with it only tagged
+    sheets are filled and a new sheet is created tagged. ``on_reserved`` is the ASN job's alone
+    too: it is handed on to ``reserve`` and runs inside the reservation's transaction, after the
+    cells and before the commit (see ``reserve``). ``asn_page`` is the ASN job's too: the
+    connection and series of its page, stored in each page payload (``detail.asn``) so that the
+    retry of the page can recognise it and check its numbers (the reservation rows of a cleanly
+    failed job are gone).
 
     ``job_id``: the page prints as this stored ``queued`` row (a Grocy label, R-281-16): the
     reservation takes the id, the hand-off swaps the row's payload, and a failure frees the
@@ -2140,6 +2315,7 @@ async def print_sheets(
     the page that failed and of every later one; pages already submitted stay, and their
     outcome handler settles them. ``language`` is the hub's ``general.language``.
     """
+    require_accepting(queue)  # first: before a lookup, a plan or a sheet (1.9.0 P4, #151)
     if not is_page_printer(printer):
         raise MediaKindMismatchError()
     request = one_sheet_request(request)  # #277: one sheet per run
@@ -2159,7 +2335,7 @@ async def print_sheets(
         )
         # A plan on views read without the lock: it tells which cell each item would get, so a
         # sheet that does not exist or does not fit is refused before any lookup.
-        views, infos, _ = await _placements(session, request)
+        views, infos, _ = await _placements(session, request, allow_asn=allow_asn)
         # The version of each new sheet, resolved once here: the fit check below and the
         # reservation then use the same geometry, whatever an admin adds meanwhile.
         pinned = [infos[id(v.sheet)].version for v in views]
@@ -2185,13 +2361,16 @@ async def print_sheets(
             if request.expected_cells is None
             else [ExpectedPage(e.sheet, list(e.cells), e.id_cell) for e in request.expected_cells]
         )
+        # The lookups above can take their time: once more right before the reservation, which
+        # is where cells, numbers and a new sheet start to exist (1.9.0 P4, #151).
+        require_accepting(queue)
         # #298: from the reservation until the pages are handed over, not during the lookups
         # above (whole-branch review 1.8.0, M2).
         async with page_submission():
             reserved = await reserve(
                 session,
                 placements=[
-                    _placement_request(p, v, i)
+                    _placement_request(p, v, i, asn=allow_asn)
                     for p, v, i in zip(request.placements, pinned, resolved, strict=True)
                 ],
                 items=[i.meta for i in items],
@@ -2203,6 +2382,8 @@ async def print_sheets(
                 bus=bus,
                 job_ids=None if job_id is None else [job_id],
                 api_key_id=api_key_id,
+                allow_asn=allow_asn,
+                on_reserved=on_reserved,
             )
             await _recheck_id_cells(
                 session_factory,
@@ -2231,6 +2412,8 @@ async def print_sheets(
                 bus=bus,
                 stored=job_id is not None,
                 retry_of=retry_of,
+                asn_page=asn_page,
+                drop_new_sheets=allow_asn,
             )
     return SheetPrintResponse(
         batch_id=batch_id, pages=printed, placed=placed, remaining=total - placed
@@ -2261,8 +2444,10 @@ async def create_sheet_with_id_label(
     A refusal before the reservation commits (no free cell, an archived type, a bad tray) leaves
     no sheet: the counter step rolls back with it. A failure after the commit keeps the sheet,
     frees the ID cell and says so: the error carries ``sheet_code``, and the ID goes onto the
-    next job's first free cell (OC-40).
+    next job's first free cell (OC-40). From the stop signal on nothing is made at all
+    (``HubStoppingError`` before the sheet exists), so the refused call leaves no sheet behind.
     """
+    require_accepting(queue)  # 1.9.0 P4, #151
     if not is_page_printer(printer):
         raise MediaKindMismatchError()
     scan = scan_payload_builder(str(get_settings().public_url))
@@ -2433,8 +2618,10 @@ async def create_sheet_with_back_label(
     created and committed (``create_sheet``; nothing is reserved: the back has no cells), and
     the job is submitted. A failure after the commit keeps the sheet: the error names it in
     ``error_detail.sheet_code``, and "Print back side" on the sheet page tries again. The job
-    never sets ``id_printed``; the person confirms (R-350-6).
+    never sets ``id_printed``; the person confirms (R-350-6). From the stop signal on nothing is
+    made (``HubStoppingError`` before the sheet exists).
     """
+    require_accepting(queue)  # 1.9.0 P4, #151
     if not is_page_printer(printer):
         raise MediaKindMismatchError()
     scan = scan_payload_builder(str(get_settings().public_url))
@@ -3107,8 +3294,15 @@ async def retry_sheet_page(
     api_key_id: UUID | None = None,
     source_ip: str | None = None,
     bus: Any = None,
+    allow_asn: bool = False,
+    on_reserved: OnReserved | None = None,
 ) -> UUID:
     """Retry a failed or cancelled ``sheet_page`` job: the same cells on the same sheet, a new job.
+
+    A sheet tagged ASN is refused (``sheet_reserved_for_asn``) unless ``allow_asn``, the ASN job's
+    own flag: the jobs page's retry of an old page never puts its labels onto such a sheet.
+    ``on_reserved`` is the ASN retry's alone: it is handed on to ``reserve_exact`` and re-inserts
+    the page's reservations inside the transaction that reserves the cells.
 
     Allowed when no cell is still waiting for confirmation (OC-42, ``cells_unconfirmed``); the
     labels stay as the first attempt stored them (no new lookup). The cells are reserved again
@@ -3118,27 +3312,123 @@ async def retry_sheet_page(
     whether the margin ID and the feed mark are still due and where they go. The page is queued
     at once. A failure after the reservation frees it unless the job row exists.
     """
+    return await execute_retry_page(
+        session_factory,
+        queue,
+        job,
+        actor=actor,
+        settings_store=settings_store,
+        api_key_id=api_key_id,
+        source_ip=source_ip,
+        bus=bus,
+        allow_asn=allow_asn,
+        on_reserved=on_reserved,
+    )
+
+
+@dataclass(frozen=True)
+class RetryCheck:
+    """What :func:`check_retry_page` read: the stored payload and its page detail."""
+
+    payload: PagePayload
+    detail: SheetPageDetail
+
+
+async def check_retry_page(
+    session_factory: async_sessionmaker[AsyncSession], job: Job, *, settings_store: SettingsStore
+) -> RetryCheck:
+    """The cheap refusals of a page retry, before anything is asked of the printer or Paperless.
+
+    The check part of :func:`retry_sheet_page` (G4 of the review of Task 28a): the ASN retry runs
+    it first, so a page that cannot be retried for its own reason never makes a Paperless request
+    and never answers "Paperless did not answer" instead of that reason. It reads, and writes
+    nothing:
+
+    * ``ValueError``: the stored payload is not a usable page (no sheet, not a ``sheet_page``);
+    * ``PageJobNotRetryableError``: nothing is left to print, or the page printed only the margin
+      code (``margin_code_only``: the sheet page's "Reprint margin code" is its retry);
+    * ``CellsUnconfirmedError`` (OC-42): a cell of the job still waits for a confirmation;
+    * ``SheetPurgedError`` (#204) and ``SheetDiscardedError``: the sheet is gone or discarded.
+
+    ``reserve_exact`` decides the same questions again under the write lock, which is where they
+    are final: this part is an early, honest answer, not the guard. :func:`execute_retry_page`
+    runs it again on its own.
+    """
     # R1-3 (audit 1.8.0 run 1): a code stored before the integration's web address was set is
     # printed on that address now, as a first print would (ADR 0033); the stored job is untouched.
     # ValueError: not a usable stored payload
     payload = PagePayload.model_validate(rebased_job_payload(job.payload, settings_store))
     detail = SheetPageDetail.model_validate(payload.detail)
+    detail = detail.model_copy(
+        update={"cells": [c.without_foreign_asn_name() for c in detail.cells]}
+    )  # a cell stored with the ASN name in its label only is an ordinary label
     if detail.sheet_code is None:
         raise ValueError("the stored page names no sheet")
-    if not detail.cells and detail.id_cell is None and detail.margin_id is not None:
-        # A margin-code reprint (``print_margin_id``): the sheet page's "Reprint margin code"
-        # is its retry, with the in-flight guard and the band chosen again (review M3).
-        raise PageJobNotRetryableError(
-            "This page printed only the margin code; reprint it from the sheet page.",
-            detail={"reason": "margin_code_only", "sheet_code": detail.sheet_code},
-        )
-    scan = scan_payload_builder(str(get_settings().public_url))
-    language = settings_store.get("general.language")
-    new_id = uuid4()
+    if not detail.cells and detail.id_cell is None:
+        if detail.margin_id is not None:
+            # A margin-code reprint (``print_margin_id``): the sheet page's "Reprint margin code"
+            # is its retry, with the in-flight guard and the band chosen again (review M3).
+            raise PageJobNotRetryableError(
+                "This page printed only the margin code; reprint it from the sheet page.",
+                detail={"reason": "margin_code_only", "sheet_code": detail.sheet_code},
+            )
+        raise PageJobNotRetryableError()  # a page with nothing on it
     async with session_factory() as session:
         unconfirmed = await repo.unconfirmed_cells_of_job(session, job.id)
         if unconfirmed:
             raise CellsUnconfirmedError(unconfirmed)
+        sheet = await session.get(Sheet, detail.sheet_id)
+    if sheet is None:  # #204: purged; the job keeps its payload, nothing is reserved
+        raise SheetPurgedError(detail.sheet_code)
+    if sheet.state == "discarded":
+        raise SheetDiscardedError()
+    return RetryCheck(payload, detail)
+
+
+async def check_retry_fits_now(
+    session_factory: async_sessionmaker[AsyncSession], job: Job, checked: RetryCheck
+) -> None:
+    """The fit of the stored labels at the printer's render dpi **now**, as a cheap refusal.
+
+    ``execute_retry_page`` does the same check after the reservation's inputs are read; the ASN
+    retry asks it earlier, with the other refusals that need no request, so that a printer whose
+    resolution changed is refused without a question to Paperless. Reads, writes nothing."""
+    async with session_factory() as session:
+        facts = await load_printer_facts(session, job.printer_id)
+    _check_retry_fits(checked.detail, facts.render_dpi)
+
+
+async def execute_retry_page(
+    session_factory: async_sessionmaker[AsyncSession],
+    queue: PageQueue,
+    job: Job,
+    *,
+    actor: str,
+    settings_store: SettingsStore,
+    api_key_id: UUID | None = None,
+    source_ip: str | None = None,
+    bus: Any = None,
+    allow_asn: bool = False,
+    on_reserved: OnReserved | None = None,
+) -> UUID:
+    """The execute part of :func:`retry_sheet_page`: it runs :func:`check_retry_page` again on its
+    own (the world moves while a caller asks Paperless), then reserves the cells again, decides
+    the printer's part again and queues the page. The arguments are those of
+    ``retry_sheet_page``, which is the two parts in a row.
+
+    Same texts and codes as before the split; **the order of the refusals is**: an unusable
+    payload, a page with nothing left (or a margin-only page), cells that still wait for
+    confirmation, a purged sheet, a discarded sheet, and only then the printer's part (a removed
+    tray, the fit at the render dpi) and the reservation. The cheap, honest reason comes first: a
+    discarded or purged sheet is not helped by a tray choice (pinned by
+    ``test_the_order_of_the_refusals_is_the_cheap_honest_reason_first``)."""
+    checked = await check_retry_page(session_factory, job, settings_store=settings_store)
+    payload, detail = checked.payload, checked.detail
+    assert detail.sheet_code is not None  # the check part refused a page without a sheet
+    scan = scan_payload_builder(str(get_settings().public_url))
+    language = settings_store.get("general.language")
+    new_id = uuid4()
+    async with session_factory() as session:
         snapshot, history_id = await calibration_service.snapshot_with_history(
             session, job.printer_id, payload.tray
         )
@@ -3162,6 +3452,8 @@ async def retry_sheet_page(
                     margin=margin,
                     actor=actor,
                     bus=bus,
+                    allow_asn=allow_asn,
+                    on_reserved=on_reserved,
                 )
             except SheetNotFoundError:
                 # #204: the sheet was purged; the job keeps its payload, nothing was reserved.

@@ -56,8 +56,12 @@ class SearchHits:
     hits: tuple[LookupHit, ...]
     #: How many items match in all, not only in this slice.
     total: int
-    #: Only the newest items were read (a very large collection); older ones can match too.
+    #: Only a part of the items was read (a read bound was hit); others can match too.
     truncated: bool = False
+    #: ``total`` is a lower bound, not an upstream count (Kept pages by cursor and does not count).
+    more: bool = False
+    #: A deadline cut the search: ``hits`` holds what was read until then.
+    partial: bool = False
 
 
 @runtime_checkable
@@ -73,6 +77,45 @@ class SearchablePlugin(Protocol):
 
         ``offset`` and ``limit`` select the slice; ``total`` counts every match.
         """
+
+
+@dataclass(frozen=True)
+class LocationAssets:
+    """What :meth:`LocationAssetsPlugin.location_assets` answers (Task 10)."""
+
+    location: LookupHit
+    sublocations: list[LookupHit]
+    #: The requested slice of the assets read.
+    hits: list[LookupHit]
+    #: How many assets were read in all (at most the per-request bound), not only this slice.
+    total: int
+    #: A bound (child locations, assets) or a read limit cut what was read.
+    truncated: bool
+
+
+@runtime_checkable
+class LocationAssetsPlugin(Protocol):
+    """Optional: the assets at a location, for a scanned location label (Task 10, #236)."""
+
+    async def location_assets(
+        self, code_or_id: str, *, offset: int, limit: int, include_sublocations: bool
+    ) -> LocationAssets:
+        """The location, its child locations and a slice of its assets (and the children's)."""
+
+
+@runtime_checkable
+class DeadlineSearchPlugin(Protocol):
+    """Optional, next to :class:`SearchablePlugin`: a search that reads several pages.
+
+    It answers what it has read when ``deadline`` (a time of the running event loop,
+    ``loop.time()``) comes, with ``SearchHits.partial`` set, instead of being cancelled and
+    losing the pages it already holds.
+    """
+
+    async def search_until(
+        self, query: str, *, offset: int, limit: int, deadline: float
+    ) -> SearchHits:
+        """Like :meth:`SearchablePlugin.search`, but stops at ``deadline`` with a partial answer."""
 
 
 @runtime_checkable
@@ -121,3 +164,47 @@ class RecognisingPlugin(Protocol):
 
     def recognises(self, identifier: str) -> bool:
         """``canonical_id(identifier) is not None``."""
+
+
+@runtime_checkable
+class WordLikePlugin(Protocol):
+    """Optional, next to :class:`RecognisingPlugin`: some of its id forms are also ordinary words.
+
+    Kept recognises any six characters of its code alphabet (``garage``) and Snipe-IT any text
+    of the asset-tag characters (``laptop``). The search counts such a text as an id only when
+    the item exists. A plugin without this part recognises every form definitively: a form is
+    an id whether or not the item exists.
+    """
+
+    def could_be_a_word(self, identifier: str) -> bool:
+        """True when ``identifier`` (a text ``canonical_id`` recognises) may be an ordinary word.
+
+        No network. Links, uuids and forms with a prefix (``loc:<id>``, ``place:<id>``) and
+        digits are no words.
+        """
+
+
+@runtime_checkable
+class RowIdentityPlugin(Protocol):
+    """Optional: the search row ids of the item a lookup just resolved, when they differ.
+
+    The lookup's label does not always carry the id the plugin's search rows use (Kept: a place
+    resolved by its short code has the row id ``place:<uuid>``). A plugin without this part has
+    rows that are matched by id or address alone.
+    """
+
+    def row_ids(self, label: LabelData) -> set[str]:
+        """The ids of the search rows that are the item ``label`` was built for; may be empty."""
+
+
+@runtime_checkable
+class StoredRefPlugin(Protocol):
+    """Optional: one reference for one item, whichever form it was added by.
+
+    An inbox line is merged by its reference. Kept names a place ``place:<uuid>`` in a search row
+    and by its short code on a scan, a thing by a ``/t/<uuid>`` link or its code: without one
+    reference the same item becomes two lines.
+    """
+
+    def stored_ref(self, identifier: str, label: LabelData) -> str:
+        """The reference to store for ``identifier`` once it resolved to ``label``."""

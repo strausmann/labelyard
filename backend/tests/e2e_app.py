@@ -24,6 +24,10 @@ Environment:
 The Grocy URL is set through the environment, so the settings UI has a locked field to test; so are
 the Snipe-IT URL and its public web address (#247).
 
+Paperless is three fake servers on loopback ports (``tests.helpers.fake_paperless``), each with its
+own token and numbers: the connection ``default`` of the settings, a seeded ``second``, and a
+``third`` that belongs to no connection until a spec adds one through the settings page.
+
 Kept is the real plugin against ``tests.helpers.fake_kept.FakeKept`` served over HTTP on a loopback
 port (``start_fake_kept``): a container, a place and a thing, searchable, with one invented JPEG as
 every picture. Its address, token and public web address come from the environment too.
@@ -43,6 +47,7 @@ import hmac
 import io
 import json
 import os
+import re
 import secrets
 import tempfile
 import threading
@@ -50,8 +55,9 @@ import time
 import uuid
 from collections.abc import Callable
 from pathlib import Path
-from typing import Any
+from typing import Any, Literal
 
+import httpx
 from pydantic import BaseModel, ConfigDict, Field, ValidationError, model_validator
 from starlette.requests import Request
 from starlette.responses import JSONResponse, Response
@@ -134,14 +140,87 @@ _LOOKUP_SUFFIX = ""
 item was renamed since a line of the print inbox stored it, so a refresh finds a change to show."""
 
 
+class _Person:
+    """An invented person the fakes hold; the switch-off branches never read ``name``."""
+
+    def __init__(self, name: str) -> None:
+        self.name = name
+
+
+_ALEX = "Alex Example"
+#: Who an asset is assigned to, by tag (the fake Snipe-IT; a test swaps it for a tripwire).
+_ASSIGNEES: dict[str, Any] = {"AT-0001": _Person(_ALEX), "AT-0002": _Person(_ALEX)}
+_DEFAULT_ASSIGNEES = dict(_ASSIGNEES)
+#: The user the fake Grocy assigns every chore to.
+_CHORE_ASSIGNEE: Any = _Person(_ALEX)
+_DEFAULT_CHORE_ASSIGNEE = _CHORE_ASSIGNEE
+
+#: Where the fake pictures live (``start_fake_image_server``); set by ``register_e2e_integrations``.
+_IMAGE_BASE: str | None = None
+
+#: What ``POST /__e2e/location-state`` set: the answer of the fake Snipe-IT location route.
+_LOCATION_STATES = ("ok", "several", "notfound", "down", "too-broad")
+_LOCATION_STATE = "ok"
+_LOCATION_TRUNCATED = False
+#: Extra invented assets at the first location (``AT-1001`` ...): a list long enough to page.
+_LOCATION_EXTRA_ASSETS = 0
+#: What ``POST /__e2e/search-state`` set: the fakes whose search fails, and how (#343).
+_SEARCH_FAILURES = ("timeout", "unreachable", "error")
+_SEARCH_DOWN: set[str] = set()
+_SEARCH_FAILURE = "timeout"
+_SNIPE_TAG = re.compile(r"AT-[0-9]{4}")
+_DIGITS = re.compile(r"[0-9]{1,7}")
+
+
+def _invented_png(color: str) -> bytes:
+    """A plain swatch in ``color`` (RRGGBB): what the fake Spoolman draws for a spool."""
+    from PIL import Image
+
+    out = io.BytesIO()
+    Image.new("RGB", (96, 72), f"#{color}").save(out, "PNG")
+    return out.getvalue()
+
+
+class _ImageTargetMixin:
+    """The fake image server as the place pictures are fetched from (Snipe-IT and Grocy)."""
+
+    name: str
+
+    def image_target(self) -> Any:
+        """The fake image server, no credential."""
+        from app.images.source import ImageTarget, make_base_key
+
+        if _IMAGE_BASE is None:
+            return None
+        return ImageTarget(
+            base_url=_IMAGE_BASE,
+            base_key=make_base_key(_IMAGE_BASE, f"e2e-fake-{self.name}"),
+            auth_headers=dict,
+        )
+
+
+def _gate_search(name: str) -> None:
+    """Fail like a slow or dead app when ``POST /__e2e/search-state`` named ``name``."""
+    if name not in _SEARCH_DOWN:
+        return
+    if _SEARCH_FAILURE == "timeout":
+        raise httpx.ReadTimeout("the fake search is switched to time out")
+    if _SEARCH_FAILURE == "unreachable":
+        raise httpx.ConnectError("the fake search is switched to be unreachable")
+    raise RuntimeError("the fake search is switched to fail")
+
+
 class _FakeIntegration:
     """In-memory stand-in for an integration plugin (satisfies ``IntegrationPlugin``)."""
+
+    person_fact_keys: frozenset[str] = frozenset()
 
     def __init__(self, name: str, display_name: str) -> None:
         self.name = name
         self.display_name = display_name
+        self._store: Any = None
 
-    async def lookup(self, identifier: str) -> Any:
+    async def _label(self, identifier: str) -> Any:
         from app.schemas.label_data import LabelData
 
         return LabelData(
@@ -152,7 +231,7 @@ class _FakeIntegration:
         )
 
     def bind(self, store: Any) -> None:
-        return None
+        self._store = store
 
     async def reconfigure(self) -> None:
         return None
@@ -160,9 +239,364 @@ class _FakeIntegration:
     def is_configured(self) -> bool:
         return True
 
+    def _show_person(self) -> bool:
+        """Like the real plugins: only an explicit ``True`` of the switch shows a person."""
+        from app.settings_store.registry import person_switch_key_of
 
-class _FakeGrocy(_FakeIntegration):
-    """The Grocy fake, which also reads batteries and chores (the scan page's Grocycode view)."""
+        store = self._store
+        return store is not None and store.get(person_switch_key_of(self.name)) is True
+
+    def _search_gate(self) -> None:
+        _gate_search(self.name)
+
+    @staticmethod
+    def _slice(hits: list[Any], offset: int, limit: int) -> Any:
+        from app.integrations.base import SearchHits
+
+        return SearchHits(hits=tuple(hits[offset : offset + limit]), total=len(hits))
+
+    @staticmethod
+    def _matches(words: list[str], text: str) -> bool:
+        return all(w in text.casefold() for w in words)
+
+
+#: The invented Dell assets: tag, name, model, status, picture type (``None``: no picture), place.
+_ASSETS: tuple[tuple[str, str, str, str, str | None, int], ...] = (
+    ("AT-0001", "Dell Latitude 7440", "Latitude 7440", "Ready to deploy", "jpg", 1),
+    ("AT-0002", "Dell Precision 5680", "Precision 5680", "Deployed", "png", 1),
+    ("AT-0003", "Dell UltraSharp U2723QE", "UltraSharp U2723QE", "Ready to deploy", "webp", 1),
+    ("AT-0004", "Dell Dock WD22TB4", "WD22TB4", "Pending", None, 2),
+)
+#: The invented locations: id and name (``<code> <words>``; the child code is ``<code>-A``).
+_PLACES: tuple[tuple[int, str], ...] = (
+    (1, "DE-HAM-01 Server room"),
+    (2, "DE-HAM-01-A Rack A"),
+)
+
+
+#: The parent of each invented location, by name (a site above the first, the first above the
+#: second).
+_PLACE_PARENTS: dict[int, str] = {1: "Hamburg site", 2: _PLACES[0][1]}
+
+
+def _place_code(place_id: int) -> str:
+    return dict(_PLACES)[place_id].split(" ", 1)[0]
+
+
+def _location_assets() -> tuple[tuple[str, str, str, str, str | None, int], ...]:
+    """The invented assets plus the extra ones a browser test asked for (all at the first place)."""
+    extra = tuple(
+        (f"AT-{1000 + n}", f"Dell Extra {n}", f"Extra {n}", "Ready to deploy", None, 1)
+        for n in range(1, _LOCATION_EXTRA_ASSETS + 1)
+    )
+    return (*_ASSETS, *extra)
+
+
+class _FakeSnipeIt(_ImageTargetMixin, _FakeIntegration):
+    """Snipe-IT: invented Dell assets and two locations; the assignee is a person (ADR 0080)."""
+
+    #: The facts that name a person: masked unless ``show_person_names`` is on.
+    person_fact_keys: frozenset[str] = frozenset({"assigned_to"})
+    _WEB = "https://snipeit.example.invalid"
+
+    async def lookup(self, asset_tag: str) -> Any:
+        return await self._label(asset_tag)
+
+    def could_be_a_word(self, identifier: str) -> bool:
+        """Like the real plugin: a tag-shaped text may be a word; digits, ``loc:`` not."""
+        text = identifier.strip()
+        return (
+            _DIGITS.fullmatch(text) is None
+            and not text.startswith("loc:")
+            and self.canonical_id(text) == text
+        )
+
+    def canonical_id(self, identifier: str) -> str | None:
+        text = identifier.strip()
+        if text.startswith("loc:"):
+            return text if _DIGITS.fullmatch(text[4:]) else None
+        return text if _SNIPE_TAG.fullmatch(text) else None
+
+    def recognises(self, identifier: str) -> bool:
+        return self.canonical_id(identifier) is not None
+
+    async def search(self, query: str, *, offset: int, limit: int) -> Any:
+        from app.schemas.lookup import LookupHit
+
+        self._search_gate()
+        words = query.casefold().split()
+        hits = [
+            LookupHit(
+                id=f"loc:{i}",
+                name=name,
+                url=f"{self._WEB}/locations/{i}",
+                kind="location",
+                location=_place_code(i),
+            )
+            for i, name in _PLACES
+            if self._matches(words, name)
+        ]
+        hits += [self._asset_hit(a) for a in _ASSETS if self._matches(words, f"{a[0]} {a[1]}")]
+        return self._slice(hits, offset, limit)
+
+    def _asset_hit(self, asset: tuple[str, str, str, str, str | None, int]) -> Any:
+        from app.schemas.lookup import Fact, LookupHit
+
+        tag, name, model, status, picture, place = asset
+        where = _place_code(place)
+        # The facts of the real plugin's asset hit, in its order.
+        facts = [
+            Fact(key="tag", label="Asset tag", value=tag, kind="text"),
+            Fact(key="model", label="Model", value=model, kind="text"),
+            Fact(key="serial", label="Serial", value=f"SN{int(tag[3:]):05d}", kind="text"),
+            Fact(key="status", label="Status", value=status, kind="badge"),
+            Fact(key="location", label="Location", value=where, kind="text"),
+        ]
+        return LookupHit(
+            id=tag,
+            name=name,
+            url=f"{self._WEB}/hardware/{int(tag[3:])}",
+            detail=model,
+            location=where,
+            kind="asset",
+            facts=facts,
+            image=picture is not None,
+        )
+
+    async def details(self, identifier: str) -> Any:
+        from app.integrations.details import RawField, build_fields
+        from app.integrations.snipeit.plugin import SnipeITNotFoundError
+        from app.schemas.lookup import ItemDetails
+
+        show_person = self._show_person()
+        if identifier.startswith("loc:"):
+            place_id = int(identifier[4:]) if _DIGITS.fullmatch(identifier[4:]) else 0
+            place = dict(_PLACES).get(place_id)
+            if place is None:
+                raise SnipeITNotFoundError(f"Location {identifier!r} not found")
+            code = place.split(" ", 1)[0]
+            rows = [
+                RawField("name", "Name", place, "text"),
+                RawField("code", "Code", code, "text"),
+                RawField("asset_count", "Assets", str(len(_ASSETS)), "quantity"),
+            ]
+            facts, restricted = build_fields(rows, show_person=show_person)
+            return ItemDetails(
+                title=place, kind="location", fields=facts, image=False, restricted=restricted
+            )
+        found = {a[0]: a for a in _ASSETS}.get(identifier)
+        if identifier == "404":
+            raise SnipeITNotFoundError(f"Asset {identifier!r} not found")
+        tag, name, model, status, picture, place_id = found or (
+            identifier,
+            f"{self.display_name} item",
+            "",
+            "",
+            None,
+            1,
+        )
+        # The name is read only inside the branch where the switch is on; with it off only the
+        # existence of an assignee is known, so the masked row can say that there is one.
+        assignee = _ASSIGNEES.get(tag)
+        person = assignee.name if show_person and assignee else ("hidden" if assignee else None)
+        rows = [
+            RawField("tag", "Asset tag", tag, "text"),
+            RawField("name", "Name", name, "text"),
+            RawField("model", "Model", model or None, "text"),
+            RawField("manufacturer", "Manufacturer", "Dell" if found else None, "text"),
+            RawField("serial", "Serial", f"SN{int(tag[3:]):05d}" if found else None, "text"),
+            RawField("category", "Category", "Laptops" if found else None, "text"),
+            RawField("status", "Status", status or None, "badge"),
+            RawField("assigned_to", "Assigned to", person, "text", person=True),
+            # The day belongs to the person: only with the switch on, like the real plugin.
+            RawField(
+                "checked_out",
+                "Checked out",
+                "2026-11-03" if show_person and assignee else None,
+                "date",
+            ),
+            RawField("location", "Location", _place_code(place_id), "text"),
+            RawField(
+                "default_location",
+                "Default location",
+                _place_code(2 if place_id == 1 else 1) if found else None,
+                "text",
+            ),
+            # Dates and a cost in a currency: the browser formats them from the typed values.
+            RawField("purchase_date", "Purchase date", "2025-03-14" if found else None, "date"),
+            RawField(
+                "purchase_cost",
+                "Purchase cost",
+                "1249.00" if found else None,
+                "money",
+                currency="EUR",
+            ),
+            RawField("last_audit", "Last audit", "2026-10-02" if found else None, "date"),
+        ]
+        facts, restricted = build_fields(rows, show_person=show_person)
+        return ItemDetails(
+            title=name,
+            kind="asset",
+            fields=facts,
+            image=picture is not None,
+            restricted=restricted,
+        )
+
+    async def image(self, identifier: str) -> Any:
+        from app.images.source import UpstreamImage
+
+        picture = {a[0]: a[4] for a in _ASSETS}.get(identifier)
+        return UpstreamImage(f"/img/{identifier}.{picture}") if picture else None
+
+    async def location_assets(
+        self, code_or_id: str, *, offset: int, limit: int, include_sublocations: bool
+    ) -> Any:
+        """The answer ``POST /__e2e/location-state`` chose, shaped like the real plugin's."""
+        from app.integrations.base import LocationAssets
+        from app.integrations.snipeit.plugin import (
+            _ASSET_TAG,
+            _DIGITS,
+            LOCATION_PREFIX,
+            SnipeITAmbiguousLocationError,
+            SnipeITInvalidLocationCodeError,
+            SnipeITLocationSearchTruncatedError,
+            SnipeITNotFoundError,
+        )
+        from app.services.errors import LookupCandidate, LookupFailedError
+
+        # The real plugin's own parsing (``resolve_location``): it asks Snipe-IT nothing for a text
+        # that is neither a numeric id nor a code.
+        value = code_or_id.removeprefix(LOCATION_PREFIX)
+        if not (_DIGITS.fullmatch(value) or _ASSET_TAG.fullmatch(value)):
+            raise SnipeITInvalidLocationCodeError("not a location code")
+        if _LOCATION_STATE == "notfound":
+            raise SnipeITNotFoundError("Location not found")
+        if _LOCATION_STATE == "down":
+            raise LookupFailedError("Snipe-IT did not answer")
+        if _LOCATION_STATE == "too-broad":
+            raise SnipeITLocationSearchTruncatedError("too many locations match")
+        if _LOCATION_STATE == "several":
+            candidates: list[LookupCandidate] = [
+                {"id": i, "name": name} for i, name in ((1, _PLACES[0][1]), (3, "DE-HAM-01 Annex"))
+            ]
+            raise SnipeITAmbiguousLocationError("Several locations", candidates, total=2)
+        # A numeric id or the code of the child is the child's own page; any other valid code is
+        # the first place.
+        place_id = next(
+            (
+                i
+                for i, _ in _PLACES
+                if value == str(i) or value.casefold() == _place_code(i).casefold()
+            ),
+            1,
+        )
+        wanted = {1, 2} if include_sublocations and place_id == 1 else {place_id}
+        assets = [self._asset_hit(a) for a in _location_assets() if a[5] in wanted]
+        assets = [
+            h.model_copy(update={"location": _place_code(2)}) if h.id == "AT-0004" else h
+            for h in assets
+        ]
+        places = {i: self._place_hit(i, n) for i, n in _PLACES}
+        return LocationAssets(
+            location=places[place_id],
+            sublocations=[places[2]] if place_id == 1 else [],
+            hits=assets[offset : offset + limit],
+            total=len(assets),
+            truncated=_LOCATION_TRUNCATED,
+        )
+
+    def _place_hit(self, place_id: int, name: str) -> Any:
+        from app.schemas.lookup import Fact, LookupHit
+
+        # The facts of the real plugin's location hit (`_location_hit`): code, parent, asset count.
+        facts = [
+            Fact(key="code", label="Code", value=_place_code(place_id), kind="text"),
+            Fact(key="parent", label="Parent", value=_PLACE_PARENTS[place_id], kind="text"),
+            Fact(
+                key="asset_count",
+                label="Assets",
+                value=str(sum(1 for a in _location_assets() if a[5] == place_id)),
+                kind="quantity",
+            ),
+        ]
+        return LookupHit(
+            id=f"loc:{place_id}",
+            name=name,
+            # Under the internal base (``https://example.invalid``): rebased onto the web address.
+            url=f"https://example.invalid/locations/{place_id}",
+            kind="location",
+            facts=facts,
+        )
+
+
+#: The invented products of the fake Grocy: id, name, product group, picture type.
+_PRODUCTS: tuple[tuple[int, str, str, str | None], ...] = (
+    (1, "Oat milk", "Dairy alternatives", "png"),
+    (2, "AA batteries", "Household", None),
+    (3, "Olive oil", "Pantry", None),
+)
+
+
+class _FakeGrocy(_ImageTargetMixin, _FakeIntegration):
+    """The Grocy fake: invented products, and batteries and chores (the Grocycode view)."""
+
+    #: A chore's assigned user is a person (ADR 0080).
+    person_fact_keys: frozenset[str] = frozenset({"assigned_to"})
+
+    async def lookup(self, product_id: str) -> Any:
+        return await self._label(product_id)
+
+    def canonical_id(self, identifier: str) -> str | None:
+        text = identifier.strip()
+        return str(int(text)) if _DIGITS.fullmatch(text) else None
+
+    def recognises(self, identifier: str) -> bool:
+        return self.canonical_id(identifier) is not None
+
+    async def search(self, query: str, *, offset: int, limit: int) -> Any:
+        from app.schemas.lookup import LookupHit
+
+        self._search_gate()
+        words = query.casefold().split()
+        hits = [
+            LookupHit(
+                id=str(i),
+                name=name,
+                url=f"https://grocy.example.invalid/product/{i}",
+                detail=group,
+                kind="product",
+                image=picture is not None,
+            )
+            for i, name, group, picture in _PRODUCTS
+            if self._matches(words, f"{i} {name} {group}")
+        ]
+        return self._slice(hits, offset, limit)
+
+    async def details(self, identifier: str) -> Any:
+        from app.integrations.details import RawField, build_fields
+        from app.schemas.lookup import ItemDetails
+
+        found = {str(p[0]): p for p in _PRODUCTS}.get(identifier)
+        _id, name, group, picture = found or (0, f"{self.display_name} item", "", None)
+        rows = [
+            RawField("name", "Name", name, "text"),
+            RawField("group", "Product group", group or None, "text"),
+            RawField("stock", "In stock", "4" if found else None, "quantity"),
+        ]
+        facts, restricted = build_fields(rows, show_person=self._show_person())
+        return ItemDetails(
+            title=name,
+            kind="product",
+            fields=facts,
+            image=picture is not None,
+            restricted=restricted,
+        )
+
+    async def image(self, identifier: str) -> Any:
+        from app.images.source import UpstreamImage
+
+        picture = {str(p[0]): p[3] for p in _PRODUCTS}.get(identifier)
+        return UpstreamImage(f"/img/product-{identifier}.{picture}") if picture else None
 
     async def battery(self, battery_id: str) -> Any:
         from app.schemas.grocy_object import GrocyBatteryResult
@@ -182,11 +616,15 @@ class _FakeGrocy(_FakeIntegration):
     async def chore(self, chore_id: str) -> Any:
         from app.schemas.grocy_object import GrocyChoreResult
 
+        show_person = self._show_person()
+        assigned = _CHORE_ASSIGNEE
+        # Like the real plugin: the name is read only while the switch is on.
         return GrocyChoreResult(
             id=chore_id,
             name="Water the plants",
             url=f"https://grocy.example.invalid/chore/{chore_id}",
-            assigned_to="Anna B.",
+            assigned_to=assigned.name if show_person and assigned else None,
+            restricted=["assigned_to"] if not show_person and assigned else [],
         )
 
 
@@ -215,6 +653,7 @@ class _FakeSpoolman(_FakeIntegration):
         from app.integrations.base import SearchHits
         from app.schemas.lookup import LookupHit
 
+        self._search_gate()
         words = query.casefold().split()
         hits = tuple(
             LookupHit(id=i, name=n, detail=m, remaining_g=g, colors=list(c), location=loc)
@@ -223,15 +662,53 @@ class _FakeSpoolman(_FakeIntegration):
         )
         return SearchHits(hits=hits[offset : offset + limit], total=len(hits))
 
-    async def lookup(self, identifier: str) -> Any:
+    def canonical_id(self, identifier: str) -> str | None:
+        text = identifier.strip().removeprefix("#")
+        return str(int(text)) if _DIGITS.fullmatch(text) else None
+
+    def recognises(self, identifier: str) -> bool:
+        return self.canonical_id(identifier) is not None
+
+    async def details(self, spool_id: str) -> Any:
+        from app.integrations.details import RawField, build_fields
+        from app.schemas.lookup import ItemDetails
+
+        found = {spool[0]: spool for spool in _SPOOLS}.get(spool_id)
+        _id, name, material, grams, _colors, place = found or (
+            spool_id,
+            f"{self.display_name} item",
+            "",
+            0,
+            (),
+            None,
+        )
+        rows = [
+            RawField("name", "Name", name, "text"),
+            RawField("material", "Material", material or None, "text"),
+            RawField("remaining", "Remaining (g)", str(grams) if found else None, "quantity"),
+            RawField("location", "Location", place, "text"),
+        ]
+        facts, restricted = build_fields(rows, show_person=False)
+        return ItemDetails(
+            title=name, kind="spool", fields=facts, image=True, restricted=restricted
+        )
+
+    async def image(self, spool_id: str) -> Any:
+        """A swatch the hub gets drawn, nothing to fetch (so no ``image_target``)."""
+        from app.images.source import Generated
+
+        found = {spool[0]: spool for spool in _SPOOLS}.get(spool_id)
+        return Generated(_invented_png(found[4][0] if found and found[4] else "9E9E9E"))
+
+    async def lookup(self, spool_id: str) -> Any:
         from app.schemas.label_data import LabelData
         from app.schemas.spool_swatch import SpoolSwatch
 
-        listed = {spool[0]: spool for spool in _SPOOLS}.get(identifier)
+        listed = {spool[0]: spool for spool in _SPOOLS}.get(spool_id)
 
-        url = f"https://spoolman.example.invalid/spool/show/{identifier}"
+        url = f"https://spoolman.example.invalid/spool/show/{spool_id}"
         swatch = SpoolSwatch(
-            spool_id=int(identifier) if identifier.isdigit() and int(identifier) > 0 else 12,
+            spool_id=int(spool_id) if spool_id.isdigit() and int(spool_id) > 0 else 12,
             vendor="TecBears",
             title="PETG",
             color_name="Orange",
@@ -249,7 +726,7 @@ class _FakeSpoolman(_FakeIntegration):
         return LabelData(
             source_app=self.name,
             title=listed[1] if listed else f"{self.display_name} item",
-            primary_id=f"#{identifier}",
+            primary_id=f"#{spool_id}",
             qr_payload=url,
             secondary=(f"{listed[3]}g remaining",) if listed else ("640g remaining",),
             swatch=swatch,
@@ -334,6 +811,18 @@ def _prepare_environment(workdir: Path) -> tuple[bool, Path | None]:
     # they rebase onto the public address. Spoolman has none: its field is editable and empty.
     os.environ["LABELYARD_SNIPEIT_URL"] = "https://example.invalid"
     os.environ["LABELYARD_SNIPEIT_WEB_URL"] = "https://assets.example.invalid"
+    # Paperless: the settings-backed connection ``default`` and a second one (``_seed_asn``), each a
+    # fake server with its own token and its own numbers.
+    global _PAPERLESS_SECOND_URL, _PAPERLESS_THIRD_URL
+    default_url, _default = start_fake_paperless("default", E2E_PAPERLESS_TOKEN)
+    _PAPERLESS_SECOND_URL, _second = start_fake_paperless(
+        "second", E2E_PAPERLESS_SECOND_TOKEN, prefix="BIZ"
+    )
+    _PAPERLESS_THIRD_URL, _third = start_fake_paperless(
+        "third", E2E_PAPERLESS_THIRD_TOKEN, prefix="TRD"
+    )
+    os.environ["LABELYARD_PAPERLESS_URL"] = default_url
+    os.environ["LABELYARD_PAPERLESS_TOKEN"] = E2E_PAPERLESS_TOKEN
     kept_url, _kept = start_fake_kept()
     os.environ["LABELYARD_KEPT_URL"] = kept_url
     os.environ["LABELYARD_KEPT_TOKEN"] = E2E_KEPT_TOKEN
@@ -543,6 +1032,258 @@ def _reset_fake(fake: Any) -> None:
     fake.received.clear()
 
 
+class _PersonNames(BaseModel):
+    """Body of ``POST /__e2e/person-names``: which app's person switch, and its new value."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    app: Literal["snipeit", "grocy"]
+    show: bool
+
+
+class _LocationState(BaseModel):
+    """Body of ``POST /__e2e/location-state``: what the fake Snipe-IT location route answers."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    state: Literal["ok", "several", "notfound", "down", "too-broad"]
+    truncated: bool = False
+    extra_assets: int = Field(default=0, ge=0, le=1000)
+
+
+class _SearchState(BaseModel):
+    """Body of ``POST /__e2e/search-state``: which fakes fail their search, and how."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    down: list[Literal["snipeit", "grocy", "spoolman", "kept"]]
+    failure: Literal["timeout", "unreachable", "error"] = "timeout"
+
+
+def reset_e2e_state() -> None:
+    """Put the module-level state of the fakes back: location answer, assignees, image address.
+
+    The person switches live in the settings store, which is the hub's (or a test's) own.
+    """
+    global _IMAGE_BASE, _CHORE_ASSIGNEE
+    _set_location_state(_LocationState(state="ok"))
+    _set_search_state(_SearchState(down=[]))
+    _ASSIGNEES.clear()
+    _ASSIGNEES.update(_DEFAULT_ASSIGNEES)
+    _CHORE_ASSIGNEE = _DEFAULT_CHORE_ASSIGNEE
+    _IMAGE_BASE = None
+    _reset_paperless()
+
+
+def _set_search_state(body: _SearchState) -> dict[str, Any]:
+    global _SEARCH_FAILURE
+    _SEARCH_DOWN.clear()
+    _SEARCH_DOWN.update(body.down)
+    _SEARCH_FAILURE = body.failure
+    return {"down": sorted(_SEARCH_DOWN), "failure": _SEARCH_FAILURE}
+
+
+def _set_location_state(body: _LocationState) -> dict[str, Any]:
+    global _LOCATION_STATE, _LOCATION_TRUNCATED, _LOCATION_EXTRA_ASSETS
+    _LOCATION_STATE, _LOCATION_TRUNCATED = body.state, body.truncated
+    _LOCATION_EXTRA_ASSETS = body.extra_assets
+    return {
+        "state": _LOCATION_STATE,
+        "truncated": _LOCATION_TRUNCATED,
+        "extra_assets": _LOCATION_EXTRA_ASSETS,
+    }
+
+
+# --- Paperless: two fake servers, own token and own invented numbers each (1.9.0 P4, Task 30) ---
+
+E2E_PAPERLESS_TOKEN = "e2e-paperless-token-" + "default" * 3
+E2E_PAPERLESS_SECOND_TOKEN = "e2e-paperless-token-" + "second" * 3
+E2E_PAPERLESS_THIRD_TOKEN = "e2e-paperless-token-" + "third" * 3
+"""Invented tokens: each fake knows only its own; the others are refused."""
+
+_PAPERLESS_FAKES: dict[str, Any] = {}
+"""``default``, ``second`` and ``third``: the fakes, by name (``tests.helpers.fake_paperless``)."""
+_PAPERLESS_SECOND_URL = ""
+_PAPERLESS_THIRD_URL = ""
+"""The third fake belongs to no connection when the hub starts: a spec adds one through the
+settings page (``POST /__e2e/paperless-third`` says where it is and which token it takes)."""
+
+
+def e2e_paperless_numbers() -> dict[str, set[int]]:
+    """What each fake Paperless holds. ``default`` is the archive of the mockups: 237 numbers, gaps
+    107, 112 and 118 to 121 below the highest number 460 (the hub holds it), 56 and 90 lost.
+    ``second`` is a business archive with its own numbering, ``third`` a small one for the
+    connection that a spec adds."""
+    gaps = {107, 112, 118, 119, 120, 121}
+    lost = {56, 90}
+    default = set(range(1, 246)) - gaps - lost
+    return {"default": default, "second": set(range(1, 812)), "third": set(range(1, 40))}
+
+
+def start_fake_paperless(name: str, token: str, prefix: str | None = None) -> tuple[str, Any]:
+    """Serve one fake Paperless on a loopback port from a daemon thread: (address, FakePaperless).
+
+    Like ``start_fake_kept``: the thread has its own event loop, the address is needed before the
+    hub's loop exists. Nothing but numbers is served.
+    """
+    from tests.helpers.fake_paperless import FakePaperless
+    from tests.helpers.loopback_http import LoopbackHTTP, ServedRequest, ServedResponse
+
+    fake = FakePaperless(token, e2e_paperless_numbers()[name], prefix=prefix)
+
+    def handle(request: ServedRequest) -> ServedResponse:
+        if fake.delay_s:
+            # Late on purpose (a Paperless that hangs): the hub's timeout ends the call.
+            time.sleep(fake.delay_s)
+        status, headers, body = fake.answer(request.method, request.target, request.headers)
+        return ServedResponse(
+            status, {"Content-Type": headers.get("content-type", "application/json")}, body
+        )
+
+    ready = threading.Event()
+    box: dict[str, int] = {}
+
+    def serve() -> None:
+        async def run() -> None:
+            async with LoopbackHTTP(handle) as server:
+                box["port"] = server.port
+                ready.set()
+                await asyncio.Event().wait()  # until the process ends (daemon thread)
+
+        asyncio.run(run())
+
+    threading.Thread(target=serve, name=f"e2e-fake-paperless-{name}", daemon=True).start()
+    if not ready.wait(10):
+        raise RuntimeError("the fake Paperless did not start")
+    _PAPERLESS_FAKES[name] = fake
+    return f"http://127.0.0.1:{box['port']}", fake
+
+
+class _PaperlessState(BaseModel):
+    """Body of ``POST /__e2e/paperless-state``: switch one fake Paperless down (or up again)."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    connection: Literal["default", "second"] = "default"
+    down: bool = False
+    delay_s: float = Field(default=0.0, ge=0.0, le=60.0)
+    """Every answer comes this late: past the connection's timeout the hub ends the call."""
+    superuser: bool = True
+    """``False``: the token's user does not see every document (``hidden_documents``)."""
+    pad: int = Field(default=0, ge=0, le=5000)
+    """This many more numbers above the highest one: an archive longer than one page of 1000 rows
+    (the client then reads it in several requests). Reset by ``/__e2e/reset``."""
+
+
+def _set_paperless_state(app: Any, body: _PaperlessState) -> dict[str, Any]:
+    """Make a fake answer 503, late or as a user who does not see everything, and drop the hub
+    cache (30 s) of its numbers: the next read meets it.
+
+    Only the client cache goes: the last read kept for the numbers page while down stays. The
+    attributes are read plainly: if the hub renames them this fails with the name in the error,
+    instead of leaving the cache in place and a spec red for a reason nobody can see.
+    """
+    fake = _PAPERLESS_FAKES[body.connection]
+    fake.down = body.down
+    fake.delay_s = body.delay_s
+    fake.superuser = body.superuser
+    if body.pad:
+        top = max(fake.numbers, default=0)
+        fake.numbers |= set(range(top + 1, top + 1 + body.pad))
+    client = app.state.paperless_connections._clients.get(body.connection)
+    if client is not None:
+        client._cached.clear()
+    return {
+        "connection": body.connection,
+        "down": fake.down,
+        "delay_s": fake.delay_s,
+        "superuser": fake.superuser,
+    }
+
+
+def _reset_paperless() -> None:
+    for name, fake in _PAPERLESS_FAKES.items():
+        fake.reset(e2e_paperless_numbers()[name])
+
+
+async def _seed_asn() -> None:
+    """The second connection, the series, the hub's own numbers and one started ASN sheet.
+
+    Runs before the hub lifespan, which reads the connections once at start. The hub holds what
+    the mockups draw: 215 printed, never scanned (246 to 460, two sheets, 41 days old), two lost, a
+    started ASN sheet with 40 free cells. Everything is invented.
+    """
+    from datetime import UTC, datetime, timedelta
+
+    from app.config import get_settings
+    from app.db.engine import async_session
+    from app.models.asn import AsnReservation, AsnSeries, PaperlessConnection
+    from app.repositories.write_lock import write_transaction
+    from app.security.secret_box import secret_box_from_settings
+
+    from tests.helpers.asn import tagged_sheet
+
+    box = secret_box_from_settings(get_settings())
+    aged = datetime.now(UTC) - timedelta(days=41)
+    async with async_session() as session:
+        second = PaperlessConnection(  # type: ignore[call-arg]
+            slug="second",
+            name="Business Paperless",
+            url=_PAPERLESS_SECOND_URL,
+            timeout=5.0,
+            prefix="BIZ",
+            stale_days=30,
+        )
+        second.set_token(box, E2E_PAPERLESS_SECOND_TOKEN)
+        session.add(second)
+        mine = AsnSeries(
+            connection_id="default", name="Mine", marker="", range_from=1, range_to=9999, padding=5
+        )
+        shared = AsnSeries(
+            connection_id="default",
+            name="Shared",
+            marker="GEM",
+            range_from=20000,
+            range_to=29999,
+            padding=5,
+        )
+        invoices = AsnSeries(
+            connection_id="second",
+            name="Invoices",
+            marker="",
+            range_from=1,
+            range_to=99999,
+            padding=6,
+        )
+        session.add_all([mine, shared, invoices])
+        await session.commit()
+        await tagged_sheet(session, TAPE_L4731, marked=149)
+        async with write_transaction(session):
+            for number in range(246, 461):
+                index = number - 246
+                sheet_code, cell = (
+                    ("L4731-0003", index + 1) if index < 189 else ("L4731-0002", index - 188)
+                )
+                session.add(
+                    AsnReservation(
+                        connection_id="default",
+                        number=number,
+                        series_id=mine.id,
+                        state="printed",
+                        sheet_code=sheet_code,
+                        cell_no=cell,
+                        state_changed_at=aged,
+                    )
+                )
+            for number in (56, 90):
+                session.add(
+                    AsnReservation(
+                        connection_id="default", number=number, series_id=mine.id, state="lost"
+                    )
+                )
+            await session.commit()
+
+
 class _KeptDelivery(BaseModel):
     """Body of ``POST /__e2e/kept-delivery``: one signed Kept label, every field optional."""
 
@@ -649,6 +1390,7 @@ class E2EApp:
             httpx.AsyncHTTPTransport() if uri == self.uri else GuardedTransport()
         )
         await _seed_page_printer_and_sheets(self.uri, app.state.ipp_transport_factory)
+        await _seed_asn()
         await _pin_fixture_time()
 
     async def _teardown(self) -> None:
@@ -691,6 +1433,20 @@ class E2EApp:
         outcome = answer.json().get("outcome") if is_json else None
         return JSONResponse({"status": answer.status_code, "outcome": outcome})
 
+    async def _person_names(self, request: Request) -> Response:
+        """Switch ``integrations.<app>.show_person_names`` (Snipe-IT and Grocy have one)."""
+        from app.db.engine import async_session
+        from app.settings_store.registry import person_switch_key_of
+
+        try:
+            body = _PersonNames.model_validate(await request.json())
+        except (ValueError, ValidationError) as exc:
+            return JSONResponse({"error": str(exc)}, status_code=422)
+        store = getattr(self.inner, "_app", self.inner).state.settings_store
+        async with async_session() as session:
+            await store.set_many(session, {person_switch_key_of(body.app): body.show})
+        return JSONResponse({"app": body.app, "show": body.show})
+
     async def _control(self, scope: Any, receive: Any, send: Any) -> None:
         request = Request(scope, receive)
         path = request.url.path.rstrip("/")
@@ -732,6 +1488,8 @@ class E2EApp:
                 response = JSONResponse({"suffix": _LOOKUP_SUFFIX})
         elif path == "/__e2e/lookup/reset" and method == "POST":
             _LOOKUP_SUFFIX = ""
+            _set_location_state(_LocationState(state="ok"))
+            _set_search_state(_SearchState(down=[]))
             response = JSONResponse({"suffix": _LOOKUP_SUFFIX})
         elif path == "/__e2e/tape-printer/state" and method == "POST":
             try:
@@ -745,6 +1503,38 @@ class E2EApp:
             _reset_tape_state()
             await self._resume_tape_printers()
             response = JSONResponse({"backends": len(_TAPE_BACKENDS)})
+        elif path == "/__e2e/person-names" and method == "POST":
+            response = await self._person_names(request)
+        elif path == "/__e2e/location-state" and method == "POST":
+            try:
+                response = JSONResponse(
+                    _set_location_state(_LocationState.model_validate(await request.json()))
+                )
+            except (ValueError, ValidationError) as exc:
+                response = JSONResponse({"error": str(exc)}, status_code=422)
+        elif path == "/__e2e/search-state" and method == "POST":
+            try:
+                response = JSONResponse(
+                    _set_search_state(_SearchState.model_validate(await request.json()))
+                )
+            except (ValueError, ValidationError) as exc:
+                response = JSONResponse({"error": str(exc)}, status_code=422)
+        elif path == "/__e2e/paperless-state" and method == "POST":
+            try:
+                state = _PaperlessState.model_validate(await request.json())
+            except (ValueError, ValidationError) as exc:
+                response = JSONResponse({"error": str(exc)}, status_code=422)
+            else:
+                response = JSONResponse(
+                    _set_paperless_state(getattr(self.inner, "_app", self.inner), state)
+                )
+        elif path == "/__e2e/paperless-third" and method == "POST":
+            response = JSONResponse(
+                {"url": _PAPERLESS_THIRD_URL, "token": E2E_PAPERLESS_THIRD_TOKEN}
+            )
+        elif path == "/__e2e/paperless-reset" and method == "POST":
+            _reset_paperless()
+            response = JSONResponse({"reset": sorted(_PAPERLESS_FAKES)})
         elif path == "/__e2e/kept-delivery" and method == "POST":
             response = await self._kept_delivery(request)
         else:
@@ -898,6 +1688,36 @@ async def _pin_fixture_time() -> None:
         await session.commit()
 
 
+def register_e2e_integrations(image_base: str) -> None:
+    """Register the fakes (and the real Kept plugin) in the now empty integration registry.
+
+    ``image_base`` is the fake image server the fakes of Snipe-IT and Grocy fetch pictures from.
+    """
+    from app.integrations.kept.plugin import KeptPlugin
+    from app.integrations.registry import IntegrationRegistry
+
+    class _GateKept(KeptPlugin):
+        """The real Kept plugin, whose search ``POST /__e2e/search-state`` can fail too."""
+
+        async def search(self, query: str, *, offset: int, limit: int) -> Any:
+            _gate_search(self.name)
+            return await super().search(query, offset=offset, limit=limit)
+
+        async def search_until(
+            self, query: str, *, offset: int, limit: int, deadline: float | None
+        ) -> Any:
+            _gate_search(self.name)
+            return await super().search_until(query, offset=offset, limit=limit, deadline=deadline)
+
+    global _IMAGE_BASE
+    _IMAGE_BASE = image_base
+    IntegrationRegistry.register(_FakeSnipeIt("snipeit", "Snipe-IT"))
+    IntegrationRegistry.register(_FakeGrocy("grocy", "Grocy"))
+    IntegrationRegistry.register(_FakeSpoolman("spoolman", "Spoolman"))
+    # Kept is the real plugin: lookup, search, details and pictures run against the fake over HTTP.
+    IntegrationRegistry.register(_GateKept())
+
+
 def build_e2e_app() -> ASGIApp:
     """Build the app against a fresh temp database; see the module docstring."""
     workdir = Path(tempfile.mkdtemp(prefix="lph-e2e-"))
@@ -940,19 +1760,10 @@ def build_e2e_app() -> ASGIApp:
     rebind(status_probe_producer, "query_preflight", _fake_preflight)
     rebind(status_probe_producer, "query_identity", _fake_identity)
     IntegrationRegistry.clear()  # importing app.main discovered the real plugins
-    for name, display in (("snipeit", "Snipe-IT"), ("grocy", "Grocy"), ("spoolman", "Spoolman")):
-        fake: Any
-        if name == "grocy":
-            fake = _FakeGrocy(name, display)
-        elif name == "spoolman":
-            fake = _FakeSpoolman(name, display)
-        else:
-            fake = _FakeIntegration(name, display)
-        IntegrationRegistry.register(fake)
-    # Kept is the real plugin: lookup, search, details and pictures run against the fake over HTTP.
-    from app.integrations.kept.plugin import KeptPlugin
+    from tests.helpers.fake_image_server import start_fake_image_server
 
-    IntegrationRegistry.register(KeptPlugin())
+    # Lives as long as the process: the fakes fetch their pictures from it.
+    register_e2e_integrations(start_fake_image_server().base_url)
 
     if key_file is not None:
         key = os.environ["LABELYARD_BOOTSTRAP_ADMIN_KEY"] if bootstrap else admin_key

@@ -198,14 +198,22 @@ _NOOP = _NoopHandler()
 _HANDLERS: dict[str, PageOutcomeHandler] = {}
 
 
+def _swap[V](registry: dict[str, V], kind: str, value: V | None) -> V | None:
+    """Put ``value`` under ``kind`` (``None``: nothing there); returns what was there."""
+    previous = registry.pop(kind, None)
+    if value is not None:
+        registry[kind] = value
+    return previous
+
+
+def swap_outcome_handler(
+    kind: PageKind, handler: PageOutcomeHandler | None
+) -> PageOutcomeHandler | None:
+    return _swap(_HANDLERS, kind, handler)
+
+
 def register_outcome_handler(kind: PageKind, handler: PageOutcomeHandler) -> None:
-    _HANDLERS[kind] = handler
-
-
-def unregister_outcome_handler(kind: PageKind, handler: PageOutcomeHandler) -> None:
-    """Remove ``handler`` if it is still the one registered (a later owner's stays)."""
-    if _HANDLERS.get(kind) is handler:
-        del _HANDLERS[kind]
+    swap_outcome_handler(kind, handler)
 
 
 def outcome_handler(kind: str) -> PageOutcomeHandler:
@@ -220,8 +228,12 @@ RecoveryCheck = Callable[[UUID, PagePayload], Awaitable[bool]]
 _RECOVERY_CHECKS: dict[str, RecoveryCheck] = {}
 
 
+def swap_recovery_check(kind: PageKind, check: RecoveryCheck | None) -> RecoveryCheck | None:
+    return _swap(_RECOVERY_CHECKS, kind, check)
+
+
 def register_recovery_check(kind: PageKind, check: RecoveryCheck) -> None:
-    _RECOVERY_CHECKS[kind] = check
+    swap_recovery_check(kind, check)
 
 
 def unregister_recovery_check(kind: PageKind, check: RecoveryCheck) -> None:
@@ -275,8 +287,14 @@ class MediaSourceListener(Protocol):
 _MEDIA_SOURCE_LISTENERS: dict[str, MediaSourceListener] = {}
 
 
+def swap_media_source_listener(
+    kind: PageKind, listener: MediaSourceListener | None
+) -> MediaSourceListener | None:
+    return _swap(_MEDIA_SOURCE_LISTENERS, kind, listener)
+
+
 def register_media_source_listener(kind: PageKind, listener: MediaSourceListener) -> None:
-    _MEDIA_SOURCE_LISTENERS[kind] = listener
+    swap_media_source_listener(kind, listener)
 
 
 def unregister_media_source_listener(kind: PageKind, listener: MediaSourceListener) -> None:

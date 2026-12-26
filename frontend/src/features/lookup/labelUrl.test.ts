@@ -40,12 +40,23 @@ describe("resolveInput", () => {
   });
   it("loc: is lower-cased so the server sees one spelling", () => {
     expect(resolveInput("snipeit", "LOC:17")).toEqual({ app: "snipeit", id: "loc:17" });
+    expect(resolveInput("snipeit", "ID:42")).toEqual({ app: "snipeit", id: "id:42" });
   });
   it("a pasted Kept label link opens the Kept item, whatever page it was pasted on", () => {
     expect(resolveInput("snipeit", "https://kept.example.invalid/l/7KQ-4MZ")).toEqual({ app: "kept", id: "7KQ-4MZ" });
   });
   it("a bare short ID stays in the app of the page", () => {
     expect(resolveInput("kept", "7KQ-4MZ")).toEqual({ app: "kept", id: "7KQ-4MZ" });
+  });
+  it("a number typed as a label or a list writes it (#12) is that number, in every app", () => {
+    for (const app of ["spoolman", "grocy", "snipeit", "kept"] as const) expect(resolveInput(app, " #12 ")).toEqual({ app, id: "12" });
+  });
+  it("the # a list writes before an id that is no number goes too: no app's id has one", () => {
+    expect(resolveInput("kept", "#7KQ4MZ")).toEqual({ app: "kept", id: "7KQ4MZ" });
+    expect(resolveInput("snipeit", " #AT-0188 ")).toEqual({ app: "snipeit", id: "AT-0188" });
+    expect(resolveInput("snipeit", "#loc:12")).toEqual({ app: "snipeit", id: "loc:12" });
+    // One #, and only before something: the rest stays as typed.
+    for (const typed of ["AB#12", "##12", "# 12", "#"]) expect(resolveInput("grocy", typed)).toEqual({ app: "grocy", id: typed });
   });
   it("nothing to look up for blank input", () => {
     expect(resolveInput("snipeit", "   ")).toBeNull();

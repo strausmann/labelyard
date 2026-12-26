@@ -105,6 +105,10 @@ class Job:
     error_code: str | None = None
     error_message: str | None = None
     error_detail: dict[str, Any] | None = None
+    # Tape jobs: the worker is inside the printer call (``print_image`` / ``print_images``). Before
+    # it, a job that is PRINTING in memory has surely not reached the printer; a stop that cuts it
+    # off there records "not started", not "may have printed" (1.9.0 P4, #151).
+    send_entered: bool = False
     retry_count: int = 0
     # Page jobs (IPP) only: payload kind, where the printer reports the job while it is
     # tracked (``waiting`` / ``printing`` / ``stopped``) with the printer's job-state-reasons,

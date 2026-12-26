@@ -18,6 +18,7 @@ from fastapi import APIRouter, Depends, Path, Request, status
 from pydantic import BaseModel, ConfigDict
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from app.api.print_errors import with_hub_stopping
 from app.api.routes.sheet_common import actor, mapped
 from app.auth.dependencies import AuthContext, check_printer_access
 from app.auth.scope_deps import require_print
@@ -92,17 +93,19 @@ async def put_tray_loading(
         "in the middle, in the hub's language. Mark a cross on the face-up side next to the "
         'edge that goes in first, print, then answer where the print and "TOP" landed.'
     ),
-    responses={
-        403: {"description": "These credentials may not use this printer."},
-        404: {"description": "Unknown printer (`printer_not_found`)."},
-        409: {
-            "description": (
-                "A tape printer (`media_kind_mismatch`) or unknown to the print queue "
-                "(`printer-unavailable`)."
-            )
-        },
-        422: {"description": "An unknown or disabled tray (`tray_unknown`)."},
-    },
+    responses=with_hub_stopping(
+        {
+            403: {"description": "These credentials may not use this printer."},
+            404: {"description": "Unknown printer (`printer_not_found`)."},
+            409: {
+                "description": (
+                    "A tape printer (`media_kind_mismatch`) or unknown to the print queue "
+                    "(`printer-unavailable`)."
+                )
+            },
+            422: {"description": "An unknown or disabled tray (`tray_unknown`)."},
+        }
+    ),
 )
 async def print_tray_loading_page(
     printer_id: PrinterPath,

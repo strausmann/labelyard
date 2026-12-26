@@ -83,7 +83,7 @@ describe("ItemView", () => {
       },
     });
     mockApi({ "GET /api/v1/lookup/snipeit/loc%3ASH-A01-D03": ambiguous });
-    await renderApp({ path: "/loc/SH-A01-D03" });
+    await renderApp({ path: "/lookup/snipeit/loc:SH-A01-D03" });
     expect(await screen.findByRole("heading", { name: "Several entries match in Snipe-IT" })).toBeVisible();
     expect(screen.getByText(/more than one location in Snipe-IT/i)).toBeVisible(); // Snipe-IT's own noun
     expect(screen.getByText("loc:SH-A01-D03")).toBeVisible();
@@ -102,7 +102,7 @@ describe("ItemView", () => {
         detail: { error_code: "app-lookup-ambiguous", error_message: "x", error_detail: { candidates: [{ id: 4, name }], total: 1 } },
       }),
     });
-    await renderApp({ path: "/loc/SH-A01-D03" });
+    await renderApp({ path: "/lookup/snipeit/loc:SH-A01-D03" });
     expect(await screen.findByText(name)).toHaveClass("break-words");
   });
 
@@ -117,7 +117,7 @@ describe("ItemView", () => {
   it("422 app-lookup-too-broad asks for a longer code, with no retry", async () => {
     const broad = respond(422, { detail: { error_code: "app-lookup-too-broad", error_message: "The identifier matches too many items in the integration; use a longer one." } });
     mockApi({ "GET /api/v1/lookup/snipeit/loc%3ASH": broad });
-    await renderApp({ path: "/loc/SH" });
+    await renderApp({ path: "/lookup/snipeit/loc:SH" });
     expect(await screen.findByRole("heading", { name: "The code is too short for Snipe-IT" })).toBeVisible();
     expect(screen.queryByRole("button", { name: "Try again" })).toBeNull();
   });
@@ -149,7 +149,7 @@ describe("ItemView", () => {
 
   it.each([
     ["/asset/42", "snipeit", "42"],
-    ["/loc/5", "snipeit", "loc%3A5"],
+    ["/lookup/snipeit/loc:5", "snipeit", "loc%3A5"],
     ["/spool/7", "spoolman", "7"],
     ["/product/3", "grocy", "3"],
     ["/lookup/grocy/11", "grocy", "11"],
@@ -158,6 +158,17 @@ describe("ItemView", () => {
     await renderApp({ path });
     await screen.findByRole("heading", { level: 1, name: "Cordless drill" });
     expect(calls.some((c) => c.path === `/api/v1/lookup/${app}/${id}`)).toBe(true);
+  });
+
+  it("asks the hub for the details of the item and shows them below the print controls", async () => {
+    const details = { title: "Cordless drill", kind: "asset", image: false, restricted: [], fields: [{ key: "model", label: "Model", kind: "text", person: false, value: "Drill X" }] };
+    const { calls } = mockApi(routes("snipeit", "42", { "GET /api/v1/lookup/snipeit/42/details": details }));
+    await renderApp({ path: "/asset/42" });
+    const panel = await screen.findByRole("heading", { level: 2, name: "Details from Snipe-IT" });
+    expect(await screen.findByText("Drill X")).toBeVisible();
+    expect(calls.some((c) => c.path === "/api/v1/lookup/snipeit/42/details")).toBe(true);
+    const print = screen.getByRole("heading", { level: 2, name: "Print" });
+    expect(Boolean(print.compareDocumentPosition(panel) & Node.DOCUMENT_POSITION_FOLLOWING)).toBe(true);
   });
 
   it("asks for no printer status while no printer is selected", async () => {

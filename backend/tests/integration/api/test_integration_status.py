@@ -24,7 +24,7 @@ PAPER = "https://paperless.example.invalid"
 GROCY_INFO = f"{GROCY}/api/system/info"
 SNIPE_INFO = f"{SNIPE}/api/v1/hardware?limit=1"
 SPOOL_INFO = f"{SPOOL}/api/v1/info"
-PAPER_INFO = f"{PAPER}/api/documents/?page_size=1"
+PAPER_INFO = f"{PAPER}/api/documents/?page_size=1&fields=id"
 
 
 def _by_name(resp: httpx.Response) -> dict[str, dict]:

@@ -144,12 +144,12 @@ describe("sealed secrets", () => {
     expect(document.body.innerHTML).not.toContain(FAKE_PASSWORD);
   });
 
-  it("send a typed replacement, and only that", async () => {
+  it("send a typed replacement with the address shown, and nothing else", async () => {
     const { card, calls } = await open(BASIC);
     await userEvent.type(within(card).getByLabelText("Password"), `new-${FAKE_PASSWORD}`);
     await userEvent.click(within(card).getByRole("button", { name: "Save" }));
     await waitFor(() => expect(calls.some((c) => c.method === "PUT")).toBe(true));
-    expect(body(calls, "PUT", "/api/v1/settings").values).toEqual({ [KEY("password")]: `new-${FAKE_PASSWORD}` });
+    expect(body(calls, "PUT", "/api/v1/settings").values).toEqual({ [KEY("url")]: "http://spoolman.example.invalid:8080", [KEY("password")]: `new-${FAKE_PASSWORD}` });
   });
 
   it("Remove saved value clears the secret on save", async () => {
@@ -207,7 +207,8 @@ describe("the connection test", () => {
     const { card } = await run({ ok: true, status: 200, detail: "ok", outcome: "connected" });
     const status = await resultLine(card);
     expect(within(status).getByText("Connected")).toBeVisible();
-    const time = within(status).getByText("Just now");
+    // It continues "Last checked": in lower case, not "Last checked Just now".
+    const time = within(status).getByText("just now");
     expect(time.tagName).toBe("TIME");
     expect(time).toHaveAttribute("datetime", NOW.toISOString());
   });
@@ -216,14 +217,14 @@ describe("the connection test", () => {
     const { card } = await run({ ok: false, status: 401, detail: "HTTP 401", outcome: "access_denied" });
     const status = await resultLine(card);
     expect(within(status).getByText("Access denied — check username/password or key")).toBeVisible();
-    expect(within(status).getByText("Just now").tagName).toBe("TIME");
+    expect(within(status).getByText("just now").tagName).toBe("TIME");
   });
 
   it("says Not reachable", async () => {
     const { card } = await run({ ok: false, status: null, detail: "timeout", outcome: "not_reachable" });
     const status = await resultLine(card);
     expect(within(status).getByText("Not reachable")).toBeVisible();
-    expect(within(status).getByText("Just now").tagName).toBe("TIME");
+    expect(within(status).getByText("just now").tagName).toBe("TIME");
   });
 
   it("the header names a denied or unreachable result", async () => {
@@ -243,6 +244,8 @@ describe("the connection test", () => {
       [KEY("auth_mode")]: "header",
       [KEY("header_name")]: "X-Key",
       [KEY("header_value")]: "k3y-test",
+      // A typed secret goes with the address the form shows.
+      [KEY("url")]: "http://spoolman.example.invalid:8080",
     });
   });
 

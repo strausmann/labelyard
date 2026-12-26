@@ -172,16 +172,23 @@ def test_endpoint_count_in_range(openapi_schema: dict[str, Any]) -> None:
       + 1.8.0 #298: release the cells of a page job that is not running (1) -> 130
       + 1.9.0 P4 (#173, ADR 0078): the integration picture and the purge of its cache (2);
         the 1.8.x and 1.9.0 routes between these lines are not itemised here -> 161
-      Total = 161
+      + 1.9.0 P4 (#151, ADR 0083): the Paperless connections (list, add, one, change, remove,
+        test: 6) and their ASN series (list, add, change, delete: 4); the routes that the line
+        above does not itemise (9) bring the count to 170 before them -> 180
+      + 1.9.0 P4 (#151, Task 25): the ASN sheets of a type that still have room (1) -> 181
+      + 1.9.0 P4 (#151, Task 27): the numbers of a series, the series summary, mark lost and
+        release (4) -> 185
+      + 1.9.0 P4 (#151, Task 29): the prefix check and the prefix confirmation (2) -> 187
+      Total = 187
 
-    The upper bound leaves room for 9 more operations, so a new route does not
+    The upper bound leaves room for 10 more operations, so a new route does not
     have to touch this test; add it to the breakdown above all the same.  The
     range still catches the app collapsing to a few routers (count below 28) or
-    a rogue batch of undocumented endpoints (count above 170).
+    a rogue batch of undocumented endpoints (count above 190).
     """
     count = sum(1 for _ in _iter_operations(openapi_schema))
-    assert 28 <= count <= 170, (
-        f"Operation count {count} is outside the expected 28-170 range.  "
+    assert 28 <= count <= 190, (
+        f"Operation count {count} is outside the expected 28-190 range.  "
         "If you intentionally added or removed endpoints, update this test."
     )
 

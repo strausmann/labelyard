@@ -40,11 +40,11 @@
 /website/src/content/docs/developers/     @strausmann
 /website/src/content/docs/de/developers/  @strausmann
 
-# Dependency manifests and lockfiles have no code owner: Dependabot patch and
-# minor updates are approved and auto-merged by dependabot-auto-merge.yml after
-# CI (incl. the licence gate) is green. Major updates are never auto-merged.
-# Dependabot updates to workflows (.github/) and to the Dockerfile base image
-# stay owned and need the maintainer.
+# Dependency manifests and lockfiles have no code owner: Renovate merges their
+# patch and minor updates itself once every check (incl. the licence gate) is
+# green (renovate.json). Major updates are never auto-merged. Updates to
+# workflows and the release toolchain (.github/), the Dockerfile base image and
+# renovate.json stay owned and need the maintainer.
 /package.json
 /backend/pyproject.toml
 /frontend/package.json

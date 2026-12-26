@@ -172,3 +172,10 @@ definition_en = "The secret that lets a program call the API."
 definition_de = "Das Geheimnis, mit dem ein Programm die API aufruft."
 reject_en = ["API-Key"]
 reject_de = ["API-Key"]
+
+[[term]]
+id = "asset-checked-out-to"
+en = "assigned to"
+de = "ausgegeben an"
+definition_en = "Applies to assets in Snipe-IT only, not a general pair of words: the person an asset is checked out to (German: ausgegeben an). Anything else that is given to a person, such as a Grocy chore, is assigned (German: zugewiesen)."
+definition_de = "Gilt nur für Assets in Snipe-IT, kein allgemeines Wortpaar: die Person, an die ein Asset ausgegeben ist (englisch: assigned to). Alles andere, das einer Person gegeben wird, etwa eine Hausarbeit aus Grocy, wird zugewiesen (englisch: assigned)."

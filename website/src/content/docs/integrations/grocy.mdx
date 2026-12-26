@@ -88,3 +88,29 @@ The hub refuses a label with `503` when the sheet type is not set, no longer exi
 
 If you print onto the same sheet from the print page while a Grocy label is on its way, the hub plans again. A print that sent its preview may then answer that the plan has changed: check the preview and print again.
 
+
+## Search and list
+
+Open the Grocy list in Labelyard and type into the search box. The hub asks Grocy for the products whose **barcode** is exactly what you typed, then for the products whose **name** contains it, and shows them as one list with one total. A blank search lists every product by name. Grocy does not count its answer, so the hub reads the matching products page by page, up to 1000, and counts them; if there are more, the list says so and shows the first 1000.
+
+Each row shows the product's name, its location and the stock with its unit (for example "2 Packs"), with the product's picture when Grocy has one. A product without stock still shows, just without those two facts.
+
+The name search is literal: `%` and `_` in what you type are ordinary characters, although Grocy's own filter treats them as wildcards (the hub drops the extra matches). Grocy folds upper and lower case only for plain A-Z; the hub also asks for the lower-case and capitalised forms of a search with umlauts, so `äpfel` finds `Äpfel`. A product name saved in decomposed Unicode form (a letter plus a separate accent; rare, since typed names are composed) may be missed by the search.
+
+The pictures are fetched by the hub with the same API key. The hub asks Grocy for `/api/files/productpictures/<file name in base64>`. A file name whose base64 form contains a `/` cannot be fetched safely (the picture route takes the name as one path segment); that product shows no picture.
+
+A product number such as `42`, or a link to a product page under the **Public web address**, is recognised as that product. A barcode is not taken for a product number: the search finds it.
+
+The API key needs only read access: the hub sends nothing but `GET` requests to Grocy.
+
+From a script, `GET /api/v1/lookup/grocy?q=…` lists or searches. See the [API reference](/developers/api/).
+
+## Item details
+
+`GET /api/v1/lookup/grocy/{id}/details` answers the facts of one product for the item page: its name, product group, location, the stock with its unit (for example "2 Packs"), the default best-before time (the number of days as text, for example `"30"`, and `"-1"` for a product that does not spoil; the item page words it in your language) and its barcodes (at most 20). A fact Grocy has no value for is left out, and `image` says whether the product has a picture. `{id}` is a product number or a barcode.
+
+A product names no person, so nothing here depends on **Show person names**: the hub reads no user field, description or barcode note of the product. Batteries and chores keep their own small pages and are not part of the item details. The hub sends only `GET` requests, and an error from Grocy reaches you as a fixed text without Grocy's own message.
+
+## Chores: who does it next
+
+A scanned chore code opens a page with the chore's name, its last and next run and the user assigned to the next run. The user is a person, so the hub hides the name until an admin turns on **Show person names** in the **Item details** panel of **Settings > Integrations > Grocy**, below the connection and saved with the page's Save button (the setting `integrations.grocy.show_person_names`, off by default). While it is off the hub does not read the name from Grocy: `GET /api/v1/lookup/grocy/chores/{id}` answers `assigned_to: null` and `restricted: ["assigned_to"]`, and the name appears in no log line or error. A chore page that is already open in another browser tab or on another device keeps what it shows until it loads again; the page where you saved the switch drops the name at once.

@@ -7,7 +7,7 @@ import userEvent from "@testing-library/user-event";
 import { ComboBox, Input, Label, ListBox, ListBoxItem, Popover } from "react-aria-components";
 import { describe, expect, it, vi } from "vitest";
 import { i18n, initI18n } from "../../i18n";
-import { ModalDialog, SelectField } from "./controls";
+import { ModalDialog, SelectField, SwitchField } from "./controls";
 
 async function open(props: Partial<React.ComponentProps<typeof ModalDialog>> = {}, lang: "en" | "de" = "en") {
   await initI18n(lang);
@@ -147,5 +147,28 @@ describe("SelectField list placement", () => {
     } finally {
       Reflect.deleteProperty(window, "visualViewport");
     }
+  });
+});
+
+describe("SwitchField description", () => {
+  it("is the accessible description of the switch, so a screen reader reads it with the label", () => {
+    render(<SwitchField label="Show person names" isSelected={false} description="Off: names are hidden." />);
+    expect(screen.getByRole("switch", { name: "Show person names" })).toHaveAccessibleDescription("Off: names are hidden.");
+  });
+
+  it("gives every switch its own description, also with two on one page", () => {
+    render(
+      <>
+        <SwitchField label="First" isSelected description="About the first." />
+        <SwitchField label="Second" isSelected={false} description="About the second." />
+      </>,
+    );
+    expect(screen.getByRole("switch", { name: "First" })).toHaveAccessibleDescription("About the first.");
+    expect(screen.getByRole("switch", { name: "Second" })).toHaveAccessibleDescription("About the second.");
+  });
+
+  it("points nowhere when there is no description", () => {
+    render(<SwitchField label="Plain" isSelected={false} />);
+    expect(screen.getByRole("switch", { name: "Plain" })).not.toHaveAttribute("aria-describedby");
   });
 });

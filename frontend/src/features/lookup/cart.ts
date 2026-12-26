@@ -31,7 +31,16 @@ export interface CartItem {
  * An item to put into the print inbox. Without `content_type` and `copies` the hub applies the integration's own
  * default for the item (Kept: the format and copies of its kind); the client sends them only when a person chose.
  */
-export type AddItem = Omit<CartItem, "content_type" | "copies" | "layout"> & { content_type?: ContentType; copies?: number; layout?: KeptStyleLayout };
+export type AddItem = Omit<CartItem, "content_type" | "copies" | "layout"> & {
+  content_type?: ContentType;
+  copies?: number;
+  layout?: KeptStyleLayout;
+  /**
+   * The key of one press of an add button. A page that retries the same press passes the same key again, so the hub
+   * stores the line once even when the first request got through but its answer did not arrive. Left out, each call is its own press.
+   */
+  idempotency_key?: string;
+};
 
 /** Which entry of the cart: the same id can exist in two apps (Snipe-IT asset 7, Spoolman spool 7). */
 export type CartKey = Pick<CartItem, "app" | "id">;
@@ -87,8 +96,10 @@ export class BatchStatusError extends Error {
 
 export interface Cart {
   items: CartItem[];
-  /** Puts one more of the item into the print inbox (a fresh idempotency key per call: two clicks are two copies). */
+  /** Puts one more of the item into the print inbox (a fresh idempotency key per call, unless the call brings its press's key). */
   add(item: AddItem): Promise<void>;
+  /** Up to 50 lines in one request, all or none. */
+  addMany(items: readonly AddItem[]): Promise<void>;
   remove(key: CartKey): Promise<void>;
   /** Takes out the lines a print took; lines added meanwhile stay. */
   removeItems(list: readonly SubmittedLine[]): Promise<void>;
@@ -148,6 +159,7 @@ export function useCart(): Cart {
   return {
     items,
     add: mutations.add,
+    addMany: mutations.addMany,
     remove: (key) => mutations.remove(key),
     removeItems,
     setCopies: (key, copies) => mutations.setCopies(key, copies),

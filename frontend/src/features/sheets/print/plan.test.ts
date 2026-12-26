@@ -81,6 +81,15 @@ describe("judgeSheet", () => {
   it("a discarded sheet of another type is called discarded", () => {
     expect(judgeSheet(sheet({ state: "discarded", type_key: "other" }), "k")).toEqual({ kind: "discarded" });
   });
+
+  it("a sheet the ASN job printed takes no other label, however much room it has", () => {
+    expect(judgeSheet(sheet({ asn: true, total: 48, used: 17, free: 31 }), "k")).toEqual({ kind: "asn" });
+    expect(judgeSheet(sheet({ asn: true, type_key: "other" }), "k")).toEqual({ kind: "asn" });
+  });
+
+  it("a discarded ASN sheet is still called discarded", () => {
+    expect(judgeSheet(sheet({ asn: true, state: "discarded" }), "k")).toEqual({ kind: "discarded" });
+  });
 });
 
 describe("fittingFirst", () => {
@@ -93,6 +102,12 @@ describe("fittingFirst", () => {
       ["A", false],
       ["D", false],
     ]);
+  });
+
+  it("leaves out the sheets the ASN job printed: they take no other label", () => {
+    // The tightest fit would be the ASN sheet "T"; the chooser must never rank it, fits or not.
+    const result = fittingFirst([s("A", 12), sheetSummary("T", { total: 48, used: 38, free: 10, asn: true }), sheetSummary("U", { total: 48, used: 0, free: 3, asn: true })], 9);
+    expect(result.map((r) => r.sheet.code)).toEqual(["A"]);
   });
 });
 

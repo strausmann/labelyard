@@ -23,6 +23,39 @@
         "title": "AcceptRef",
         "type": "object"
       },
+      "AggregateSearch": {
+        "description": "The answer of ``GET /api/v1/lookup/search`` (#343, ADR 0079).",
+        "properties": {
+          "exact": {
+            "description": "The items that the recognised ids name, one per recognising integration",
+            "items": {
+              "$ref": "#/components/schemas/ExactHit"
+            },
+            "title": "Exact",
+            "type": "array"
+          },
+          "groups": {
+            "description": "One group per configured, searchable integration: the one with an exact match first, then in the order of the integration list",
+            "items": {
+              "$ref": "#/components/schemas/SearchGroup"
+            },
+            "title": "Groups",
+            "type": "array"
+          },
+          "query_is_exact_id": {
+            "description": "At least one integration recognises the text as one of its ids (whether or not the item exists)",
+            "title": "Query Is Exact Id",
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "query_is_exact_id",
+          "exact",
+          "groups"
+        ],
+        "title": "AggregateSearch",
+        "type": "object"
+      },
       "ApiKeyCreate": {
         "properties": {
           "allowed_printer_ids": {
@@ -274,6 +307,560 @@
           "notes"
         ],
         "title": "ApiKeyRead",
+        "type": "object"
+      },
+      "AsnJobIn": {
+        "additionalProperties": false,
+        "description": "The preview's request and the numbers the person saw.\n\n``previewed`` is validated by the job itself, before any request to Paperless, so a bad list\nis the fixed 422 ``asn_previewed_invalid`` and not a validation error of the framework.",
+        "properties": {
+          "complete": {
+            "default": false,
+            "description": "Fill the whole new sheet (`new`).",
+            "title": "Complete",
+            "type": "boolean"
+          },
+          "connection": {
+            "description": "The connection's identifier.",
+            "maxLength": 32,
+            "title": "Connection",
+            "type": "string"
+          },
+          "count": {
+            "anyOf": [
+              {
+                "maximum": 1000.0,
+                "minimum": 1.0,
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "How many labels (`new`, not complete).",
+            "title": "Count"
+          },
+          "mode": {
+            "description": "`new` sheet, or `use_up` a started ASN sheet.",
+            "enum": [
+              "new",
+              "use_up"
+            ],
+            "title": "Mode",
+            "type": "string"
+          },
+          "number_mode": {
+            "default": "fill_gaps",
+            "description": "Take the gaps first, or continue after the highest.",
+            "enum": [
+              "fill_gaps",
+              "continue"
+            ],
+            "title": "Number Mode",
+            "type": "string"
+          },
+          "previewed": {
+            "description": "The numbers of the preview, in the order of the cells: integers from 1 to 4294967295 inside the series' range, no duplicate, at most 1000. A list with fewer or more numbers than the cells to fill is `asn_preview_stale`.",
+            "items": {
+              "type": "integer"
+            },
+            "title": "Previewed",
+            "type": "array"
+          },
+          "printer_id": {
+            "description": "The page printer: its id or its slug.",
+            "maxLength": 100,
+            "title": "Printer Id",
+            "type": "string"
+          },
+          "series": {
+            "description": "The series the numbers are taken from.",
+            "format": "uuid",
+            "title": "Series",
+            "type": "string"
+          },
+          "sheet_id": {
+            "anyOf": [
+              {
+                "format": "uuid",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The sheet to use up (`use_up` only).",
+            "title": "Sheet Id"
+          },
+          "sheet_type": {
+            "description": "The sheet type's key.",
+            "maxLength": 64,
+            "title": "Sheet Type",
+            "type": "string"
+          }
+        },
+        "required": [
+          "connection",
+          "series",
+          "sheet_type",
+          "printer_id",
+          "mode",
+          "previewed"
+        ],
+        "title": "AsnJobIn",
+        "type": "object"
+      },
+      "AsnJobOut": {
+        "description": "What a started job answers: the page job of the sheet and the numbers it holds.",
+        "properties": {
+          "batch_id": {
+            "format": "uuid",
+            "title": "Batch Id",
+            "type": "string"
+          },
+          "numbers": {
+            "description": "The numbers of the labels, now held as `pending`.",
+            "items": {
+              "type": "integer"
+            },
+            "title": "Numbers",
+            "type": "array"
+          },
+          "pages": {
+            "description": "The page job, its sheet and cells.",
+            "items": {
+              "$ref": "#/components/schemas/PrintedPage"
+            },
+            "title": "Pages",
+            "type": "array"
+          }
+        },
+        "required": [
+          "batch_id",
+          "pages",
+          "numbers"
+        ],
+        "title": "AsnJobOut",
+        "type": "object"
+      },
+      "AsnLastKnown": {
+        "description": "The numbers of the last complete read of Paperless, for the page while it is down.",
+        "properties": {
+          "numbers": {
+            "$ref": "#/components/schemas/AsnNumbers",
+            "description": "The `fill_gaps` answer built from that read. What Paperless held is as it was at `read_at`; what the hub holds (`counts.printed`, `counts.lost`, the free list) is read from the database when this is answered, so a number the hub holds by now is not shown as free."
+          },
+          "read_at": {
+            "description": "When that read began (UTC). A read served from the client's 30 second cache is at most that much older. A request that joined a read that was already running reports the start of its own call, which is later than the read began by at most the length of that read. Show it with the numbers: they are not live.",
+            "title": "Read At",
+            "type": "string"
+          }
+        },
+        "required": [
+          "read_at",
+          "numbers"
+        ],
+        "title": "AsnLastKnown",
+        "type": "object"
+      },
+      "AsnLookupFailed": {
+        "description": "The 502 of ``GET /asn/numbers`` when Paperless does not answer (fixed text), with what the\npage may show instead: the last known numbers, marked with their time (mockup p4-07b).",
+        "properties": {
+          "detail": {
+            "$ref": "#/components/schemas/AsnLookupFailedBody"
+          }
+        },
+        "required": [
+          "detail"
+        ],
+        "title": "AsnLookupFailed",
+        "type": "object"
+      },
+      "AsnLookupFailedBody": {
+        "properties": {
+          "error_code": {
+            "const": "integration_lookup_failed",
+            "title": "Error Code",
+            "type": "string"
+          },
+          "error_detail": {
+            "$ref": "#/components/schemas/AsnLookupFailedDetail"
+          },
+          "error_message": {
+            "title": "Error Message",
+            "type": "string"
+          }
+        },
+        "required": [
+          "error_code",
+          "error_message",
+          "error_detail"
+        ],
+        "title": "AsnLookupFailedBody",
+        "type": "object"
+      },
+      "AsnLookupFailedDetail": {
+        "description": "What ``error_detail`` of a failed numbers read carries.",
+        "properties": {
+          "last_known": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/AsnLastKnown"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The last complete `fill_gaps` read of this series, or `null` when there is none (the hub keeps it in memory only, so a restart, a changed address, token or range and a deleted series leave none) or when the mode is `continue`."
+          }
+        },
+        "required": [
+          "last_known"
+        ],
+        "title": "AsnLookupFailedDetail",
+        "type": "object"
+      },
+      "AsnNumbers": {
+        "description": "The numbers of one series: counts, the free list of a mode and the stale list.",
+        "properties": {
+          "checked_at": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "When the read of the assigned numbers began (UTC): what the page shows as \"checked just now\" or \"checked 13:58\". A read served from the client's 30 second cache is at most that much older. `null` when no assigned number was read (`continue` reads only the highest row and compares nothing).",
+            "title": "Checked At"
+          },
+          "counts": {
+            "$ref": "#/components/schemas/NumberCounts"
+          },
+          "exhausted": {
+            "description": "True when this mode finds no free number at all. `continue` can be exhausted while `fill_gaps` still finds a gap below the highest number.",
+            "title": "Exhausted",
+            "type": "boolean"
+          },
+          "free": {
+            "$ref": "#/components/schemas/FreeNumbers",
+            "description": "The first `count` free numbers of the mode: the gaps as runs and, when the list reaches it, the open tail above the highest taken number."
+          },
+          "head": {
+            "description": "What precedes the number on the label, `ASN-GEM-` for example.",
+            "title": "Head",
+            "type": "string"
+          },
+          "highest": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The highest number held or assigned inside the series' range (the open tail begins after it); `null` when nothing in the range is taken.",
+            "title": "Highest"
+          },
+          "lost_numbers": {
+            "description": "The lost numbers, ascending, at most 1000 of them; `counts.lost` is the total, so a client knows when the list is cut. In `continue` mode nothing is compared with Paperless, so the list (like `counts.lost`) can name a number that Paperless holds by now; in `fill_gaps` such a number counts as assigned and is not listed.",
+            "items": {
+              "type": "integer"
+            },
+            "title": "Lost Numbers",
+            "type": "array"
+          },
+          "mode": {
+            "enum": [
+              "fill_gaps",
+              "continue"
+            ],
+            "title": "Mode",
+            "type": "string"
+          },
+          "padding": {
+            "title": "Padding",
+            "type": "integer"
+          },
+          "reconciled": {
+            "description": "True when the answer was compared with the assigned set of the range (`fill_gaps`): printed numbers found in Paperless were closed as `seen` first. `continue` reads only the highest row, so it compares nothing.",
+            "title": "Reconciled",
+            "type": "boolean"
+          },
+          "stale": {
+            "anyOf": [
+              {
+                "items": {
+                  "$ref": "#/components/schemas/StaleNumber"
+                },
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The printed numbers not seen for `stale_days` days, and, at once, the ones whose cell a person resolved as not printed (`reason`): those first, then the oldest first. Only reliable when `reconciled` is true: `continue` compares nothing, so it answers `null`; read the list in the `fill_gaps` mode.",
+            "title": "Stale"
+          },
+          "stale_days": {
+            "description": "The connection's limit in days.",
+            "title": "Stale Days",
+            "type": "integer"
+          },
+          "stale_total": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "All stale numbers; `stale` lists the reported ones and the oldest of the rest. `null` like `stale`.",
+            "title": "Stale Total"
+          },
+          "state": {
+            "const": "ready",
+            "default": "ready",
+            "title": "State",
+            "type": "string"
+          }
+        },
+        "required": [
+          "mode",
+          "reconciled",
+          "exhausted",
+          "counts",
+          "highest",
+          "lost_numbers",
+          "checked_at",
+          "free",
+          "head",
+          "padding",
+          "stale",
+          "stale_total",
+          "stale_days"
+        ],
+        "title": "AsnNumbers",
+        "type": "object"
+      },
+      "AsnPreview": {
+        "description": "The numbers a job would take, typed: never a sentence (the client composes the text from\nthe runs, ``head`` and ``padding``).",
+        "properties": {
+          "count": {
+            "description": "How many numbers (and labels).",
+            "title": "Count",
+            "type": "integer"
+          },
+          "ends_at": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The last number of the list; `null` when empty.",
+            "title": "Ends At"
+          },
+          "free": {
+            "$ref": "#/components/schemas/FreeNumbers",
+            "description": "The numbers as runs and an open tail."
+          },
+          "head": {
+            "description": "The start of every label text: instance prefix and marker.",
+            "title": "Head",
+            "type": "string"
+          },
+          "highest": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The highest number held or assigned in the range; `null` when none.",
+            "title": "Highest"
+          },
+          "numbers": {
+            "description": "The numbers in the order of the cells.",
+            "items": {
+              "type": "integer"
+            },
+            "title": "Numbers",
+            "type": "array"
+          },
+          "padding": {
+            "description": "Digits of a written number (zero padded).",
+            "title": "Padding",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "numbers",
+          "count",
+          "free",
+          "head",
+          "padding",
+          "ends_at",
+          "highest"
+        ],
+        "title": "AsnPreview",
+        "type": "object"
+      },
+      "AsnPreviewIn": {
+        "additionalProperties": false,
+        "description": "What a person chose: the series, the sheet, the printer and how many labels.\n\n``new`` prepares a fresh sheet of ``sheet_type``: ``count`` labels, or ``complete`` for every\nfree cell (the cell of the sheet ID is not one of them). ``use_up`` fills exactly the free\ncells of the started ASN sheet ``sheet_id`` (of ``sheet_type``).",
+        "properties": {
+          "complete": {
+            "default": false,
+            "description": "Fill the whole new sheet (`new`).",
+            "title": "Complete",
+            "type": "boolean"
+          },
+          "connection": {
+            "description": "The connection's identifier.",
+            "maxLength": 32,
+            "title": "Connection",
+            "type": "string"
+          },
+          "count": {
+            "anyOf": [
+              {
+                "maximum": 1000.0,
+                "minimum": 1.0,
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "How many labels (`new`, not complete).",
+            "title": "Count"
+          },
+          "mode": {
+            "description": "`new` sheet, or `use_up` a started ASN sheet.",
+            "enum": [
+              "new",
+              "use_up"
+            ],
+            "title": "Mode",
+            "type": "string"
+          },
+          "number_mode": {
+            "default": "fill_gaps",
+            "description": "Take the gaps first, or continue after the highest.",
+            "enum": [
+              "fill_gaps",
+              "continue"
+            ],
+            "title": "Number Mode",
+            "type": "string"
+          },
+          "printer_id": {
+            "description": "The page printer: its id or its slug.",
+            "maxLength": 100,
+            "title": "Printer Id",
+            "type": "string"
+          },
+          "series": {
+            "description": "The series the numbers are taken from.",
+            "format": "uuid",
+            "title": "Series",
+            "type": "string"
+          },
+          "sheet_id": {
+            "anyOf": [
+              {
+                "format": "uuid",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The sheet to use up (`use_up` only).",
+            "title": "Sheet Id"
+          },
+          "sheet_type": {
+            "description": "The sheet type's key.",
+            "maxLength": 64,
+            "title": "Sheet Type",
+            "type": "string"
+          }
+        },
+        "required": [
+          "connection",
+          "series",
+          "sheet_type",
+          "printer_id",
+          "mode"
+        ],
+        "title": "AsnPreviewIn",
+        "type": "object"
+      },
+      "AsnReading": {
+        "description": "The answer (HTTP 202) while a long read of Paperless still runs: ask again.",
+        "properties": {
+          "state": {
+            "const": "reading",
+            "default": "reading",
+            "title": "State",
+            "type": "string"
+          }
+        },
+        "title": "AsnReading",
+        "type": "object"
+      },
+      "AsnSheetRow": {
+        "description": "A sheet the ASN job printed that still has room: what \"use up a started sheet\" offers.",
+        "properties": {
+          "code": {
+            "description": "The sheet's code, for example `L4731REV-0004`.",
+            "title": "Code",
+            "type": "string"
+          },
+          "free_cells": {
+            "description": "Cells that are not used, reserved or unconfirmed.",
+            "title": "Free Cells",
+            "type": "integer"
+          },
+          "id": {
+            "description": "The sheet's id, what a job's `sheet_id` names.",
+            "format": "uuid",
+            "title": "Id",
+            "type": "string"
+          },
+          "last_printed_at": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "When a label of this sheet last printed; `null` while none has.",
+            "title": "Last Printed At"
+          },
+          "total_cells": {
+            "description": "Cells of the sheet's pinned type version.",
+            "title": "Total Cells",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "id",
+          "code",
+          "free_cells",
+          "total_cells",
+          "last_printed_at"
+        ],
+        "title": "AsnSheetRow",
         "type": "object"
       },
       "BackingDesignCreate": {
@@ -2777,6 +3364,318 @@
         "title": "Condition",
         "type": "object"
       },
+      "ConnectionCreate": {
+        "additionalProperties": false,
+        "properties": {
+          "name": {
+            "maxLength": 64,
+            "minLength": 1,
+            "title": "Name",
+            "type": "string"
+          },
+          "prefix": {
+            "default": "ASN",
+            "maxLength": 64,
+            "title": "Prefix",
+            "type": "string"
+          },
+          "slug": {
+            "description": "Lower case letters, digits and hyphens; never changes.",
+            "maxLength": 32,
+            "title": "Slug",
+            "type": "string"
+          },
+          "stale_days": {
+            "default": 30,
+            "title": "Stale Days",
+            "type": "integer"
+          },
+          "timeout": {
+            "default": 5.0,
+            "title": "Timeout",
+            "type": "number"
+          },
+          "token": {
+            "description": "The Paperless API token. Sent to the connection's address only; never returned.",
+            "maxLength": 4096,
+            "title": "Token",
+            "type": "string",
+            "writeOnly": true
+          },
+          "url": {
+            "maxLength": 2048,
+            "title": "Url",
+            "type": "string"
+          }
+        },
+        "required": [
+          "slug",
+          "name",
+          "url",
+          "token"
+        ],
+        "title": "ConnectionCreate",
+        "type": "object"
+      },
+      "ConnectionDetail": {
+        "description": "A connection as an admin sees it: the address, never the token.",
+        "properties": {
+          "address_shared": {
+            "default": false,
+            "description": "True when another connection (the default one included) points to the same address. The numbers of the two are separate in the hub, so one number could be printed twice. A warning only: a settings change cannot be refused for this.",
+            "title": "Address Shared",
+            "type": "boolean"
+          },
+          "editable": {
+            "description": "False for `default`: its address, token and timeout are in the settings.",
+            "title": "Editable",
+            "type": "boolean"
+          },
+          "id": {
+            "description": "The identifier; `default` is the connection of the settings.",
+            "title": "Id",
+            "type": "string"
+          },
+          "name": {
+            "title": "Name",
+            "type": "string"
+          },
+          "prefix": {
+            "title": "Prefix",
+            "type": "string"
+          },
+          "series_count": {
+            "title": "Series Count",
+            "type": "integer"
+          },
+          "stale_days": {
+            "title": "Stale Days",
+            "type": "integer"
+          },
+          "state": {
+            "description": "The last known probe outcome (cached for a minute), or `checking` while none is known: a probe runs in the background, so this answer never waits for Paperless. Ask again until it is not `checking`.",
+            "enum": [
+              "connected",
+              "not_configured",
+              "access_denied",
+              "not_reachable",
+              "error",
+              "checking"
+            ],
+            "title": "State",
+            "type": "string"
+          },
+          "timeout": {
+            "title": "Timeout",
+            "type": "number"
+          },
+          "token_state": {
+            "enum": [
+              "ok",
+              "not_set",
+              "undecryptable"
+            ],
+            "title": "Token State",
+            "type": "string"
+          },
+          "url": {
+            "title": "Url",
+            "type": "string"
+          },
+          "visibility": {
+            "anyOf": [
+              {
+                "enum": [
+                  "ok",
+                  "hidden_documents",
+                  "unverified"
+                ],
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Set when the probe connected: whether the token's user sees every document. A warning only; it never changes `state`.",
+            "title": "Visibility"
+          }
+        },
+        "required": [
+          "id",
+          "name",
+          "prefix",
+          "state",
+          "series_count",
+          "url",
+          "timeout",
+          "stale_days",
+          "token_state",
+          "editable"
+        ],
+        "title": "ConnectionDetail",
+        "type": "object"
+      },
+      "ConnectionPatch": {
+        "additionalProperties": false,
+        "description": "The fields that are sent replace the stored ones; a changed address needs the token.",
+        "properties": {
+          "name": {
+            "anyOf": [
+              {
+                "maxLength": 64,
+                "minLength": 1,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Name"
+          },
+          "prefix": {
+            "anyOf": [
+              {
+                "maxLength": 64,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Prefix"
+          },
+          "slug": {
+            "anyOf": [
+              {
+                "maxLength": 32,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Refused unless it equals the stored identifier: it never changes.",
+            "title": "Slug"
+          },
+          "stale_days": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Stale Days"
+          },
+          "timeout": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Timeout"
+          },
+          "token": {
+            "anyOf": [
+              {
+                "maxLength": 4096,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The Paperless API token. Sent to the connection's address only; never returned.",
+            "title": "Token",
+            "writeOnly": true
+          },
+          "url": {
+            "anyOf": [
+              {
+                "maxLength": 2048,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Url"
+          }
+        },
+        "title": "ConnectionPatch",
+        "type": "object"
+      },
+      "ConnectionView": {
+        "description": "A connection as a print key sees it: no address, no token, no reason of a failed probe.",
+        "properties": {
+          "address_shared": {
+            "default": false,
+            "description": "True when another connection (the default one included) points to the same address. The numbers of the two are separate in the hub, so one number could be printed twice. A warning only: a settings change cannot be refused for this.",
+            "title": "Address Shared",
+            "type": "boolean"
+          },
+          "id": {
+            "description": "The identifier; `default` is the connection of the settings.",
+            "title": "Id",
+            "type": "string"
+          },
+          "name": {
+            "title": "Name",
+            "type": "string"
+          },
+          "prefix": {
+            "title": "Prefix",
+            "type": "string"
+          },
+          "series_count": {
+            "title": "Series Count",
+            "type": "integer"
+          },
+          "state": {
+            "description": "The last known probe outcome (cached for a minute), or `checking` while none is known: a probe runs in the background, so this answer never waits for Paperless. Ask again until it is not `checking`.",
+            "enum": [
+              "connected",
+              "not_configured",
+              "access_denied",
+              "not_reachable",
+              "error",
+              "checking"
+            ],
+            "title": "State",
+            "type": "string"
+          },
+          "visibility": {
+            "anyOf": [
+              {
+                "enum": [
+                  "ok",
+                  "hidden_documents",
+                  "unverified"
+                ],
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Set when the probe connected: whether the token's user sees every document. A warning only; it never changes `state`.",
+            "title": "Visibility"
+          }
+        },
+        "required": [
+          "id",
+          "name",
+          "prefix",
+          "state",
+          "series_count"
+        ],
+        "title": "ConnectionView",
+        "type": "object"
+      },
       "ContentType": {
         "description": "Tape-independent semantic content types for label rendering.\n\nA Spoolman spool has three layouts: ``spool_classic``, ``spool_tower`` and ``spool_swatch``;\non P-touch tape below 12 mm ``spool_line`` and ``spool_two_lines``; without spool data\n``spool_basic``.",
         "enum": [
@@ -2967,6 +3866,115 @@
           "detail"
         ],
         "title": "ErrorEnvelope",
+        "type": "object"
+      },
+      "ExactHit": {
+        "description": "The item an id names, with the integration it belongs to (a hit alone does not say).",
+        "properties": {
+          "app": {
+            "description": "The integration the item belongs to",
+            "title": "App",
+            "type": "string"
+          },
+          "colors": {
+            "description": "Spools only: the filament colours as RRGGBB codes (several: multi-colour)",
+            "items": {
+              "type": "string"
+            },
+            "title": "Colors",
+            "type": "array"
+          },
+          "detail": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "One line of context from the integration (for a spool: its material)",
+            "title": "Detail"
+          },
+          "facts": {
+            "description": "Facts that help to recognise the item before printing",
+            "items": {
+              "$ref": "#/components/schemas/Fact"
+            },
+            "title": "Facts",
+            "type": "array"
+          },
+          "id": {
+            "description": "The identifier the item lookup and the batch print take",
+            "title": "Id",
+            "type": "string"
+          },
+          "image": {
+            "default": false,
+            "description": "The item has a picture at the image route",
+            "title": "Image",
+            "type": "boolean"
+          },
+          "kind": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "What the item is (asset, location, product, ...), if the app has kinds",
+            "title": "Kind"
+          },
+          "location": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Where the item is, if the app knows",
+            "title": "Location"
+          },
+          "name": {
+            "description": "The item's name, the same title its label carries",
+            "title": "Name",
+            "type": "string"
+          },
+          "remaining_g": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Spools only: the filament left on the spool, in grams",
+            "title": "Remaining G"
+          },
+          "url": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The item's page under the integration's web address; null without one",
+            "title": "Url"
+          }
+        },
+        "required": [
+          "id",
+          "name",
+          "app"
+        ],
+        "title": "ExactHit",
         "type": "object"
       },
       "ExpectedPageModel": {
@@ -3355,6 +4363,36 @@
         "title": "FitResponse",
         "type": "object"
       },
+      "FreeNumbers": {
+        "description": "A list of numbers as typed runs and an optional open tail: never a sentence.\n\nThe frontend composes the text in the user's language from the runs, the label head and the\npadding, for example ``ASN00107, 00112, 00118-00121, then from 00461``.",
+        "properties": {
+          "open_from": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "`and then everything from this number on` (the part above the highest taken number of the range); `null` when the list never reaches it.",
+            "title": "Open From"
+          },
+          "runs": {
+            "items": {
+              "$ref": "#/components/schemas/NumberRun"
+            },
+            "title": "Runs",
+            "type": "array"
+          }
+        },
+        "required": [
+          "runs",
+          "open_from"
+        ],
+        "title": "FreeNumbers",
+        "type": "object"
+      },
       "GeometryMm": {
         "additionalProperties": false,
         "properties": {
@@ -3634,7 +4672,7 @@
                 "type": "null"
               }
             ],
-            "description": "Display name of the user assigned to the next run, if Grocy returns one",
+            "description": "Display name of the user assigned to the next run, if Grocy returns one; null while `integrations.grocy.show_person_names` is off (ADR 0080), then `restricted` names it",
             "title": "Assigned To"
           },
           "description": {
@@ -3684,6 +4722,14 @@
             ],
             "description": "When it is estimated to be done next; null when it is not scheduled. Grocy's local time, without a time zone offset; null when Grocy has no such date.",
             "title": "Next Estimated Execution"
+          },
+          "restricted": {
+            "description": "Fields left out because they name a person and the switch is off",
+            "items": {
+              "type": "string"
+            },
+            "title": "Restricted",
+            "type": "array"
           },
           "url": {
             "anyOf": [
@@ -5949,6 +6995,13 @@
             "title": "Name",
             "type": "string"
           },
+          "person_facts": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Person Facts",
+            "type": "array"
+          },
           "search": {
             "default": false,
             "title": "Search",
@@ -6229,6 +7282,46 @@
           "uri"
         ],
         "title": "IppConnection",
+        "type": "object"
+      },
+      "ItemDetails": {
+        "description": "What the item page shows: title, kind, facts, whether a picture exists.",
+        "properties": {
+          "fields": {
+            "items": {
+              "$ref": "#/components/schemas/Fact"
+            },
+            "title": "Fields",
+            "type": "array"
+          },
+          "image": {
+            "description": "The item has a picture at the image route",
+            "title": "Image",
+            "type": "boolean"
+          },
+          "kind": {
+            "title": "Kind",
+            "type": "string"
+          },
+          "restricted": {
+            "description": "Keys of facts left out because the caller may not see them",
+            "items": {
+              "type": "string"
+            },
+            "title": "Restricted",
+            "type": "array"
+          },
+          "title": {
+            "title": "Title",
+            "type": "string"
+          }
+        },
+        "required": [
+          "title",
+          "kind",
+          "image"
+        ],
+        "title": "ItemDetails",
         "type": "object"
       },
       "JobRead": {
@@ -6734,6 +7827,62 @@
         "title": "LayoutDefault",
         "type": "object"
       },
+      "LocationAssetsPage": {
+        "description": "One page of the assets at a Snipe-IT location (1.9.0 P4 Task 10, #236).\n\n``sublocations`` are the locations named ``<code>-...`` (at most 200), always listed;\n``items`` also holds their assets only when asked for. ``truncated`` says that a bound\n(200 child locations, 1000 assets) or a read limit cut the answer.",
+        "properties": {
+          "items": {
+            "items": {
+              "$ref": "#/components/schemas/LookupHit"
+            },
+            "title": "Items",
+            "type": "array"
+          },
+          "location": {
+            "$ref": "#/components/schemas/LookupHit"
+          },
+          "page": {
+            "description": "The page asked for, from 1",
+            "minimum": 1.0,
+            "title": "Page",
+            "type": "integer"
+          },
+          "page_size": {
+            "maximum": 100.0,
+            "minimum": 1.0,
+            "title": "Page Size",
+            "type": "integer"
+          },
+          "sublocations": {
+            "items": {
+              "$ref": "#/components/schemas/LookupHit"
+            },
+            "title": "Sublocations",
+            "type": "array"
+          },
+          "total": {
+            "description": "How many assets were read, over all pages",
+            "minimum": 0.0,
+            "title": "Total",
+            "type": "integer"
+          },
+          "truncated": {
+            "default": false,
+            "description": "Child locations or assets beyond the read bounds exist",
+            "title": "Truncated",
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "location",
+          "sublocations",
+          "items",
+          "page",
+          "page_size",
+          "total"
+        ],
+        "title": "LocationAssetsPage",
+        "type": "object"
+      },
       "LogCorrection": {
         "description": "The calibration history entry in effect; ``null`` once retention dropped it.",
         "properties": {
@@ -7151,7 +8300,7 @@
           },
           "truncated": {
             "default": false,
-            "description": "The search read only the newest items of a very large collection: older ones can match without being counted",
+            "description": "Only a part of the items was read: others can match without being counted",
             "title": "Truncated",
             "type": "boolean"
           }
@@ -7715,6 +8864,145 @@
         "title": "NextCode",
         "type": "object"
       },
+      "NumberChange": {
+        "description": "What mark lost or release did to one number.",
+        "properties": {
+          "cell": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The cell of the label on that sheet.",
+            "title": "Cell"
+          },
+          "changed": {
+            "description": "False when the number already was in that state (the repeat is safe).",
+            "title": "Changed",
+            "type": "boolean"
+          },
+          "number": {
+            "title": "Number",
+            "type": "integer"
+          },
+          "sheet_code": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The sheet the label is on (kept when the sheet was purged), so the page can say where it is without asking again.",
+            "title": "Sheet Code"
+          },
+          "state": {
+            "enum": [
+              "lost",
+              "released"
+            ],
+            "title": "State",
+            "type": "string"
+          }
+        },
+        "required": [
+          "number",
+          "state",
+          "changed",
+          "sheet_code",
+          "cell"
+        ],
+        "title": "NumberChange",
+        "type": "object"
+      },
+      "NumberCounts": {
+        "description": "The sets of one series range, each number in exactly one of them.\n\n`assigned` counts what Paperless holds in the range and the `seen` numbers of the hub (a\ndocument that was deleted later still holds its number). `printed` counts the numbers that\nare reserved or printed and not yet scanned (`pending` and `printed` rows): held, never\nfree. `lost` never comes back. `free` is the rest of the range.",
+        "properties": {
+          "assigned": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "`null` for `continue`: that mode reads only the highest number.",
+            "title": "Assigned"
+          },
+          "free": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "`null` for `continue`, like `assigned`.",
+            "title": "Free"
+          },
+          "gaps": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "How many of the free numbers lie below the highest taken number (the real gaps; the rest is the open tail above it). `null` for `continue`, like `free`.",
+            "title": "Gaps"
+          },
+          "lost": {
+            "description": "All lost numbers; `lost_numbers` lists the lowest of them.",
+            "title": "Lost",
+            "type": "integer"
+          },
+          "printed": {
+            "title": "Printed",
+            "type": "integer"
+          },
+          "printed_sheets": {
+            "description": "On how many sheets the `printed` numbers were printed: the distinct sheet codes of those numbers. A sheet that was purged still counts (its code stays on the number and its labels may still exist); a number without a sheet code counts for none.",
+            "title": "Printed Sheets",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "assigned",
+          "printed",
+          "lost",
+          "free",
+          "gaps",
+          "printed_sheets"
+        ],
+        "title": "NumberCounts",
+        "type": "object"
+      },
+      "NumberRun": {
+        "description": "Neighbouring numbers ``first`` to ``last``, both included (one number: ``first == last``).",
+        "properties": {
+          "first": {
+            "title": "First",
+            "type": "integer"
+          },
+          "last": {
+            "title": "Last",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "first",
+          "last"
+        ],
+        "title": "NumberRun",
+        "type": "object"
+      },
       "OperatorRead": {
         "properties": {
           "name": {
@@ -8074,6 +9362,92 @@
           }
         },
         "title": "PlacementInModel",
+        "type": "object"
+      },
+      "PrefixCheck": {
+        "description": "What the badge \"Paperless prefix\" shows: the prefix of the connection, the one Paperless\nexpects and whether a person confirmed an unreadable one.",
+        "properties": {
+          "checked_at": {
+            "description": "When Paperless answered (UTC); every call reads Paperless live. A page that shows the age of the answer keeps `checked_at` and computes the age itself: it does not poll to refresh it, each call is one request to Paperless.",
+            "title": "Checked At",
+            "type": "string"
+          },
+          "configured": {
+            "description": "The prefix of the connection: what the labels carry.",
+            "title": "Configured",
+            "type": "string"
+          },
+          "confirmed": {
+            "description": "A confirmation of exactly this prefix at this address is recorded and counts. Only ever true for `cannot_be_checked`: a `match` and a `mismatch` need or allow none (a check that sees them deletes the stored confirmation). The ASN job asks for a confirmation only while the state is `cannot_be_checked`.",
+            "title": "Confirmed",
+            "type": "boolean"
+          },
+          "expected": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The prefix Paperless expects, read from its configuration: set in its admin, or the built-in `ASN` when the environment variable is not named there. `null` when it cannot be read (the variable is named, the token may not view the configuration, an older Paperless, or an answer that is no text), and `null` for `mismatch_kind` `not_writable` (the foreign text is not echoed). Text of another system: show it as text; it is at most 32 printable ASCII characters.",
+            "title": "Expected"
+          },
+          "mismatch_kind": {
+            "anyOf": [
+              {
+                "enum": [
+                  "different",
+                  "not_writable"
+                ],
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Only for `mismatch`, else `null`. `different`: Paperless uses another prefix and `expected` names it. `not_writable`: Paperless uses a prefix that Labelyard can never print (not 1 to 32 visible ASCII characters), `expected` is `null`. The page writes the sentence for each; the backend sends none. Neither is ever confirmed.",
+            "title": "Mismatch Kind"
+          },
+          "state": {
+            "description": "`match`, `mismatch` (`mismatch_kind` says which) or `cannot_be_checked` (`expected` is `null`: the person confirms the prefix by hand).",
+            "enum": [
+              "match",
+              "mismatch",
+              "cannot_be_checked"
+            ],
+            "title": "State",
+            "type": "string"
+          }
+        },
+        "required": [
+          "configured",
+          "expected",
+          "state",
+          "mismatch_kind",
+          "confirmed",
+          "checked_at"
+        ],
+        "title": "PrefixCheck",
+        "type": "object"
+      },
+      "PrefixConfirmIn": {
+        "additionalProperties": false,
+        "description": "The body of a confirmation: the prefix the person saw, so that a prefix that changed\nmeanwhile is refused instead of confirming another value.",
+        "properties": {
+          "prefix": {
+            "description": "The `configured` prefix of the answer the person looked at.",
+            "maxLength": 32,
+            "minLength": 1,
+            "title": "Prefix",
+            "type": "string"
+          }
+        },
+        "required": [
+          "prefix"
+        ],
+        "title": "PrefixConfirmIn",
         "type": "object"
       },
       "PreprintPresetCreate": {
@@ -9593,6 +10967,106 @@
         "title": "PrinterUpdatePayload",
         "type": "object"
       },
+      "ProbeAnswer": {
+        "properties": {
+          "detail": {
+            "description": "A short fixed text; it never carries the address.",
+            "title": "Detail",
+            "type": "string"
+          },
+          "outcome": {
+            "enum": [
+              "connected",
+              "not_configured",
+              "access_denied",
+              "not_reachable",
+              "error"
+            ],
+            "title": "Outcome",
+            "type": "string"
+          },
+          "status": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The HTTP status Paperless answered, when it did.",
+            "title": "Status"
+          },
+          "visibility": {
+            "anyOf": [
+              {
+                "enum": [
+                  "ok",
+                  "hidden_documents",
+                  "unverified"
+                ],
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Visibility"
+          }
+        },
+        "required": [
+          "outcome",
+          "status",
+          "detail"
+        ],
+        "title": "ProbeAnswer",
+        "type": "object"
+      },
+      "ProbeIn": {
+        "additionalProperties": false,
+        "description": "Unsaved values to test; what is left out is taken from the saved connection.\n\nThe saved token is only used with the saved address: another address needs a token here.",
+        "properties": {
+          "timeout": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Timeout"
+          },
+          "token": {
+            "anyOf": [
+              {
+                "maxLength": 4096,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The Paperless API token. Sent to the connection's address only; never returned.",
+            "title": "Token",
+            "writeOnly": true
+          },
+          "url": {
+            "anyOf": [
+              {
+                "maxLength": 2048,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Url"
+          }
+        },
+        "title": "ProbeIn",
+        "type": "object"
+      },
       "ProbeJobAccepted": {
         "properties": {
           "job_id": {
@@ -10656,6 +12130,20 @@
         "title": "RefreshSummaryRead",
         "type": "object"
       },
+      "ReleaseIn": {
+        "additionalProperties": false,
+        "description": "The body of a release: the person states that the old label is destroyed.",
+        "properties": {
+          "confirm_label_destroyed": {
+            "default": false,
+            "description": "Must be `true`: the old label may still exist, and a number printed twice makes one of its documents unfindable.",
+            "title": "Confirm Label Destroyed",
+            "type": "boolean"
+          }
+        },
+        "title": "ReleaseIn",
+        "type": "object"
+      },
       "RenderCheckItem": {
         "additionalProperties": false,
         "description": "One cart item: how it is drawn and which integration item feeds it.",
@@ -11547,6 +13035,313 @@
         "title": "SampleRead",
         "type": "object"
       },
+      "SearchGroup": {
+        "description": "One integration's answer to a search across integrations (#343).\n\nA failing integration is a group with a status, never an HTTP error: the others still\nanswer. ``total`` is what the integration reports for all pages, not the number of ``hits``.",
+        "properties": {
+          "app": {
+            "description": "The integration (the ``app`` of the lookup routes)",
+            "title": "App",
+            "type": "string"
+          },
+          "display_name": {
+            "description": "The integration's name for people",
+            "title": "Display Name",
+            "type": "string"
+          },
+          "hits": {
+            "description": "The first hits, in the integration's own ranking",
+            "items": {
+              "$ref": "#/components/schemas/LookupHit"
+            },
+            "title": "Hits",
+            "type": "array"
+          },
+          "more": {
+            "default": false,
+            "description": "``total`` is a lower bound (Kept does not count): show it as ``N+``",
+            "title": "More",
+            "type": "boolean"
+          },
+          "status": {
+            "description": "ok; unreachable (no connection); timeout (too slow, ``hits`` may be partial); error (anything else)",
+            "enum": [
+              "ok",
+              "unreachable",
+              "timeout",
+              "error"
+            ],
+            "title": "Status",
+            "type": "string"
+          },
+          "total": {
+            "description": "How many items match, or at least that many (``more``)",
+            "minimum": 0.0,
+            "title": "Total",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "app",
+          "display_name",
+          "total",
+          "hits",
+          "status"
+        ],
+        "title": "SearchGroup",
+        "type": "object"
+      },
+      "SeriesIn": {
+        "additionalProperties": false,
+        "description": "The body that creates a series, and the candidate :func:`validate_series` checks.",
+        "properties": {
+          "marker": {
+            "default": "",
+            "maxLength": 64,
+            "title": "Marker",
+            "type": "string"
+          },
+          "name": {
+            "maxLength": 64,
+            "minLength": 1,
+            "title": "Name",
+            "type": "string"
+          },
+          "padding": {
+            "title": "Padding",
+            "type": "integer"
+          },
+          "range_from": {
+            "title": "Range From",
+            "type": "integer"
+          },
+          "range_to": {
+            "title": "Range To",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "name",
+          "range_from",
+          "range_to",
+          "padding"
+        ],
+        "title": "SeriesIn",
+        "type": "object"
+      },
+      "SeriesPatch": {
+        "additionalProperties": false,
+        "description": "The body that changes a series: the fields that are sent replace the stored ones.",
+        "properties": {
+          "marker": {
+            "anyOf": [
+              {
+                "maxLength": 64,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Marker"
+          },
+          "name": {
+            "anyOf": [
+              {
+                "maxLength": 64,
+                "minLength": 1,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Name"
+          },
+          "padding": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Padding"
+          },
+          "range_from": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Range From"
+          },
+          "range_to": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Range To"
+          }
+        },
+        "title": "SeriesPatch",
+        "type": "object"
+      },
+      "SeriesRow": {
+        "description": "One series as the API returns it.\n\n``example`` is the label text of the 107th number of the range (or the last, in a shorter\nrange), built by the server with the connection's prefix: no client holds a copy of the\nlabel format.",
+        "properties": {
+          "example": {
+            "title": "Example",
+            "type": "string"
+          },
+          "id": {
+            "format": "uuid",
+            "title": "Id",
+            "type": "string"
+          },
+          "marker": {
+            "title": "Marker",
+            "type": "string"
+          },
+          "name": {
+            "title": "Name",
+            "type": "string"
+          },
+          "padding": {
+            "title": "Padding",
+            "type": "integer"
+          },
+          "range_from": {
+            "title": "Range From",
+            "type": "integer"
+          },
+          "range_to": {
+            "title": "Range To",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "id",
+          "name",
+          "marker",
+          "range_from",
+          "range_to",
+          "padding",
+          "example"
+        ],
+        "title": "SeriesRow",
+        "type": "object"
+      },
+      "SeriesSummary": {
+        "description": "What the series picker needs of one series, typed fields only.",
+        "properties": {
+          "continue_exhausted": {
+            "anyOf": [
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Nothing is left above the highest number of the range: `continue` has no number, though `fill_gaps` may still find a gap; `null` while `reading`.",
+            "title": "Continue Exhausted"
+          },
+          "exhausted": {
+            "anyOf": [
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "No free number in the range at all; `null` while `reading`.",
+            "title": "Exhausted"
+          },
+          "free_count": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "How many numbers of the range are free.",
+            "title": "Free Count"
+          },
+          "gaps": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "How many free numbers lie below the highest taken number (`0`: the series just continues); `null` while `reading`.",
+            "title": "Gaps"
+          },
+          "highest": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The highest number held or assigned in the range; `null` when none is, and while `reading`.",
+            "title": "Highest"
+          },
+          "next_free": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The lowest free number; `null` when none is left.",
+            "title": "Next Free"
+          },
+          "series_id": {
+            "format": "uuid",
+            "title": "Series Id",
+            "type": "string"
+          },
+          "state": {
+            "description": "`reading` while the read of the series' range still runs: the other fields are empty, ask again.",
+            "enum": [
+              "ready",
+              "reading"
+            ],
+            "title": "State",
+            "type": "string"
+          }
+        },
+        "required": [
+          "series_id",
+          "state",
+          "next_free",
+          "exhausted",
+          "continue_exhausted",
+          "free_count",
+          "gaps",
+          "highest"
+        ],
+        "title": "SeriesSummary",
+        "type": "object"
+      },
       "SessionInfo": {
         "properties": {
           "bootstrap": {
@@ -11909,6 +13704,12 @@
       "SheetCreated": {
         "description": "The response of ``POST /api/v1/sheets``: the sheet and the ID-only job of a cell sheet.",
         "properties": {
+          "asn": {
+            "default": false,
+            "description": "A sheet the Paperless ASN job printed. Only that job puts labels on it: every other print onto it answers 409 `sheet_reserved_for_asn`, and no automatic choice picks it. A hand mark on it is allowed. Sheets from before 1.9.0 are `false`.",
+            "title": "Asn",
+            "type": "boolean"
+          },
           "back_side_missing": {
             "description": "An active sheet whose wanted code on the back of the liner is not confirmed yet: `id_placement` `back_side` with `id_printed` false, or an extra code on the back that is `pending` (`back_side_state`). A sheet that never asked for a code on the back misses nothing.",
             "title": "Back Side Missing",
@@ -12491,6 +14292,12 @@
       },
       "SheetRead": {
         "properties": {
+          "asn": {
+            "default": false,
+            "description": "A sheet the Paperless ASN job printed. Only that job puts labels on it: every other print onto it answers 409 `sheet_reserved_for_asn`, and no automatic choice picks it. A hand mark on it is allowed. Sheets from before 1.9.0 are `false`.",
+            "title": "Asn",
+            "type": "boolean"
+          },
           "back_side_missing": {
             "description": "An active sheet whose wanted code on the back of the liner is not confirmed yet: `id_placement` `back_side` with `id_printed` false, or an extra code on the back that is `pending` (`back_side_state`). A sheet that never asked for a code on the back misses nothing.",
             "title": "Back Side Missing",
@@ -12669,6 +14476,12 @@
       },
       "SheetSummary": {
         "properties": {
+          "asn": {
+            "default": false,
+            "description": "A sheet the Paperless ASN job printed. Only that job puts labels on it: every other print onto it answers 409 `sheet_reserved_for_asn`, and no automatic choice picks it. A hand mark on it is allowed. Sheets from before 1.9.0 are `false`.",
+            "title": "Asn",
+            "type": "boolean"
+          },
           "back_side_missing": {
             "description": "An active sheet whose wanted code on the back of the liner is not confirmed yet: `id_placement` `back_side` with `id_printed` false, or an extra code on the back that is `pending` (`back_side_state`). A sheet that never asked for a code on the back misses nothing.",
             "title": "Back Side Missing",
@@ -14649,6 +16462,68 @@
           "type"
         ],
         "title": "SpoolmanWebhookPayload",
+        "type": "object"
+      },
+      "StaleNumber": {
+        "description": "A printed number that was not seen in Paperless for the connection's stale days.",
+        "properties": {
+          "cell": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The cell of the label on that sheet.",
+            "title": "Cell"
+          },
+          "days": {
+            "description": "Whole days since the number was recorded as printed.",
+            "title": "Days",
+            "type": "integer"
+          },
+          "number": {
+            "title": "Number",
+            "type": "integer"
+          },
+          "printed_at": {
+            "description": "When the hub recorded the number as printed (UTC): the date the list shows. It is the moment the job ended, not the moment the printer made the label (a number promoted by a restart or a discard carries that moment).",
+            "title": "Printed At",
+            "type": "string"
+          },
+          "reason": {
+            "description": "Why the number is listed. `not_scanned`: recorded as printed `stale_days` days ago and not seen in Paperless. `reported_not_printed`: listed at once, because a person resolved the cells of its page as not printed (the cell is free, the number is not: release it after destroying the label, or mark it lost). A purged sheet and a number without a sheet are `not_scanned`.",
+            "enum": [
+              "not_scanned",
+              "reported_not_printed"
+            ],
+            "title": "Reason",
+            "type": "string"
+          },
+          "sheet_code": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The code of the sheet the label is on; kept when the sheet was purged.",
+            "title": "Sheet Code"
+          }
+        },
+        "required": [
+          "number",
+          "sheet_code",
+          "cell",
+          "days",
+          "printed_at",
+          "reason"
+        ],
+        "title": "StaleNumber",
         "type": "object"
       },
       "StripMm": {
@@ -17998,6 +19873,24 @@
               }
             },
             "description": "`replay_not_possible`: no payload was stored, it was cut, or a field of it was replaced by the redaction."
+          },
+          "503": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SheetApiErrorResponse"
+                }
+              }
+            },
+            "description": "The hub was told to stop and takes no new print (`hub_stopping`); nothing was stored or printed. Ask again after the restart (`Retry-After`: 30 seconds).",
+            "headers": {
+              "Retry-After": {
+                "description": "Seconds to wait before asking again (30).",
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
           }
         },
         "security": [
@@ -18008,6 +19901,1683 @@
         "summary": "Replay a call that was refused for a configuration reason",
         "tags": [
           "admin"
+        ]
+      }
+    },
+    "/api/v1/asn/connections": {
+      "get": {
+        "description": "`default` first, then the others. Each carries its last known probe state (`checking` while\nnone is known: the answer never waits for Paperless, ask again), the visibility warning of a\nconnected probe, the `address_shared` warning and the number of its series; never an\naddress.",
+        "operationId": "list_connections_api_v1_asn_connections_get",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "items": {
+                    "$ref": "#/components/schemas/ConnectionView"
+                  },
+                  "title": "Response List Connections Api V1 Asn Connections Get",
+                  "type": "array"
+                }
+              }
+            },
+            "description": "Successful Response"
+          }
+        },
+        "security": [
+          {
+            "APIKeyHeader": []
+          }
+        ],
+        "summary": "List the Paperless connections",
+        "tags": [
+          "asn"
+        ]
+      },
+      "post": {
+        "operationId": "create_connection_api_v1_asn_connections_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ConnectionCreate"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ConnectionDetail"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SheetApiErrorResponse"
+                }
+              }
+            },
+            "description": "`paperless_connection_exists`: A connection with this identifier exists."
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SheetApiErrorResponse"
+                }
+              }
+            },
+            "description": "`asn_invalid_value`: A value of the request is not allowed. `paperless_connection_slug_reserved`: The identifier default is reserved for the connection of the settings. `paperless_connection_limit`: The hub holds the most connections it can. `paperless_connection_address_in_use`: Another connection already points to this address: every connection must be a different Paperless."
+          }
+        },
+        "security": [
+          {
+            "APIKeyHeader": []
+          }
+        ],
+        "summary": "Add a Paperless connection",
+        "tags": [
+          "asn"
+        ]
+      }
+    },
+    "/api/v1/asn/connections/{connection}": {
+      "delete": {
+        "operationId": "delete_connection_api_v1_asn_connections__connection__delete",
+        "parameters": [
+          {
+            "description": "The connection's identifier; `default` is the settings.",
+            "in": "path",
+            "name": "connection",
+            "required": true,
+            "schema": {
+              "description": "The connection's identifier; `default` is the settings.",
+              "maxLength": 64,
+              "title": "Connection",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "Successful Response"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SheetApiErrorResponse"
+                }
+              }
+            },
+            "description": "`paperless_connection_not_found`: Connection not found."
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SheetApiErrorResponse"
+                }
+              }
+            },
+            "description": "`paperless_connection_in_use`: The connection has series or reservations, or it is the default connection, and cannot be removed."
+          }
+        },
+        "security": [
+          {
+            "APIKeyHeader": []
+          }
+        ],
+        "summary": "Remove a Paperless connection that has no series and no reservations",
+        "tags": [
+          "asn"
+        ]
+      },
+      "get": {
+        "operationId": "get_connection_api_v1_asn_connections__connection__get",
+        "parameters": [
+          {
+            "description": "The connection's identifier; `default` is the settings.",
+            "in": "path",
+            "name": "connection",
+            "required": true,
+            "schema": {
+              "description": "The connection's identifier; `default` is the settings.",
+              "maxLength": 64,
+              "title": "Connection",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ConnectionDetail"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SheetApiErrorResponse"
+                }
+              }
+            },
+            "description": "`paperless_connection_not_found`: Connection not found."
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SheetApiErrorResponse"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "security": [
+          {
+            "APIKeyHeader": []
+          }
+        ],
+        "summary": "One Paperless connection with its address",
+        "tags": [
+          "asn"
+        ]
+      },
+      "patch": {
+        "description": "The fields that are sent replace the stored ones. A changed address (scheme, host, port or path) needs the token again. The identifier never changes.",
+        "operationId": "update_connection_api_v1_asn_connections__connection__patch",
+        "parameters": [
+          {
+            "description": "The connection's identifier; `default` is the settings.",
+            "in": "path",
+            "name": "connection",
+            "required": true,
+            "schema": {
+              "description": "The connection's identifier; `default` is the settings.",
+              "maxLength": 64,
+              "title": "Connection",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ConnectionPatch"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ConnectionDetail"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SheetApiErrorResponse"
+                }
+              }
+            },
+            "description": "`paperless_connection_not_found`: Connection not found."
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SheetApiErrorResponse"
+                }
+              }
+            },
+            "description": "`asn_write_conflict`: Another change got there first; try again."
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SheetApiErrorResponse"
+                }
+              }
+            },
+            "description": "`asn_invalid_value`: A value of the request is not allowed. `paperless_token_required`: The address changed: enter the token again so that it is only sent to the new address. `paperless_connection_address_in_use`: Another connection already points to this address: every connection must be a different Paperless. `paperless_connection_slug_immutable`: The identifier of a connection cannot be changed. `paperless_connection_default_in_settings`: The default connection is changed in the settings."
+          }
+        },
+        "security": [
+          {
+            "APIKeyHeader": []
+          }
+        ],
+        "summary": "Change a Paperless connection",
+        "tags": [
+          "asn"
+        ]
+      }
+    },
+    "/api/v1/asn/connections/{connection}/numbers/{number}/lost": {
+      "post": {
+        "description": "For a number whose label is printed and was not seen in Paperless. A lost number is held for good: no later job takes it and `release` does not free it. Paperless is asked about exactly this number first; when it holds it, the number is closed as `seen` and the call is `asn_number_state_conflict`. A `pending` number belongs to a running job, a `seen` one is assigned, a `released` one is free: all are `asn_number_state_conflict` with the state in `error_detail`. The same call again answers `changed: false`. Audited.",
+        "operationId": "mark_number_lost_api_v1_asn_connections__connection__numbers__number__lost_post",
+        "parameters": [
+          {
+            "description": "The connection's identifier; `default` is the settings.",
+            "in": "path",
+            "name": "connection",
+            "required": true,
+            "schema": {
+              "description": "The connection's identifier; `default` is the settings.",
+              "maxLength": 64,
+              "title": "Connection",
+              "type": "string"
+            }
+          },
+          {
+            "description": "The ASN: an integer from 1 to 4294967295.",
+            "in": "path",
+            "name": "number",
+            "required": true,
+            "schema": {
+              "description": "The ASN: an integer from 1 to 4294967295.",
+              "maximum": 4294967295,
+              "minimum": 1,
+              "title": "Number",
+              "type": "integer"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/NumberChange"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SheetApiErrorResponse"
+                }
+              }
+            },
+            "description": "`paperless_connection_not_found`: Connection not found. `asn_number_not_found`: Number not found."
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SheetApiErrorResponse"
+                }
+              }
+            },
+            "description": "`asn_number_state_conflict`: The number is in a state that does not allow this: a running job still holds it, Paperless has it, or it was settled the other way. `asn_busy`: The hub is reading other number ranges right now; ask again in a moment.",
+            "headers": {
+              "Retry-After": {
+                "description": "Seconds to wait before asking again (5).",
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SheetApiErrorResponse"
+                }
+              }
+            },
+            "description": "Validation Error"
+          },
+          "502": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SheetApiErrorResponse"
+                }
+              }
+            },
+            "description": "`integration_lookup_failed`: Paperless did not answer."
+          },
+          "503": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SheetApiErrorResponse"
+                }
+              }
+            },
+            "description": "`integration_not_configured`: Paperless is not configured."
+          }
+        },
+        "security": [
+          {
+            "APIKeyHeader": []
+          }
+        ],
+        "summary": "Mark a printed number lost: it is never used again",
+        "tags": [
+          "asn"
+        ]
+      }
+    },
+    "/api/v1/asn/connections/{connection}/numbers/{number}/release": {
+      "post": {
+        "description": "Makes the number free again. The old label may still exist, and a number printed twice makes one of its documents unfindable, so the body must carry `confirm_label_destroyed: true`; without it the call is refused (`asn_release_needs_confirmation`) and nothing is read or changed: the confirmation is checked before the connection or the number is looked up, so an unknown connection with no confirmation answers 422 and not 404. Paperless is asked about exactly this number first; when it holds it, the number is closed as `seen` and never freed. A `lost` number stays lost, a `pending` one belongs to a running job, a `seen` one is assigned: all are `asn_number_state_conflict` with the state in `error_detail`. The same call again answers `changed: false`, unless a new job took the number meanwhile. Audited.",
+        "operationId": "release_number_api_v1_asn_connections__connection__numbers__number__release_post",
+        "parameters": [
+          {
+            "description": "The connection's identifier; `default` is the settings.",
+            "in": "path",
+            "name": "connection",
+            "required": true,
+            "schema": {
+              "description": "The connection's identifier; `default` is the settings.",
+              "maxLength": 64,
+              "title": "Connection",
+              "type": "string"
+            }
+          },
+          {
+            "description": "The ASN: an integer from 1 to 4294967295.",
+            "in": "path",
+            "name": "number",
+            "required": true,
+            "schema": {
+              "description": "The ASN: an integer from 1 to 4294967295.",
+              "maximum": 4294967295,
+              "minimum": 1,
+              "title": "Number",
+              "type": "integer"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "anyOf": [
+                  {
+                    "$ref": "#/components/schemas/ReleaseIn"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "title": "Body"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/NumberChange"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SheetApiErrorResponse"
+                }
+              }
+            },
+            "description": "`paperless_connection_not_found`: Connection not found. `asn_number_not_found`: Number not found."
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SheetApiErrorResponse"
+                }
+              }
+            },
+            "description": "`asn_number_state_conflict`: The number is in a state that does not allow this: a running job still holds it, Paperless has it, or it was settled the other way. `asn_busy`: The hub is reading other number ranges right now; ask again in a moment.",
+            "headers": {
+              "Retry-After": {
+                "description": "Seconds to wait before asking again (5).",
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SheetApiErrorResponse"
+                }
+              }
+            },
+            "description": "`asn_release_needs_confirmation`: Confirm that the old label is destroyed before the number is released."
+          },
+          "502": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SheetApiErrorResponse"
+                }
+              }
+            },
+            "description": "`integration_lookup_failed`: Paperless did not answer."
+          },
+          "503": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SheetApiErrorResponse"
+                }
+              }
+            },
+            "description": "`integration_not_configured`: Paperless is not configured."
+          }
+        },
+        "security": [
+          {
+            "APIKeyHeader": []
+          }
+        ],
+        "summary": "Release a printed number after confirming that the old label is destroyed",
+        "tags": [
+          "asn"
+        ]
+      }
+    },
+    "/api/v1/asn/connections/{connection}/prefix-check": {
+      "get": {
+        "description": "The badge of the ASN job. `configured` is the prefix of the connection's labels; `expected` is what Paperless reports (`GET /api/config/`): the prefix set in its admin, or `ASN` when none is set and the environment variable is not named there. `state` is `match`, `mismatch` or `cannot_be_checked`: the variable is named, the token may not view the configuration, the Paperless is older, or the answer is no text (`expected` is then `null`). A `mismatch` has a `mismatch_kind`: `different` (both values are in the answer) or `not_writable` (Paperless uses a prefix Labelyard can never print, which is not 1 to 32 visible ASCII characters; `expected` is `null`, the text is not echoed). Neither is ever confirmed. For `cannot_be_checked` the first ASN job asks for a confirmation (`confirmed`, see the confirmation route). Paperless is asked live on every call; nothing is cached. The wait for a free lookup slot (at most 10 seconds, else `asn_busy`: Paperless was not asked) is apart from the read (at most 20 seconds, else `integration_lookup_failed`). A page that shows \"checked 2 minutes ago\" keeps `checked_at` of the answer and does not poll to refresh the age: each call is one request to Paperless. `expected` is text of another system: at most 32 printable ASCII characters, never logged.\n\nA check writes only this bookkeeping, idempotently: it deletes the stored confirmation when it sees `match` or `mismatch` (the confirmation was given for a prefix that could not be read), and when it sees `cannot_be_checked` it deletes a confirmation of another prefix or another address, so that moving away and back does not revive it. The one case left open: when the address of the `default` connection is edited in the settings and edited back and no check ran in between, the stored confirmation is again the one of exactly this prefix at exactly this address and counts.",
+        "operationId": "get_prefix_check_api_v1_asn_connections__connection__prefix_check_get",
+        "parameters": [
+          {
+            "description": "The connection's identifier; `default` is the settings.",
+            "in": "path",
+            "name": "connection",
+            "required": true,
+            "schema": {
+              "description": "The connection's identifier; `default` is the settings.",
+              "maxLength": 64,
+              "title": "Connection",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PrefixCheck"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SheetApiErrorResponse"
+                }
+              }
+            },
+            "description": "`paperless_connection_not_found`: Connection not found."
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SheetApiErrorResponse"
+                }
+              }
+            },
+            "description": "`asn_prefix_changed`: The prefix or the address of the connection changed meanwhile; check it again. `asn_busy`: The hub is reading other number ranges right now; ask again in a moment."
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SheetApiErrorResponse"
+                }
+              }
+            },
+            "description": "Validation Error"
+          },
+          "502": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SheetApiErrorResponse"
+                }
+              }
+            },
+            "description": "`integration_lookup_failed`: Paperless did not answer."
+          },
+          "503": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SheetApiErrorResponse"
+                }
+              }
+            },
+            "description": "`integration_not_configured`: Paperless is not configured."
+          }
+        },
+        "security": [
+          {
+            "APIKeyHeader": []
+          }
+        ],
+        "summary": "Compare the prefix of a connection with the one Paperless expects",
+        "tags": [
+          "asn"
+        ]
+      }
+    },
+    "/api/v1/asn/connections/{connection}/prefix-confirmation": {
+      "post": {
+        "description": "For a prefix that cannot be checked: the person confirms that the prefix they saw matches `PAPERLESS_CONSUMER_ASN_BARCODE_PREFIX`. The body carries that prefix (at most 32 characters, else 422); one that is not the connection's current prefix, or an address, prefix or client that changed while Paperless was asked or while the write waited for its lock, is refused (`asn_prefix_changed`) instead of confirming another value. A `mismatch`, also a prefix Labelyard cannot print (`not_writable`), is never confirmed (`asn_prefix_mismatch`, nothing is stored). When Paperless can be read and agrees (`match`) a POST stores nothing and the answer says `confirmed: false`: nobody was asked a question, and a stored row would count again the day the prefix cannot be read. The confirmation counts only while the prefix and the address of the connection are the ones it was given for; a later check that reads the prefix deletes it. The answer is the check, as the route above answers it, within the same bounds (`asn_busy`, `integration_lookup_failed`). Audited.",
+        "operationId": "confirm_prefix_api_v1_asn_connections__connection__prefix_confirmation_post",
+        "parameters": [
+          {
+            "description": "The connection's identifier; `default` is the settings.",
+            "in": "path",
+            "name": "connection",
+            "required": true,
+            "schema": {
+              "description": "The connection's identifier; `default` is the settings.",
+              "maxLength": 64,
+              "title": "Connection",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/PrefixConfirmIn"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PrefixCheck"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SheetApiErrorResponse"
+                }
+              }
+            },
+            "description": "`paperless_connection_not_found`: Connection not found."
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SheetApiErrorResponse"
+                }
+              }
+            },
+            "description": "`asn_prefix_changed`: The prefix or the address of the connection changed meanwhile; check it again. `asn_busy`: The hub is reading other number ranges right now; ask again in a moment."
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SheetApiErrorResponse"
+                }
+              }
+            },
+            "description": "`asn_prefix_mismatch`: The prefix of the connection is not the one Paperless expects: change it in the settings; it cannot be confirmed."
+          },
+          "502": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SheetApiErrorResponse"
+                }
+              }
+            },
+            "description": "`integration_lookup_failed`: Paperless did not answer."
+          },
+          "503": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SheetApiErrorResponse"
+                }
+              }
+            },
+            "description": "`integration_not_configured`: Paperless is not configured."
+          }
+        },
+        "security": [
+          {
+            "APIKeyHeader": []
+          }
+        ],
+        "summary": "Confirm that the prefix of a connection is the one Paperless uses",
+        "tags": [
+          "asn"
+        ]
+      }
+    },
+    "/api/v1/asn/connections/{connection}/probe": {
+      "post": {
+        "description": "Without a body the saved values are tested. With a body the typed values are tested over the saved ones; the saved token is sent to the saved address only, so a changed address needs a token here too. A connected answer also carries the visibility warning; it never changes the outcome.",
+        "operationId": "probe_connection_api_v1_asn_connections__connection__probe_post",
+        "parameters": [
+          {
+            "description": "The connection's identifier; `default` is the settings.",
+            "in": "path",
+            "name": "connection",
+            "required": true,
+            "schema": {
+              "description": "The connection's identifier; `default` is the settings.",
+              "maxLength": 64,
+              "title": "Connection",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "anyOf": [
+                  {
+                    "$ref": "#/components/schemas/ProbeIn"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "title": "Body"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProbeAnswer"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SheetApiErrorResponse"
+                }
+              }
+            },
+            "description": "`paperless_connection_not_found`: Connection not found."
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SheetApiErrorResponse"
+                }
+              }
+            },
+            "description": "`asn_invalid_value`: A value of the request is not allowed. `paperless_token_required`: The address changed: enter the token again so that it is only sent to the new address. `paperless_connection_default_in_settings`: The default connection is changed in the settings."
+          }
+        },
+        "security": [
+          {
+            "APIKeyHeader": []
+          }
+        ],
+        "summary": "Test a Paperless connection, with its saved values or with unsaved ones",
+        "tags": [
+          "asn"
+        ]
+      }
+    },
+    "/api/v1/asn/connections/{connection}/series": {
+      "get": {
+        "description": "A connection without series answers an empty list; it cannot print until one is added.",
+        "operationId": "list_series_api_v1_asn_connections__connection__series_get",
+        "parameters": [
+          {
+            "description": "The connection's identifier; `default` is the settings.",
+            "in": "path",
+            "name": "connection",
+            "required": true,
+            "schema": {
+              "description": "The connection's identifier; `default` is the settings.",
+              "maxLength": 64,
+              "title": "Connection",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "items": {
+                    "$ref": "#/components/schemas/SeriesRow"
+                  },
+                  "title": "Response List Series Api V1 Asn Connections  Connection  Series Get",
+                  "type": "array"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SheetApiErrorResponse"
+                }
+              }
+            },
+            "description": "`paperless_connection_not_found`: Connection not found."
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SheetApiErrorResponse"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "security": [
+          {
+            "APIKeyHeader": []
+          }
+        ],
+        "summary": "List the series of a connection",
+        "tags": [
+          "asn"
+        ]
+      },
+      "post": {
+        "operationId": "create_series_api_v1_asn_connections__connection__series_post",
+        "parameters": [
+          {
+            "description": "The connection's identifier; `default` is the settings.",
+            "in": "path",
+            "name": "connection",
+            "required": true,
+            "schema": {
+              "description": "The connection's identifier; `default` is the settings.",
+              "maxLength": 64,
+              "title": "Connection",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/SeriesIn"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SeriesRow"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SheetApiErrorResponse"
+                }
+              }
+            },
+            "description": "`paperless_connection_not_found`: Connection not found."
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SheetApiErrorResponse"
+                }
+              }
+            },
+            "description": "`asn_write_conflict`: Another change got there first; try again."
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SheetApiErrorResponse"
+                }
+              }
+            },
+            "description": "`asn_marker_has_digits`: A marker holds letters only: Paperless reads every digit after the prefix as part of the number. `asn_marker_invalid`: A marker is up to eight letters, A to Z. `asn_series_range_invalid`: A range runs from 1 to 4294967295 and its start is not above its end. `error_detail.field` names the range field that is wrong. `asn_series_padding_invalid`: The padding is between 3 and 10 digits. `asn_series_overlap`: The range overlaps another series of the connection. `error_detail.overlaps` names the series the range runs into: `series_id`, `name`, `range_from` and `range_to`. `asn_invalid_value`: A value of the request is not allowed. `asn_series_limit`: The connection has the most series it can hold."
+          }
+        },
+        "security": [
+          {
+            "APIKeyHeader": []
+          }
+        ],
+        "summary": "Add a series",
+        "tags": [
+          "asn"
+        ]
+      }
+    },
+    "/api/v1/asn/connections/{connection}/series/summary": {
+      "get": {
+        "description": "One typed row per series of the connection, by range start: the lowest free number, `exhausted` (no free number in the range at all) and `continue_exhausted` (nothing left above the highest number: a series can be exhausted for `continue` while `fill_gaps` still finds a gap), how many numbers are free, how many of those are gaps below the highest taken number (`gaps`) and that highest number (`highest`). Each range is read in Paperless, one after the other, and so are the summaries of two connections. `next_free`, `gaps` and `highest` count the documents the token can see. Reading the assigned numbers also closes the printed numbers that Paperless now holds as `seen`: an idempotent bookkeeping write that only ever moves `printed` to `seen`. A `seen` number counts as assigned and stays held, also when its document is deleted later. The summary waits at most 20 seconds in all: HTTP 202 then answers the rows read so far and `state: reading` for the others (their `exhausted`, `continue_exhausted`, `gaps` and `highest` are `null`); ask again, the ranges already read are cached.",
+        "operationId": "get_series_summary_api_v1_asn_connections__connection__series_summary_get",
+        "parameters": [
+          {
+            "description": "The connection's identifier; `default` is the settings.",
+            "in": "path",
+            "name": "connection",
+            "required": true,
+            "schema": {
+              "description": "The connection's identifier; `default` is the settings.",
+              "maxLength": 64,
+              "title": "Connection",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "items": {
+                    "$ref": "#/components/schemas/SeriesSummary"
+                  },
+                  "title": "Response Get Series Summary Api V1 Asn Connections  Connection  Series Summary Get",
+                  "type": "array"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "202": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "items": {
+                    "$ref": "#/components/schemas/SeriesSummary"
+                  },
+                  "title": "Response 202 Get Series Summary Api V1 Asn Connections  Connection  Series Summary Get",
+                  "type": "array"
+                }
+              }
+            },
+            "description": "Some series are still `reading`: ask again.",
+            "headers": {
+              "Retry-After": {
+                "description": "Seconds to wait before asking again (5).",
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SheetApiErrorResponse"
+                }
+              }
+            },
+            "description": "`paperless_connection_not_found`: Connection not found."
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SheetApiErrorResponse"
+                }
+              }
+            },
+            "description": "`asn_busy`: The hub is reading other number ranges right now; ask again in a moment.",
+            "headers": {
+              "Retry-After": {
+                "description": "Seconds to wait before asking again (5).",
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SheetApiErrorResponse"
+                }
+              }
+            },
+            "description": "`asn_too_many_documents`: Paperless holds more numbered documents in this range than the hub reads."
+          },
+          "502": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SheetApiErrorResponse"
+                }
+              }
+            },
+            "description": "`integration_lookup_failed`: Paperless did not answer."
+          },
+          "503": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SheetApiErrorResponse"
+                }
+              }
+            },
+            "description": "`integration_not_configured`: Paperless is not configured."
+          }
+        },
+        "security": [
+          {
+            "APIKeyHeader": []
+          }
+        ],
+        "summary": "What the series picker needs: the next free number and whether a series is used up",
+        "tags": [
+          "asn"
+        ]
+      }
+    },
+    "/api/v1/asn/connections/{connection}/series/{series_id}": {
+      "delete": {
+        "description": "A series whose reservations are all released is deleted together with those rows; any other reservation (pending, printed, seen, lost) refuses the delete.",
+        "operationId": "delete_series_api_v1_asn_connections__connection__series__series_id__delete",
+        "parameters": [
+          {
+            "description": "The connection's identifier; `default` is the settings.",
+            "in": "path",
+            "name": "connection",
+            "required": true,
+            "schema": {
+              "description": "The connection's identifier; `default` is the settings.",
+              "maxLength": 64,
+              "title": "Connection",
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "series_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Series Id",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "Successful Response"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SheetApiErrorResponse"
+                }
+              }
+            },
+            "description": "`asn_series_not_found`: Series not found. `paperless_connection_not_found`: Connection not found."
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SheetApiErrorResponse"
+                }
+              }
+            },
+            "description": "`asn_write_conflict`: Another change got there first; try again."
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SheetApiErrorResponse"
+                }
+              }
+            },
+            "description": "`asn_series_in_use`: The series has numbers that are not released and cannot be deleted."
+          }
+        },
+        "security": [
+          {
+            "APIKeyHeader": []
+          }
+        ],
+        "summary": "Delete a series that holds no number",
+        "tags": [
+          "asn"
+        ]
+      },
+      "patch": {
+        "description": "A marker change keeps every reservation (the marker is presentation). A range change is refused when it leaves a reservation of the series outside the range.",
+        "operationId": "update_series_api_v1_asn_connections__connection__series__series_id__patch",
+        "parameters": [
+          {
+            "description": "The connection's identifier; `default` is the settings.",
+            "in": "path",
+            "name": "connection",
+            "required": true,
+            "schema": {
+              "description": "The connection's identifier; `default` is the settings.",
+              "maxLength": 64,
+              "title": "Connection",
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "series_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Series Id",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/SeriesPatch"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SeriesRow"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SheetApiErrorResponse"
+                }
+              }
+            },
+            "description": "`asn_series_not_found`: Series not found. `paperless_connection_not_found`: Connection not found."
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SheetApiErrorResponse"
+                }
+              }
+            },
+            "description": "`asn_write_conflict`: Another change got there first; try again."
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SheetApiErrorResponse"
+                }
+              }
+            },
+            "description": "`asn_marker_has_digits`: A marker holds letters only: Paperless reads every digit after the prefix as part of the number. `asn_marker_invalid`: A marker is up to eight letters, A to Z. `asn_series_range_invalid`: A range runs from 1 to 4294967295 and its start is not above its end. `error_detail.field` names the range field that is wrong. `asn_series_padding_invalid`: The padding is between 3 and 10 digits. `asn_series_overlap`: The range overlaps another series of the connection. `error_detail.overlaps` names the series the range runs into: `series_id`, `name`, `range_from` and `range_to`. `asn_invalid_value`: A value of the request is not allowed. `asn_series_range_excludes_reservations`: The new range leaves a reservation of the series outside it."
+          }
+        },
+        "security": [
+          {
+            "APIKeyHeader": []
+          }
+        ],
+        "summary": "Change a series",
+        "tags": [
+          "asn"
+        ]
+      }
+    },
+    "/api/v1/asn/jobs": {
+      "post": {
+        "description": "Prints exactly the numbers the person saw (`previewed`), in the order of the cells, onto a new ASN sheet or the free cells of a started one, as one page job. The job checks the list instead of computing it again: first without any request (every number an integer from 1 to 4294967295 inside the series' range, no duplicate, at most 1000: `asn_previewed_invalid`), then in Paperless, outside every lock (the numbers it holds now; for `continue` the highest number), then under the write lock against the hub's own records, in the transaction that reserves the cells. The numbers are held as `pending` with the cells, together or not at all. A list that is not free any more, or has fewer or more numbers than the cells to fill, is `asn_preview_stale` and carries a fresh preview in `error_detail.preview` (`{\"state\": \"reading\"}` while a big range is still read); nothing is reserved and no number is ever replaced silently. A prefix Paperless cannot report needs the person's confirmation first (`asn_prefix_unconfirmed`).",
+        "operationId": "start_job_api_v1_asn_jobs_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/AsnJobIn"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "202": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AsnJobOut"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SheetApiErrorResponse"
+                }
+              }
+            },
+            "description": "The key may not use this printer (`printer_not_allowed`)."
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SheetApiErrorResponse"
+                }
+              }
+            },
+            "description": "`paperless_connection_not_found`: Connection not found. `asn_series_not_found`: Series not found. Unknown printer (`printer_not_found`) or sheet type (`sheet_type_not_found`)."
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SheetApiErrorResponse"
+                }
+              }
+            },
+            "description": "`asn_sheet_not_usable`: This sheet cannot take ASN labels: it must be an active ASN sheet of the chosen type. Choose another sheet. `asn_sheet_full`: This sheet has no free cell left: choose another sheet or prepare a new one. If you sent the request twice, the first one is printing. `asn_busy`: The hub is reading other number ranges right now; ask again in a moment. `asn_preview_stale`: The preview is out of date: a number is taken, or the cells of the sheet changed since it was made. Look at the new list and print again. `error_detail.preview` is a fresh `AsnPreview`, or `{\"state\": \"reading\"}`, or `null`. `asn_prefix_changed`: The prefix or the address of the connection changed meanwhile; check it again. `asn_prefix_unconfirmed`: Paperless does not tell its barcode prefix: confirm that the prefix of the connection matches it before the first ASN job. `asn_reading`: The hub is still reading the numbers of this series from Paperless; ask again in a moment. Not a page printer (`media_kind_mismatch`) or the printer is switched off (`printer_disabled`).",
+            "headers": {
+              "Retry-After": {
+                "description": "Seconds to wait before asking again (5).",
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SheetApiErrorResponse"
+                }
+              }
+            },
+            "description": "`asn_count_above_room`: The sheet takes fewer labels than asked for: ask for fewer labels or choose a sheet type with more cells. `error_detail` carries `field` (`count`) and `room`, the most labels the sheet takes (0 for a sheet type that has no cell for a label). `asn_invalid_value`: A value of the request is not allowed. `asn_series_exhausted`: This series has no free number left that this way of numbering can use: widen the range of the series or use another series; when continuing after the highest number and gaps are left below it, fill the gaps instead. `error_detail` carries `exhausted`, `available`, `requested`, `mode` and `fill`. `asn_series_short`: This series has fewer free numbers left than this job needs: ask for fewer labels, choose a sheet with fewer free cells, or widen the range of the series. `error_detail` carries `exhausted`, `available`, `requested`, `mode` and `fill`. `asn_label_qr_too_small`: The label text is too long for a QR code that the cell can hold at a size a scanner reads: use a shorter prefix or a shorter marker, or choose a sheet type with larger cells. `asn_label_text_too_long`: The label text is too long to be set in full in the cell: use a shorter prefix or a shorter marker, or choose a sheet type with larger cells. `asn_too_many_documents`: Paperless holds more numbered documents in this range than the hub reads. `asn_previewed_invalid`: The list of numbers is not valid: ask for a new preview. `asn_prefix_mismatch`: The prefix of the connection is not the one Paperless expects: change it in the settings; it cannot be confirmed. A sheet type without QR codes or with round cells cannot carry ASN labels (`content_type_data_mismatch`, `qr_payload`)."
+          },
+          "502": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SheetApiErrorResponse"
+                }
+              }
+            },
+            "description": "`integration_lookup_failed`: Paperless did not answer."
+          },
+          "503": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SheetApiErrorResponse"
+                }
+              }
+            },
+            "description": "`integration_not_configured`: Paperless is not configured. The hub was told to stop and takes no new print (`hub_stopping`); nothing was stored or printed. Ask again after the restart (`Retry-After`: 30 seconds).",
+            "headers": {
+              "Retry-After": {
+                "description": "Seconds to wait before asking again (30).",
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "APIKeyHeader": []
+          }
+        ],
+        "summary": "Print the ASN labels of a preview onto a sheet",
+        "tags": [
+          "asn"
+        ]
+      }
+    },
+    "/api/v1/asn/numbers": {
+      "get": {
+        "description": "Counts the sets of the series' range (`assigned`, `printed`, `lost`, `free`; each number is in exactly one), lists the first `count` free numbers of the mode as typed runs and an open tail (never a sentence: the client writes the text from the runs, `head` and `padding`) and lists the printed numbers not seen in Paperless for the connection's stale days, with sheet and cell. `fill_gaps` reads the series' range in Paperless; `continue` reads only its highest number, so it works over the cap of 100,000 documents, but then `assigned`, `free`, `gaps`, `stale` and `stale_total` are `null` and nothing is compared (`reconciled` is false): read the stale list with `fill_gaps`. `highest` is the highest number held or assigned in the range (in `continue` also the number below Paperless's own next number when that lies in the range, as the preview and the job count it), `lost_numbers` lists the lowest lost numbers (the total is `counts.lost`), and `counts.printed_sheets` says on how many sheets the printed numbers are. Reading the assigned numbers also closes the printed numbers that Paperless now holds as `seen`: an idempotent bookkeeping write that only ever moves `printed` to `seen`. A `seen` number counts as assigned and stays held, also when its document is deleted later. While the shared read of a big archive still runs (a read of 100,000 numbers takes over a minute) the request waits at most 20 seconds and answers HTTP 202 `{\"state\": \"reading\"}`; ask again, the repeat joins the running read or takes its result for 30 seconds.",
+        "operationId": "get_numbers_api_v1_asn_numbers_get",
+        "parameters": [
+          {
+            "description": "The connection's identifier.",
+            "in": "query",
+            "name": "connection",
+            "required": true,
+            "schema": {
+              "description": "The connection's identifier.",
+              "maxLength": 64,
+              "title": "Connection",
+              "type": "string"
+            }
+          },
+          {
+            "description": "The series.",
+            "in": "query",
+            "name": "series",
+            "required": true,
+            "schema": {
+              "description": "The series.",
+              "format": "uuid",
+              "title": "Series",
+              "type": "string"
+            }
+          },
+          {
+            "description": "How a job would pick its numbers.",
+            "in": "query",
+            "name": "mode",
+            "required": false,
+            "schema": {
+              "default": "fill_gaps",
+              "description": "How a job would pick its numbers.",
+              "enum": [
+                "fill_gaps",
+                "continue"
+              ],
+              "title": "Mode",
+              "type": "string"
+            }
+          },
+          {
+            "description": "How many free numbers to list.",
+            "in": "query",
+            "name": "count",
+            "required": false,
+            "schema": {
+              "default": 20,
+              "description": "How many free numbers to list.",
+              "maximum": 1000,
+              "minimum": 1,
+              "title": "Count",
+              "type": "integer"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AsnNumbers"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "202": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AsnReading"
+                }
+              }
+            },
+            "description": "The shared read of the range still runs: ask again.",
+            "headers": {
+              "Retry-After": {
+                "description": "Seconds to wait before asking again (5).",
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SheetApiErrorResponse"
+                }
+              }
+            },
+            "description": "`paperless_connection_not_found`: Connection not found. `asn_series_not_found`: Series not found."
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SheetApiErrorResponse"
+                }
+              }
+            },
+            "description": "`asn_busy`: The hub is reading other number ranges right now; ask again in a moment.",
+            "headers": {
+              "Retry-After": {
+                "description": "Seconds to wait before asking again (5).",
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SheetApiErrorResponse"
+                }
+              }
+            },
+            "description": "`asn_too_many_documents`: Paperless holds more numbered documents in this range than the hub reads."
+          },
+          "502": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SheetApiErrorResponse"
+                }
+              }
+            },
+            "description": "`integration_lookup_failed`: Paperless did not answer. The `error_detail` carries `last_known` (the `fill_gaps` numbers of the last complete read and its time `read_at`), or `null` for it when the hub has none; the page marks them as not live. The text stays fixed."
+          },
+          "503": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SheetApiErrorResponse"
+                }
+              }
+            },
+            "description": "`integration_not_configured`: Paperless is not configured."
+          }
+        },
+        "security": [
+          {
+            "APIKeyHeader": []
+          }
+        ],
+        "summary": "The numbers of a series: counts, the free list of a mode and the stale list",
+        "tags": [
+          "asn"
+        ]
+      }
+    },
+    "/api/v1/asn/preview": {
+      "post": {
+        "description": "Names the numbers (as typed runs and an open tail, `head` and `padding`; never a sentence), their count and where the list ends, for a new sheet (`count` labels, or `complete`) or for the free cells of a started ASN sheet (`use_up`). `fill_gaps` reads the series' range in Paperless, `continue` only its highest number. The preview is advisory: the job checks the list again. Nothing is reserved. A type without QR codes and round cells are refused the way the job refuses them. Reading the assigned numbers also closes the printed numbers that Paperless now holds as `seen`: an idempotent bookkeeping write that only ever moves `printed` to `seen`. A `seen` number counts as assigned and stays held, also when its document is deleted later. While the shared read of a big archive still runs (a read of 100,000 numbers takes over a minute) the request waits at most 20 seconds and answers HTTP 202 `{\"state\": \"reading\"}`; ask again, the repeat joins the running read or takes its result for 30 seconds.",
+        "operationId": "preview_job_api_v1_asn_preview_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/AsnPreviewIn"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AsnPreview"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "202": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AsnReading"
+                }
+              }
+            },
+            "description": "The shared read of the range still runs: ask again.",
+            "headers": {
+              "Retry-After": {
+                "description": "Seconds to wait before asking again (5).",
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SheetApiErrorResponse"
+                }
+              }
+            },
+            "description": "The key may not use this printer (`printer_not_allowed`)."
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SheetApiErrorResponse"
+                }
+              }
+            },
+            "description": "`paperless_connection_not_found`: Connection not found. `asn_series_not_found`: Series not found. Unknown printer (`printer_not_found`) or sheet type (`sheet_type_not_found`)."
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SheetApiErrorResponse"
+                }
+              }
+            },
+            "description": "`asn_sheet_not_usable`: This sheet cannot take ASN labels: it must be an active ASN sheet of the chosen type. Choose another sheet. `asn_sheet_full`: This sheet has no free cell left: choose another sheet or prepare a new one. If you sent the request twice, the first one is printing. `asn_busy`: The hub is reading other number ranges right now; ask again in a moment. Not a page printer (`media_kind_mismatch`) or the printer is switched off (`printer_disabled`).",
+            "headers": {
+              "Retry-After": {
+                "description": "Seconds to wait before asking again (5).",
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SheetApiErrorResponse"
+                }
+              }
+            },
+            "description": "`asn_count_above_room`: The sheet takes fewer labels than asked for: ask for fewer labels or choose a sheet type with more cells. `error_detail` carries `field` (`count`) and `room`, the most labels the sheet takes (0 for a sheet type that has no cell for a label). `asn_invalid_value`: A value of the request is not allowed. `asn_series_exhausted`: This series has no free number left that this way of numbering can use: widen the range of the series or use another series; when continuing after the highest number and gaps are left below it, fill the gaps instead. `error_detail` carries `exhausted`, `available`, `requested`, `mode` and `fill`. `asn_series_short`: This series has fewer free numbers left than this job needs: ask for fewer labels, choose a sheet with fewer free cells, or widen the range of the series. `error_detail` carries `exhausted`, `available`, `requested`, `mode` and `fill`. `asn_label_qr_too_small`: The label text is too long for a QR code that the cell can hold at a size a scanner reads: use a shorter prefix or a shorter marker, or choose a sheet type with larger cells. `asn_label_text_too_long`: The label text is too long to be set in full in the cell: use a shorter prefix or a shorter marker, or choose a sheet type with larger cells. `asn_too_many_documents`: Paperless holds more numbered documents in this range than the hub reads. A sheet type without QR codes or with round cells cannot carry ASN labels (`content_type_data_mismatch`, `qr_payload`)."
+          },
+          "502": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SheetApiErrorResponse"
+                }
+              }
+            },
+            "description": "`integration_lookup_failed`: Paperless did not answer."
+          },
+          "503": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SheetApiErrorResponse"
+                }
+              }
+            },
+            "description": "`integration_not_configured`: Paperless is not configured."
+          }
+        },
+        "security": [
+          {
+            "APIKeyHeader": []
+          }
+        ],
+        "summary": "The numbers an ASN job would take",
+        "tags": [
+          "asn"
+        ]
+      }
+    },
+    "/api/v1/asn/sheets": {
+      "get": {
+        "description": "The active sheets of the sheet type that the ASN job printed and that have at least one free cell, the fullest first (the job uses a started sheet up). Each row names the free and the total cells and when a label of the sheet last printed. A sheet the job did not print is never listed: it is an ordinary sheet and takes the other labels.",
+        "operationId": "list_asn_sheets_api_v1_asn_sheets_get",
+        "parameters": [
+          {
+            "description": "The sheet type's key.",
+            "in": "query",
+            "name": "type",
+            "required": true,
+            "schema": {
+              "description": "The sheet type's key.",
+              "maxLength": 64,
+              "title": "Type",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "items": {
+                    "$ref": "#/components/schemas/AsnSheetRow"
+                  },
+                  "title": "Response List Asn Sheets Api V1 Asn Sheets Get",
+                  "type": "array"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SheetApiErrorResponse"
+                }
+              }
+            },
+            "description": "The sheet type does not exist (`sheet_type_not_found`)."
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SheetApiErrorResponse"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "security": [
+          {
+            "APIKeyHeader": []
+          }
+        ],
+        "summary": "List the ASN sheets of a type that still have room",
+        "tags": [
+          "asn"
         ]
       }
     },
@@ -18420,6 +21990,17 @@
               }
             },
             "description": "Validation Error"
+          },
+          "503": {
+            "description": "The hub was told to stop and takes no new print (`hub_stopping`); nothing was stored or printed. Ask again after the restart (`Retry-After`: 30 seconds).",
+            "headers": {
+              "Retry-After": {
+                "description": "Seconds to wait before asking again (30).",
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
           }
         },
         "security": [
@@ -18532,6 +22113,17 @@
           },
           "422": {
             "description": "`label_out_of_range`."
+          },
+          "503": {
+            "description": "The hub was told to stop and takes no new print (`hub_stopping`); nothing was stored or printed. Ask again after the restart (`Retry-After`: 30 seconds).",
+            "headers": {
+              "Retry-After": {
+                "description": "Seconds to wait before asking again (30).",
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
           }
         },
         "security": [
@@ -19396,7 +22988,15 @@
                 }
               }
             },
-            "description": "`integration_unavailable` (nothing printed) or the printer is unreachable. Known printer or render errors: `printer_offline`, `snmp_query_failed`. Body: `{detail: {error_code, error_message, error_detail?}}`."
+            "description": "`integration_unavailable` (nothing printed) or the printer is unreachable. Known printer or render errors: `printer_offline`, `snmp_query_failed`, `hub_stopping`. Body: `{detail: {error_code, error_message, error_detail?}}`.",
+            "headers": {
+              "Retry-After": {
+                "description": "Seconds to wait before asking again (30).",
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
           },
           "504": {
             "content": {
@@ -19856,7 +23456,7 @@
                 }
               }
             },
-            "description": "Not a page printer (`media_kind_mismatch`), the printer is disabled, the sheet is discarded or archived, or the cells do not fit (`insufficient_cells`, `cells_taken`); on the print also `inbox_item_changed` (a stale version), `inbox_item_printing` (another print holds a line) and `plan_changed` (the plan differs from `expected_cells`)."
+            "description": "Not a page printer (`media_kind_mismatch`), the printer is disabled, the sheet is discarded or archived, the sheet is reserved for ASN labels (`sheet_reserved_for_asn`), or the cells do not fit (`insufficient_cells`, `cells_taken`); on the print also `inbox_item_changed` (a stale version), `inbox_item_printing` (another print holds a line) and `plan_changed` (the plan differs from `expected_cells`)."
           },
           "413": {
             "content": {
@@ -19987,7 +23587,7 @@
                 }
               }
             },
-            "description": "Not a page printer (`media_kind_mismatch`), the printer is disabled, the sheet is discarded or archived, or the cells do not fit (`insufficient_cells`, `cells_taken`); on the print also `inbox_item_changed` (a stale version), `inbox_item_printing` (another print holds a line) and `plan_changed` (the plan differs from `expected_cells`)."
+            "description": "Not a page printer (`media_kind_mismatch`), the printer is disabled, the sheet is discarded or archived, the sheet is reserved for ASN labels (`sheet_reserved_for_asn`), or the cells do not fit (`insufficient_cells`, `cells_taken`); on the print also `inbox_item_changed` (a stale version), `inbox_item_printing` (another print holds a line) and `plan_changed` (the plan differs from `expected_cells`)."
           },
           "413": {
             "content": {
@@ -20037,7 +23637,15 @@
                 }
               }
             },
-            "description": "`integration_unavailable` or `integration_not_configured` (print)."
+            "description": "`integration_unavailable` or `integration_not_configured` (print). The hub was told to stop and takes no new print (`hub_stopping`); nothing was stored or printed. Ask again after the restart (`Retry-After`: 30 seconds).",
+            "headers": {
+              "Retry-After": {
+                "description": "Seconds to wait before asking again (30).",
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
           }
         },
         "security": [
@@ -20080,6 +23688,7 @@
     },
     "/api/v1/info": {
       "get": {
+        "description": "Public: the web shell and the sign-in screen read it before anyone is signed in. It returns no secret, only booleans and build facts. `features.asn` is true when a Paperless connection has an address and a token (the default connection or one of the table) and an enabled page printer exists, so a stranger learns before the sign-in that a Paperless connection is set up at all, the same class of fact as `integrations`. Reachability is never part of it: nothing is probed and no Paperless is asked, so the page stays reachable while Paperless is down. A key with the `read` scope sees `asn: true` like everyone else; the web app decides by the key's scope whether to show the page.",
         "operationId": "get_info_api_v1_info_get",
         "responses": {
           "200": {
@@ -20093,7 +23702,7 @@
             "description": "Successful Response"
           }
         },
-        "summary": "Get Info",
+        "summary": "Version, language, sign-in hints, feature flags and integration status",
         "tags": [
           "info"
         ]
@@ -20702,7 +24311,7 @@
     },
     "/api/v1/jobs/{job_id}/retry": {
       "post": {
-        "description": "Clones a ``failed`` (or ``failed_restart`` / ``cancelled``) job into a new ``queued`` job with a fresh UUID.  The original job is untouched and remains as an immutable history entry.  The new job is handed to the print queue immediately — no restart needed.  Returns 409 when the original job is still in an active state (``queued`` or ``printing``) or its printer is not available, and 422 when the stored payload cannot be re-rendered (e.g. webhook-created jobs).  A Grocy label job that failed before its render (printer offline, no tape) is accepted again on its printer and completes in the background, like the webhook; a Grocy label that could not be built answers 422 and creates no row.  A Grocy label for a sheet that ended before it reached the printer is accepted again the same way: a new job takes a free cell of the sheet type, chosen like a new label; it answers 409 ``printer_disabled``, ``media_kind_mismatch`` or ``sheet_type_archived``, 409 ``printer-identity-mismatch`` for a held printer, and 409 ``job_not_retryable`` when the sheet type was deleted, without creating a row.  Page jobs: a calibration page is re-submitted from its payload, so retry prints the same page again with its original calibration snapshot and date; a fresh check print with the current calibration is a new calibration-page request.  A sheet page is retried onto the same cells of the same sheet as a new job, with a fresh calibration snapshot and the margin ID and feed mark decided again for the printer.  It answers 409 ``job_not_retryable`` for a ``done`` job (or an ID-only job whose ID was printed since), 409 ``cells_unconfirmed`` while a cell of the job waits for confirmation, 409 ``cells_taken`` (with the cell numbers) when a cell is no longer free, 409 ``printer_disabled`` for a disabled printer (a calibration page too), 422 ``tray_unknown`` when the tray was removed or disabled since, and 409 ``sheet_discarded`` for a discarded sheet, 409 ``sheet_purged`` (``error_detail.sheet_code``) for a purged one; nothing is reserved or created in any of these cases.  A page with the sheet code on the back is re-sent from its payload (same strip, date and turn) while its sheet is active and still has its code on the back, else 409 ``sheet_discarded`` or ``id_placement_mismatch``; the job never marks the code as printed.  A tray loading test page is re-sent like a test page.  The new job's payload carries ``retry_of``, the id of the job it repeats; that job may have been cleaned up since, so the id may no longer resolve.  A sheet page prints its stored cells as they are, so a key that is no admin gets 403 ``insufficient_scope`` (``error_detail.reason`` ``qr_withheld``) when a cell holds a code the hub keeps from it (its cell read gives ``qr_payload: null``); an admin key prints it again.  The code of a looked-up item follows the integration's web address as it is now: a job stored before the address was set prints the web form on retry, like a new print.  A tape job of a printer that is now a page printer answers 409 ``media_kind_mismatch``.",
+        "description": "Clones a ``failed`` (or ``failed_restart`` / ``cancelled``) job into a new ``queued`` job with a fresh UUID.  The original job is untouched and remains as an immutable history entry.  The new job is handed to the print queue immediately — no restart needed.  Returns 409 when the original job is still in an active state (``queued`` or ``printing``) or its printer is not available, and 422 when the stored payload cannot be re-rendered (e.g. webhook-created jobs).  A Grocy label job that failed before its render (printer offline, no tape) is accepted again on its printer and completes in the background, like the webhook; a Grocy label that could not be built answers 422 and creates no row.  A Grocy label for a sheet that ended before it reached the printer is accepted again the same way: a new job takes a free cell of the sheet type, chosen like a new label; it answers 409 ``printer_disabled``, ``media_kind_mismatch`` or ``sheet_type_archived``, 409 ``printer-identity-mismatch`` for a held printer, and 409 ``job_not_retryable`` when the sheet type was deleted, without creating a row.  Page jobs: a calibration page is re-submitted from its payload, so retry prints the same page again with its original calibration snapshot and date; a fresh check print with the current calibration is a new calibration-page request.  A sheet page is retried onto the same cells of the same sheet as a new job, with a fresh calibration snapshot and the margin ID and feed mark decided again for the printer.  It answers 409 ``job_not_retryable`` for a ``done`` job (or an ID-only job whose ID was printed since), 409 ``cells_unconfirmed`` while a cell of the job waits for confirmation, 409 ``cells_taken`` (with the cell numbers) when a cell is no longer free, 409 ``printer_disabled`` for a disabled printer (a calibration page too), 422 ``tray_unknown`` when the tray was removed or disabled since, and 409 ``sheet_discarded`` for a discarded sheet, 409 ``sheet_reserved_for_asn`` for a sheet the Paperless ASN job printed (only that job prints onto it), 409 ``sheet_purged`` (``error_detail.sheet_code``) for a purged one; nothing is reserved or created in any of these cases.  A page with the sheet code on the back is re-sent from its payload (same strip, date and turn) while its sheet is active and still has its code on the back, else 409 ``sheet_discarded`` or ``id_placement_mismatch``; the job never marks the code as printed.  A tray loading test page is re-sent like a test page.  The new job's payload carries ``retry_of``, the id of the job it repeats; that job may have been cleaned up since, so the id may no longer resolve.  A sheet page prints its stored cells as they are, so a key that is no admin gets 403 ``insufficient_scope`` (``error_detail.reason`` ``qr_withheld``) when a cell holds a code the hub keeps from it (its cell read gives ``qr_payload: null``); an admin key prints it again.  The code of a looked-up item follows the integration's web address as it is now: a job stored before the address was set prints the web form on retry, like a new print.  A tape job of a printer that is now a page printer answers 409 ``media_kind_mismatch``.  A page of the Paperless ASN job (its cells carry the source ``paperless-asn``) is retried onto the same cells with the same numbers: the hub first refuses for its own reasons, as above, without asking Paperless, then asks Paperless about exactly the page's numbers (409 ``asn_number_taken`` when one is assigned or held now, a number the failed page left ``printed`` included: that number is released from the stale list first), checks the prefix like the job, and holds the numbers again with the cells.  The stored text must still be the text its number has (409 ``asn_series_changed`` after the prefix, the marker, the padding or the range of its series changed, or when the series is gone); the page is never printed with another text.  A page without its connection and series answers 409 ``job_not_retryable``.",
         "operationId": "retry_job_api_v1_jobs__job_id__retry_post",
         "parameters": [
           {
@@ -20730,15 +24339,25 @@
           "403": {
             "description": "A sheet page holds a code the key may not read (`insufficient_scope`, `error_detail.reason` `qr_withheld`): only an admin key prints it again."
           },
+          "409": {
+            "description": "`asn_number_taken`: A number of this page is held or assigned now: nothing was reserved. `asn_series_changed`: The connection or the series of these labels was changed or removed after they were made, so the same labels cannot be printed again: print a new page. `asn_prefix_changed`: The prefix or the address of the connection changed meanwhile; check it again. `asn_prefix_unconfirmed`: Paperless does not tell its barcode prefix: confirm that the prefix of the connection matches it before the first ASN job. `asn_reading`: The hub is still reading the numbers of this series from Paperless; ask again in a moment. `asn_busy`: The hub is reading other number ranges right now; ask again in a moment."
+          },
           "422": {
-            "content": {
-              "application/json": {
+            "description": "`asn_prefix_mismatch`: The prefix of the connection is not the one Paperless expects: change it in the settings; it cannot be confirmed. `asn_label_qr_too_small`: The label text is too long for a QR code that the cell can hold at a size a scanner reads: use a shorter prefix or a shorter marker, or choose a sheet type with larger cells. `asn_label_text_too_long`: The label text is too long to be set in full in the cell: use a shorter prefix or a shorter marker, or choose a sheet type with larger cells. `asn_too_many_documents`: Paperless holds more numbered documents in this range than the hub reads."
+          },
+          "502": {
+            "description": "`integration_lookup_failed`: Paperless did not answer."
+          },
+          "503": {
+            "description": "`integration_not_configured`: Paperless is not configured. The hub was told to stop and takes no new print (`hub_stopping`); nothing was stored or printed. Ask again after the restart (`Retry-After`: 30 seconds).",
+            "headers": {
+              "Retry-After": {
+                "description": "Seconds to wait before asking again (30).",
                 "schema": {
-                  "$ref": "#/components/schemas/HTTPValidationError"
+                  "type": "string"
                 }
               }
-            },
-            "description": "Validation Error"
+            }
           }
         },
         "security": [
@@ -20841,6 +24460,171 @@
           }
         ],
         "summary": "Read a Grocy chore",
+        "tags": [
+          "lookup"
+        ]
+      }
+    },
+    "/api/v1/lookup/search": {
+      "get": {
+        "description": "Asks every configured integration with a search at once and answers one group each: its first ``limit`` hits, its ``total`` and a ``status`` (``ok``, ``unreachable``, ``timeout`` or ``error``). A slow or failing integration is a group with a status, never an error of the request; the answer is 200 even when every group failed. ``more`` marks a ``total`` that is a lower bound (Kept). When the text is an id of an integration (a tag, ``#12``, a label link) its item comes first in ``exact`` and is left out of its group; ``query_is_exact_id`` is true when the text is recognised as an id, whether or not the item exists. ``apps`` is a comma list that limits the search to those integrations. ``q`` takes 2 to 200 characters; it is never echoed or logged. Counts as one request.",
+        "operationId": "search_all_integrations_api_v1_lookup_search_get",
+        "parameters": [
+          {
+            "description": "Words or an id; 2 to 200 characters",
+            "in": "query",
+            "name": "q",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "Words or an id; 2 to 200 characters",
+              "title": "Q"
+            }
+          },
+          {
+            "in": "query",
+            "name": "limit",
+            "required": false,
+            "schema": {
+              "default": 5,
+              "maximum": 20,
+              "minimum": 1,
+              "title": "Limit",
+              "type": "integer"
+            }
+          },
+          {
+            "description": "Comma list of integrations",
+            "in": "query",
+            "name": "apps",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "Comma list of integrations",
+              "title": "Apps"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AggregateSearch"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "description": "The query is too short or too long, or ``apps`` names an unknown app."
+          }
+        },
+        "security": [
+          {
+            "APIKeyHeader": []
+          }
+        ],
+        "summary": "Search across all integrations",
+        "tags": [
+          "lookup"
+        ]
+      }
+    },
+    "/api/v1/lookup/snipeit/loc/{code_or_id}/assets": {
+      "get": {
+        "description": "The location a scanned location label names (a code, or the numeric id), its child locations (named ``<code>-...``, at most 200, as ``loc:<id>`` links) and one page of its assets. ``include_sublocations`` adds the assets of the child locations, each showing the child code as its location. At most 1000 assets are read per request; ``total`` counts what was read and ``truncated`` says a bound or a read limit cut the answer. Person fields of an asset are never read or returned (ADR 0080). 404 ``location_not_found`` (fixed text), 409 ``app-lookup-ambiguous`` with the candidates (``error_detail``), 422 ``app-lookup-too-broad``, 503 when Snipe-IT is not set up, 502 with a fixed text when it fails. Needs read scope; one request, one lookup slot, one deadline.",
+        "operationId": "snipeit_location_assets_api_v1_lookup_snipeit_loc__code_or_id__assets_get",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "code_or_id",
+            "required": true,
+            "schema": {
+              "maxLength": 120,
+              "title": "Code Or Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "page",
+            "required": false,
+            "schema": {
+              "default": 1,
+              "maximum": 10000,
+              "minimum": 1,
+              "title": "Page",
+              "type": "integer"
+            }
+          },
+          {
+            "in": "query",
+            "name": "page_size",
+            "required": false,
+            "schema": {
+              "default": 50,
+              "maximum": 100,
+              "minimum": 1,
+              "title": "Page Size",
+              "type": "integer"
+            }
+          },
+          {
+            "in": "query",
+            "name": "include_sublocations",
+            "required": false,
+            "schema": {
+              "default": false,
+              "title": "Include Sublocations",
+              "type": "boolean"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/LocationAssetsPage"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "404": {
+            "description": "No Snipe-IT location has the code (``location_not_found``)."
+          },
+          "409": {
+            "description": "Several locations have the code (``app-lookup-ambiguous``)."
+          },
+          "422": {
+            "description": "The text is no location code (``location_code_invalid``), or the code matches too many locations (``app-lookup-too-broad``)."
+          },
+          "502": {
+            "description": "The integration failed or its upstream could not be reached."
+          }
+        },
+        "security": [
+          {
+            "APIKeyHeader": []
+          }
+        ],
+        "summary": "List the assets at a Snipe-IT location",
         "tags": [
           "lookup"
         ]
@@ -21041,6 +24825,69 @@
           }
         ],
         "summary": "Resolve an integration entity",
+        "tags": [
+          "lookup"
+        ]
+      }
+    },
+    "/api/v1/lookup/{app}/{entity_id}/details": {
+      "get": {
+        "description": "The facts the item page shows (#244): a fixed set of fields per integration, empty ones left out, money and dates as typed values for the client to format.  A field that names a person (for Snipe-IT: assigned to) has ``value: null`` and its key in ``restricted`` unless an admin turned on the integration's ``integrations.<app>.show_person_names`` (ADR 0080).  ``image`` says whether the image route has a picture.  404 when the item does not exist or the integration gives no details (``integration_details_unsupported``); 503 when it is not set up; 502 with a fixed text when it fails or does not answer in time.  Needs read scope.",
+        "operationId": "item_details_api_v1_lookup__app___entity_id__details_get",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "app",
+            "required": true,
+            "schema": {
+              "enum": [
+                "snipeit",
+                "grocy",
+                "spoolman",
+                "kept"
+              ],
+              "title": "App",
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "entity_id",
+            "required": true,
+            "schema": {
+              "maxLength": 120,
+              "title": "Entity Id",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ItemDetails"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "404": {
+            "description": "The item does not exist, or the integration has no item details (``integration_details_unsupported``)."
+          },
+          "422": {
+            "description": "The request names an integration this hub does not have."
+          },
+          "502": {
+            "description": "The integration failed or its upstream could not be reached."
+          }
+        },
+        "security": [
+          {
+            "APIKeyHeader": []
+          }
+        ],
+        "summary": "Read the details of an integration item",
         "tags": [
           "lookup"
         ]
@@ -21374,7 +25221,15 @@
             "description": "Known printer or render errors: `integration_lookup_failed`. Body: `{error_code, error_message, error_detail?}`; a disabled printer answers `{\"error\": \"printer_disabled\", \"slug\"}`."
           },
           "503": {
-            "description": "`no_tape_printer`: no tape printer is configured. Known printer or render errors: `printer_offline`, `snmp_query_failed`. Body: `{error_code, error_message, error_detail?}`; a disabled printer answers `{\"error\": \"printer_disabled\", \"slug\"}`."
+            "description": "`no_tape_printer`: no tape printer is configured. Known printer or render errors: `printer_offline`, `snmp_query_failed`, `hub_stopping`. Body: `{error_code, error_message, error_detail?}`; a disabled printer answers `{\"error\": \"printer_disabled\", \"slug\"}`.",
+            "headers": {
+              "Retry-After": {
+                "description": "Seconds to wait before asking again (30).",
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
           },
           "504": {
             "description": "Known printer or render errors: `lookup-timeout`. Body: `{error_code, error_message, error_detail?}`; a disabled printer answers `{\"error\": \"printer_disabled\", \"slug\"}`."
@@ -22008,7 +25863,15 @@
             "description": "Known printer or render errors: `integration_lookup_failed`. Body: `{detail: {error_code, error_message, error_detail?}}`."
           },
           "503": {
-            "description": "`router_not_initialized`, `printer_unreachable` or `service_not_initialized`. Known printer or render errors: `printer_offline`, `snmp_query_failed`. Body: `{detail: {error_code, error_message, error_detail?}}`."
+            "description": "`router_not_initialized`, `printer_unreachable` or `service_not_initialized`. Known printer or render errors: `printer_offline`, `snmp_query_failed`, `hub_stopping`. Body: `{detail: {error_code, error_message, error_detail?}}`.",
+            "headers": {
+              "Retry-After": {
+                "description": "Seconds to wait before asking again (30).",
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
           },
           "504": {
             "description": "Known printer or render errors: `lookup-timeout`. Body: `{detail: {error_code, error_message, error_detail?}}`."
@@ -22092,7 +25955,7 @@
                 }
               }
             },
-            "description": "Not a page printer (`media_kind_mismatch`), the printer is disabled (`printer_disabled`) or unknown to the print queue (`printer-unavailable`), the device behind the printer changed (`printer-identity-mismatch`), the sheet is discarded or archived, the cells do not fit (`insufficient_cells`, `cells_taken`), or the plan differs from `expected_cells` (`plan_changed`, with the new plan)."
+            "description": "Not a page printer (`media_kind_mismatch`), the printer is disabled (`printer_disabled`) or unknown to the print queue (`printer-unavailable`), the device behind the printer changed (`printer-identity-mismatch`), the sheet is discarded or archived, the sheet is reserved for ASN labels (`sheet_reserved_for_asn`: only the Paperless ASN job prints onto it; a hand mark is allowed), the cells do not fit (`insufficient_cells`, `cells_taken`), or the plan differs from `expected_cells` (`plan_changed`, with the new plan)."
           },
           "422": {
             "content": {
@@ -22122,7 +25985,15 @@
                 }
               }
             },
-            "description": "An integration is not configured (`integration_not_configured`)."
+            "description": "An integration is not configured (`integration_not_configured`). The hub was told to stop and takes no new print (`hub_stopping`); nothing was stored or printed. Ask again after the restart (`Retry-After`: 30 seconds).",
+            "headers": {
+              "Retry-After": {
+                "description": "Seconds to wait before asking again (30).",
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
           }
         },
         "security": [
@@ -22203,7 +26074,7 @@
                 }
               }
             },
-            "description": "Not a page printer (`media_kind_mismatch`), the printer is disabled (`printer_disabled`), the sheet is discarded or archived, or the cells do not fit (`insufficient_cells`, `cells_taken`)."
+            "description": "Not a page printer (`media_kind_mismatch`), the printer is disabled (`printer_disabled`), the sheet is discarded or archived, the sheet is reserved for ASN labels (`sheet_reserved_for_asn`: only the Paperless ASN job prints onto it), or the cells do not fit (`insufficient_cells`, `cells_taken`)."
           },
           "422": {
             "content": {
@@ -23114,6 +26985,17 @@
           },
           "422": {
             "description": "The sheet type has no crossings to measure (`calibration_type_unsuitable`), or its grid has more than 2500 cells (`calibration_grid_too_large`, with `cells` and `max_cells`). Other errors of the type, printer and tray lookups carry their own codes. The run code would not fit its QR symbol at 0.25 mm modules (`calibration_qr_too_large`, with `length`, `version_needed` and `max_version`); it is never shortened."
+          },
+          "503": {
+            "description": "The hub was told to stop and takes no new print (`hub_stopping`); nothing was stored or printed. Ask again after the restart (`Retry-After`: 30 seconds).",
+            "headers": {
+              "Retry-After": {
+                "description": "Seconds to wait before asking again (30).",
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
           }
         },
         "security": [
@@ -23432,6 +27314,17 @@
           },
           "422": {
             "description": "The tray is not an enabled tray of the printer (`tray_unknown`), or the grid has more than 2500 cells (`calibration_grid_too_large`)."
+          },
+          "503": {
+            "description": "The hub was told to stop and takes no new print (`hub_stopping`); nothing was stored or printed. Ask again after the restart (`Retry-After`: 30 seconds).",
+            "headers": {
+              "Retry-After": {
+                "description": "Seconds to wait before asking again (30).",
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
           }
         },
         "security": [
@@ -24154,6 +28047,17 @@
           "502": {
             "description": "Known printer or render errors: `integration-lookup-failed`. Body: a problem under `detail` (`type` is the code, `title` the message, structured values in `extensions`)."
           },
+          "503": {
+            "description": "Known printer or render errors: `hub-stopping`. Body: a problem under `detail` (`type` is the code, `title` the message, structured values in `extensions`).",
+            "headers": {
+              "Retry-After": {
+                "description": "Seconds to wait before asking again (30).",
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          },
           "504": {
             "description": "Known printer or render errors: `lookup-timeout`. Body: a problem under `detail` (`type` is the code, `title` the message, structured values in `extensions`)."
           }
@@ -24295,6 +28199,17 @@
           },
           "422": {
             "description": "An unknown or disabled tray (`tray_unknown`)."
+          },
+          "503": {
+            "description": "The hub was told to stop and takes no new print (`hub_stopping`); nothing was stored or printed. Ask again after the restart (`Retry-After`: 30 seconds).",
+            "headers": {
+              "Retry-After": {
+                "description": "Seconds to wait before asking again (30).",
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
           }
         },
         "security": [
@@ -24470,6 +28385,7 @@
         ]
       },
       "put": {
+        "description": "Writes the given settings. A secret of an integration is bound to its address: send `integrations.<name>.url` in the same request as the secret, or the answer is `422` `secret_address_required`. Not needed to clear a secret (`\"\"`), or when the container sets the address.",
         "operationId": "update_settings_api_v1_settings_put",
         "requestBody": {
           "content": {
@@ -24603,6 +28519,7 @@
     },
     "/api/v1/settings/integrations/{name}/test": {
       "post": {
+        "description": "Probes the integration with the given values over the saved ones; nothing is stored. A typed secret needs `integrations.<name>.url` in the same request (`422` `secret_address_required`), unless the container sets the address.",
         "operationId": "test_integration_api_v1_settings_integrations__name__test_post",
         "parameters": [
           {
@@ -26966,6 +30883,24 @@
             }
           },
           {
+            "description": "`true`: only the sheets the Paperless ASN job printed; `false`: only the others; left out: all of them (each row carries `asn`).",
+            "in": "query",
+            "name": "asn",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "boolean"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "`true`: only the sheets the Paperless ASN job printed; `false`: only the others; left out: all of them (each row carries `asn`).",
+              "title": "Asn"
+            }
+          },
+          {
             "in": "query",
             "name": "limit",
             "required": false,
@@ -27123,6 +31058,24 @@
               }
             },
             "description": "The ID-only job was queued only partly (`print_interrupted`)."
+          },
+          "503": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SheetApiErrorResponse"
+                }
+              }
+            },
+            "description": "The hub was told to stop and takes no new print (`hub_stopping`); nothing was stored or printed. Ask again after the restart (`Retry-After`: 30 seconds).",
+            "headers": {
+              "Retry-After": {
+                "description": "Seconds to wait before asking again (30).",
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
           }
         },
         "security": [
@@ -27546,6 +31499,24 @@
               }
             },
             "description": "Invalid request, an unknown tray (`tray_unknown`), or the code does not fit a free strip on the back (`back_strip_does_not_fit`)."
+          },
+          "503": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SheetApiErrorResponse"
+                }
+              }
+            },
+            "description": "The hub was told to stop and takes no new print (`hub_stopping`); nothing was stored or printed. Ask again after the restart (`Retry-After`: 30 seconds).",
+            "headers": {
+              "Retry-After": {
+                "description": "Seconds to wait before asking again (30).",
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
           }
         },
         "security": [
@@ -28292,6 +32263,24 @@
               }
             },
             "description": "Invalid request, an unknown tray (`tray_unknown`), or no margin band is deep enough on this printer (`margin_id_does_not_fit`)."
+          },
+          "503": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SheetApiErrorResponse"
+                }
+              }
+            },
+            "description": "The hub was told to stop and takes no new print (`hub_stopping`); nothing was stored or printed. Ask again after the restart (`Retry-After`: 30 seconds).",
+            "headers": {
+              "Retry-After": {
+                "description": "Seconds to wait before asking again (30).",
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
           }
         },
         "security": [
@@ -28421,7 +32410,15 @@
             "description": "Known printer or render errors: `integration_lookup_failed`. Body: `{error_code, error_message, error_detail?}`; a disabled printer answers `{\"error\": \"printer_disabled\", \"slug\"}`."
           },
           "503": {
-            "description": "The webhook key is not configured, no enabled tape printer, or `integration_not_configured` (problem body). Known printer or render errors: `printer_offline`, `snmp_query_failed`. Body: `{error_code, error_message, error_detail?}`; a disabled printer answers `{\"error\": \"printer_disabled\", \"slug\"}`."
+            "description": "The webhook key is not configured, no enabled tape printer, or `integration_not_configured` (problem body). Known printer or render errors: `printer_offline`, `snmp_query_failed`, `hub_stopping`. Body: `{error_code, error_message, error_detail?}`; a disabled printer answers `{\"error\": \"printer_disabled\", \"slug\"}`.",
+            "headers": {
+              "Retry-After": {
+                "description": "Seconds to wait before asking again (30).",
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
           },
           "504": {
             "description": "Known printer or render errors: `lookup-timeout`. Body: `{error_code, error_message, error_detail?}`; a disabled printer answers `{\"error\": \"printer_disabled\", \"slug\"}`."
@@ -28578,7 +32575,15 @@
             "description": "``rate_limit_exceeded``: the key's per-minute limit, with Retry-After."
           },
           "503": {
-            "description": "``grocy_label_disabled`` (the webhook is switched off), ``grocy_label_printer_unavailable`` (the mapped printer is unknown or disabled), ``grocy_label_sheet_type_unavailable`` (a page printer whose sheet type is not set, unknown or archived) or no enabled tape printer."
+            "description": "``grocy_label_disabled`` (the webhook is switched off), ``grocy_label_printer_unavailable`` (the mapped printer is unknown or disabled), ``grocy_label_sheet_type_unavailable`` (a page printer whose sheet type is not set, unknown or archived) or no enabled tape printer. The hub was told to stop and takes no new print (`hub_stopping`); nothing was stored or printed. Ask again after the restart (`Retry-After`: 30 seconds).",
+            "headers": {
+              "Retry-After": {
+                "description": "Seconds to wait before asking again (30).",
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
           }
         },
         "summary": "Accept a label request of Grocy's label printer webhook",
@@ -28823,7 +32828,15 @@
             "description": "``kept_label_failed``: a storage error before any label was printed or parked, so nothing happened; Print again in Kept."
           },
           "503": {
-            "description": "``kept_label_disabled``, ``kept_label_printer_unavailable`` or ``kept_label_sheet_type_unavailable``."
+            "description": "``kept_label_disabled``, ``kept_label_printer_unavailable``, ``kept_label_sheet_type_unavailable`` or ``hub_stopping`` (the hub was told to stop; nothing was stored or printed, with ``Retry-After``: press Try again in Kept after the restart).",
+            "headers": {
+              "Retry-After": {
+                "description": "Seconds to wait before asking again (30).",
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
           }
         },
         "summary": "Accept a label delivery of Kept's label webhook",
@@ -28894,7 +32907,15 @@
             "description": "Known printer or render errors: `integration_lookup_failed`. Body: `{error_code, error_message, error_detail?}`; a disabled printer answers `{\"error\": \"printer_disabled\", \"slug\"}`."
           },
           "503": {
-            "description": "The webhook key is not configured, no enabled tape printer, or `integration_not_configured` (problem body). Known printer or render errors: `printer_offline`, `snmp_query_failed`. Body: `{error_code, error_message, error_detail?}`; a disabled printer answers `{\"error\": \"printer_disabled\", \"slug\"}`."
+            "description": "The webhook key is not configured, no enabled tape printer, or `integration_not_configured` (problem body). Known printer or render errors: `printer_offline`, `snmp_query_failed`, `hub_stopping`. Body: `{error_code, error_message, error_detail?}`; a disabled printer answers `{\"error\": \"printer_disabled\", \"slug\"}`.",
+            "headers": {
+              "Retry-After": {
+                "description": "Seconds to wait before asking again (30).",
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
           },
           "504": {
             "description": "Known printer or render errors: `lookup-timeout`. Body: `{error_code, error_message, error_detail?}`; a disabled printer answers `{\"error\": \"printer_disabled\", \"slug\"}`."

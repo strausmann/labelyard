@@ -103,6 +103,28 @@ async def test_a_failed_kept_sheet_job_is_not_retryable_with_a_fixed_error(
     assert qr_payload not in resp.text  # a fixed sentence, no label content
 
 
+async def test_a_deferred_job_that_names_the_asn_source_is_not_retryable_either(
+    _tape_backend: MockPrinterBackend,  # noqa: F811
+) -> None:
+    """Task 28b2: the deferred path accepts a Grocy label only. A stored deferred job that names
+    the Paperless ASN source (the hub never writes one: an ASN page is a page job, retried through
+    ``retry_asn_page``) is refused with the same fixed sentence, never accepted onto a sheet."""
+    seeded = await _seed_base()
+    async with running(_tape_backend, seeded=seeded) as rig:
+        job = await _failed_sheet_job(
+            rig.page_id,
+            rig.token,
+            source="paperless-asn",
+            qr_payload="ASN-GEM-20001",
+            app_source="paperless-asn",
+        )
+        resp = await rig.client.post(f"/api/v1/jobs/{job.id}/retry", headers=rig.key)
+    assert resp.status_code == 422, resp.text
+    detail = resp.json()["detail"]
+    assert detail["type"] == "job-not-retryable"
+    assert detail["detail"] == "A label from another integration is sent again from there"
+
+
 async def test_a_failed_grocy_sheet_job_still_retries(
     _tape_backend: MockPrinterBackend,  # noqa: F811
 ) -> None:

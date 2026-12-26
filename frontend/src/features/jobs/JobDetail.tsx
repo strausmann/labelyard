@@ -136,7 +136,7 @@ function JobDetail({ job }: { job: Job }) {
       {(retry.isError || cancel.isError) && (
         <p role="alert" className="text-small text-bad">
           {retry.isError ? (
-            <RetryError error={retry.error} sheetCode={summary.page?.sheetCode ?? null} />
+            <RetryError error={retry.error} sheetCode={summary.page?.sheetCode ?? null} onRetry={() => retry.mutate(job.id)} />
           ) : (
             <CancelError error={cancel.error} />
           )}

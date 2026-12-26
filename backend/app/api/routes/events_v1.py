@@ -71,6 +71,7 @@ from app.schemas.problem import ProblemDetail
 from app.services.event_bus import BusEvent, EventBus
 from app.services.sse_snapshot import build_snapshot
 from app.sheets.events import SHEETS_CHANNEL
+from app.shutdown import ShutdownWatch
 
 if TYPE_CHECKING:
     from app.services.print_queue import PrintQueue
@@ -360,10 +361,16 @@ async def _event_stream(
         loop = asyncio.get_running_loop()
         last_activity = loop.time()
         last_auth_check = loop.time()
+        # Told to stop (SIGTERM): uvicorn waits for open streams before it stops the lifespan, so
+        # a stream that did not end by itself kept the hub from ever reaching its own shutdown.
+        # The client reconnects like after any dropped stream.
+        stopping: ShutdownWatch | None = getattr(request.app.state, "shutdown_watch", None)
         while True:
-            if await request.is_disconnected():
+            if (stopping is not None and stopping.is_set) or await request.is_disconnected():
                 break
             tasks = {asyncio.create_task(q.get()): ch for ch, q in subs.queues.items()}
+            if stopping is not None:
+                tasks[asyncio.create_task(stopping.wait())] = ""
             try:
                 await asyncio.wait(
                     tasks, timeout=settings.sse_heartbeat_s, return_when=asyncio.FIRST_COMPLETED
@@ -375,6 +382,9 @@ async def _event_stream(
                 # gather(return_exceptions) absorbs the getters' own cancellation but still
                 # lets a cancellation of this generator propagate.
                 await asyncio.gather(*tasks, return_exceptions=True)
+
+            if stopping is not None and stopping.is_set:
+                break
 
             # A getter that finished between the wait and the cancel has consumed an event.
             done = {t for t in tasks if t.done() and not t.cancelled()}

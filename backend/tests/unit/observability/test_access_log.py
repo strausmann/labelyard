@@ -61,6 +61,10 @@ def _app() -> FastAPI:
         # What the rate limiter keys on (request.client.host).
         return PlainTextResponse(request.client.host if request.client else "none")
 
+    @app.get("/api/v1/lookup/search")
+    async def search_all() -> PlainTextResponse:
+        return PlainTextResponse("ok")
+
     @app.get("/limited")
     async def limited() -> PlainTextResponse:
         raise HTTPException(status_code=429, detail="slow down")
@@ -227,6 +231,113 @@ async def test_secret_looking_params_are_masked(query: str) -> None:
         await client.get(f"/whoami?{query}")
     assert "abc12345secret" not in lines[0]
     assert "=***" in lines[0]
+
+
+async def test_the_text_of_the_search_across_integrations_is_not_logged() -> None:
+    """A search text can be a tag, a name or a code: it stays out of the access log (#343)."""
+    lines: list[str] = []
+    async with _client(lines) as client:
+        await client.get("/api/v1/lookup/search?q=canary%20text&limit=5&apps=kept")
+        await client.get("/api/v1/lookup/search?limit=5&q=canary")
+        await client.get("/whoami?q=other")
+    assert "canary" not in lines[0] and "canary" not in lines[1]
+    assert "q=***&limit=5&apps=kept" in lines[0]
+    assert "limit=5&q=***" in lines[1]
+    assert "q=other" in lines[2]  # only this route hides it
+
+
+@pytest.mark.parametrize(
+    ("target", "logged"),
+    [
+        ("/api/v1/lookup/spoolman?q=CanaryList88", "GET /api/v1/lookup/spoolman?q=*** "),
+        ("/api/v1/lookup/spoolman?limit=5&q=CanaryList88&page=2", "?limit=5&q=***&page=2 "),
+        ("/api/v1/lookup/snipeit/CanaryPath99", "GET /api/v1/lookup/snipeit/*** "),
+        ("/api/v1/lookup/snipeit/CanaryPath99/image", "GET /api/v1/lookup/snipeit/***/image "),
+        ("/api/v1/lookup/kept/CanaryPath99/details", "GET /api/v1/lookup/kept/***/details "),
+        # Percent-encoded: a space, a slash and a non-ASCII character inside the identifier.
+        ("/api/v1/lookup/snipeit/%43anary%20Path%2F99%C3%A4", "GET /api/v1/lookup/snipeit/*** "),
+        ("/api/v1/lookup/grocy/batteries/CanaryPath99", "GET /api/v1/lookup/grocy/batteries/*** "),
+        ("/api/v1/lookup/grocy/chores/CanaryPath99", "GET /api/v1/lookup/grocy/chores/*** "),
+        # A shape no route has (an unencoded slash in what was typed): nothing after the app shows.
+        ("/api/v1/lookup/snipeit/CanaryA/CanaryB", "GET /api/v1/lookup/snipeit/*** "),
+        # The pages a scanned label link opens.
+        ("/loc/CanaryPath99", "GET /loc/*** "),
+        ("/asset/CanaryPath99", "GET /asset/*** "),
+        ("/spool/CanaryPath99", "GET /spool/*** "),
+        ("/product/CanaryPath99", "GET /product/*** "),
+        # The browser pages of the same text (reload, bookmark, a shared link) and the cell search.
+        ("/lookup/snipeit/CanaryPath99", "GET /lookup/snipeit/*** "),
+        ("/lookup/snipeit/%43anary%20Path%2F99", "GET /lookup/snipeit/*** "),
+        ("/grocycode/product/CanaryPath99", "GET /grocycode/product/*** "),
+        (
+            "/api/v1/sheet-cells?source=grocy&ref=CanaryPath99",
+            "GET /api/v1/sheet-cells?source=grocy&ref=*** ",
+        ),
+    ],
+)
+async def test_typed_or_scanned_text_is_not_logged_on_the_lookup_routes(
+    target: str, logged: str
+) -> None:
+    """The item list search, the Scan page's identifier and the label links hold typed text."""
+    lines: list[str] = []
+    async with _client(lines) as client:
+        await client.get(target)
+    assert "anary" not in lines[0] and "Path99" not in lines[0] and "List88" not in lines[0]
+    assert logged in lines[0]
+
+
+@pytest.mark.parametrize(
+    ("referer", "logged"),
+    [
+        ("http://hub.example.com/lookup/snipeit/CanaryPath99", "/lookup/snipeit/***"),
+        ("https://hub.example.com/grocycode/product/CanaryPath99", "/grocycode/product/***"),
+        (
+            "https://hub.example.com/api/v1/sheet-cells?source=grocy&ref=CanaryPath99",
+            "/api/v1/sheet-cells?source=grocy&ref=***",
+        ),
+        ("http://hub.example.com/loc/CanaryPath99", "/loc/***"),
+        ("http://hub.example.com/asset/CanaryPath99", "/asset/***"),
+        ("http://hub.example.com/spool/CanaryPath99", "/spool/***"),
+        ("http://hub.example.com/product/CanaryPath99", "/product/***"),
+        ("http://hub.example.com/api/v1/lookup/spoolman?limit=5&q=CanaryList88", "?limit=5&q=***"),
+        ("http://hub.example.com/api/v1/lookup/snipeit/CanaryPath99/image", "/snipeit/***/image"),
+        ("http://hub.example.com/api/v1/lookup/search?q=CanaryList88", "search?q=***"),
+        ("/lookup/snipeit/%43anary%20Path%2F99", "/lookup/snipeit/***"),
+    ],
+)
+async def test_the_referer_of_a_page_with_typed_text_is_masked_like_the_request(
+    referer: str, logged: str
+) -> None:
+    lines: list[str] = []
+    async with _client(lines) as client:
+        await client.get("/whoami", headers={"referer": referer})
+    assert "anary" not in lines[0] and "Path99" not in lines[0] and "List88" not in lines[0]
+    assert logged in lines[0]
+
+
+async def test_a_referer_of_an_ordinary_page_stays_readable() -> None:
+    lines: list[str] = []
+    async with _client(lines) as client:
+        await client.get(
+            "/whoami",
+            headers={"referer": "http://hub.example.com/sheets/ABC123?q=visible&x=1"},
+        )
+    assert "http://hub.example.com/sheets/ABC123?q=visible&x=1" in lines[0]
+
+
+async def test_what_is_not_typed_text_stays_readable_on_the_lookup_routes() -> None:
+    lines: list[str] = []
+    async with _client(lines) as client:
+        await client.get("/api/v1/lookup/search?limit=5")
+        await client.delete("/api/v1/lookup/spoolman/image-cache")
+        await client.get("/api/v1/lookup/spoolman")
+        await client.get("/api/v1/sheets?q=SHEETCODE1")
+        await client.get("/whoami/visible?q=other")
+    assert "GET /api/v1/lookup/search?limit=5 " in lines[0]
+    assert "DELETE /api/v1/lookup/spoolman/image-cache " in lines[1]
+    assert "GET /api/v1/lookup/spoolman " in lines[2]
+    assert "q=SHEETCODE1" in lines[3]  # a sheet code is not typed text
+    assert "/whoami/visible?q=other" in lines[4]
 
 
 async def test_key_shaped_value_is_masked_anywhere() -> None:

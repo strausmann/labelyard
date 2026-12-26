@@ -10,11 +10,20 @@ handler in ``error_handlers`` strips the input.
 
 from __future__ import annotations
 
+from collections.abc import Mapping
 from datetime import datetime
-from typing import Annotated, Any, Literal, Self
+from types import MappingProxyType
+from typing import Annotated, Any, Final, Literal, Self
 from uuid import UUID
 
-from pydantic import BaseModel, ConfigDict, Field, field_serializer, model_validator
+from pydantic import (
+    BaseModel,
+    ConfigDict,
+    Field,
+    ValidationInfo,
+    field_serializer,
+    model_validator,
+)
 
 from app.schemas._datetime import serialize_datetime_utc
 from app.schemas.content_type import ContentType
@@ -61,6 +70,14 @@ TEXT_MAX = 120
 _Cell = Annotated[int, Field(ge=1, le=MAX_CELLS)]
 _SOURCE_PATTERN = r"^[a-z][a-z0-9_-]{0,31}$"
 RESERVED_SOURCE = "hub"  # the source of the sheet ID label (a cell with it counts as the ID)
+ASN_SOURCE = "paperless-asn"  # the source of an ASN label (``app.asn.settle.ASN_CELL_SOURCE``)
+#: The validation context of the ASN job (Task 28): the one caller that builds a ``SheetItem``
+#: with ``ASN_SOURCE``. A request body is validated without a context, so no client can set it.
+#: Immutable: a shared mutable dict would let any caller (or a test that forgot to restore it) turn
+#: the permission on for every later request in the process. The job also never round trips its
+#: request through JSON and validates it again without the context (the validator would refuse the
+#: job's own source), and a stored deferred print of an ASN item would break the same way.
+ASN_JOB_CONTEXT: Final[Mapping[str, object]] = MappingProxyType({"asn_job": True})
 
 
 class _Body(BaseModel):
@@ -98,11 +115,20 @@ class SheetItem(_Body):
     ref: str | None = Field(default=None, max_length=TEXT_MAX)
 
     @model_validator(mode="after")
-    def _one_data_source(self) -> Self:
+    def _one_data_source(self, info: ValidationInfo) -> Self:
         if (self.data is None) == (self.lookup is None):
             raise ValueError("exactly one of data or lookup must be set")
         if self.source == RESERVED_SOURCE:
             raise ValueError("source is reserved for the sheet ID label")
+        if self.source == ASN_SOURCE and not (info.context or {}).get("asn_job"):
+            # The settlement and the retry of an ASN page recognise the page by this source: a
+            # request must not be able to mint it. The ASN job validates with ``ASN_JOB_CONTEXT``.
+            raise ValueError("source is reserved for the ASN job")
+        if self.lookup is not None and self.lookup.app == ASN_SOURCE:
+            # A lookup is recorded under the integration's name as the cell's source, so the name
+            # is a source too. No integration is called this, and the registry refuses an unknown
+            # one before anything is reserved; this keeps it so when a plugin ever is.
+            raise ValueError("an integration cannot be named like the ASN source")
         return self
 
 

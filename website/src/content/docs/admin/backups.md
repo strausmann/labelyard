@@ -35,6 +35,8 @@ sqlite3 data/printer-hub.db ".backup 'labelyard-backup.db'"
 3. Make sure the container gets the same `LABELYARD_SECRET_KEY` as before.
 4. Start the container. Database migrations run at start, so a backup from an older release is brought up to date automatically. Going back to an older release with a newer database is not supported.
 
+A restore forgets everything that happened after the backup, **also which [ASN numbers](/using/asn-labels/) were printed**: a number on a label you have not scanned yet can be printed again. Scan or destroy open ASN labels first, or set the first number of the series above the highest number you ever printed.
+
 ## Exporting settings
 
 Admins can also export the runtime settings as a file from the settings page. That export is a convenience for moving settings, not a replacement for a backup of the volume.

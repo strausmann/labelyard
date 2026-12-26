@@ -5,7 +5,7 @@ sidebar:
   label: Bild-Cache
 ---
 
-Suchergebnisse und Artikelseiten zeigen ein Bild des Artikels, wenn die App eins hat. Der Browser spricht dafür nie mit der App: Der Hub holt das Bild mit der Adresse und dem Token der App, macht daraus ein kleines eigenes Bild (WebP, bei Transparenz PNG; 160 px für Listen, 640 px für die Artikelseite) und behält diese Kopie auf der Platte. Der Browser bekommt die Kopie. Adresse und Token der App erreichen den Browser nie.
+Suchergebnisse und Eintragsseiten zeigen ein Bild des Eintrags, wenn die App eins hat. Der Browser spricht dafür nie mit der App: Der Hub holt das Bild mit der Adresse und dem Token der App, macht daraus ein kleines eigenes Bild (WebP, bei Transparenz PNG; 160 px für Listen, 640 px für die Eintragsseite) und behält diese Kopie auf der Platte. Der Browser bekommt die Kopie. Adresse und Token der App erreichen den Browser nie.
 
 ## Was gespeichert wird
 
