@@ -213,7 +213,9 @@ def test_a_jpeg_holds_at_most_a_hundred_scans(scans: int, outcome: str | None) -
 
 
 @pytest.mark.parametrize(
-    ("side", "allowed"), [(4000, 100), (5000, 80), (6320, 50)], ids=["16mp", "25mp", "40mp"]
+    ("side", "allowed"),
+    [(3800, 100), (5000, 60), (6320, 37)],
+    ids=["14mp", "25mp", "40mp"],
 )
 def test_the_largest_jpegs_hold_fewer_scans(side: int, allowed: int) -> None:
     """A scan costs time in proportion to the pixels, so both are bounded together."""

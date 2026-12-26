@@ -57,10 +57,11 @@ this reader and the decoder disagreed about what is a scan. A photo has one per 
 its EXIF thumbnail and a second picture (some tens), and video behind the end has one by
 chance in 64 KiB, about 80 in 5 MiB."""
 MAX_JPEG_SCANS = 100
-MAX_JPEG_SCAN_PIXELS = 2_000_000_000
+MAX_JPEG_SCAN_PIXELS = 1_500_000_000
 """Scans times pixels. Every scan of a progressive JPEG walks the whole picture, however few
-bytes it has: a 40 megapixel picture with 100 scans decodes for some 6 s. So it may hold 50,
-and anything up to 20 megapixels 100. libjpeg writes about 10 scans, other encoders a few
+bytes it has: a 40 megapixel picture with 100 scans decodes for some 6 s, and one of four
+components with 50 for 4 s. So it may hold 37,
+and anything up to 15 megapixels 100. libjpeg writes about 10 scans, other encoders a few
 dozen at most."""
 
 MAX_WEBP_CHUNKS = 4096
@@ -68,9 +69,11 @@ MAX_WEBP_CHUNKS = 4096
 
 _PNG_SIGNATURE = b"\x89PNG\r\n\x1a\n"
 _PNG_COMPRESSED = (b"zTXt", b"iTXt", b"iCCP")
-_JPEG_FRAMES = frozenset(range(0xC0, 0xD0)) - {0xC4, 0xC8, 0xCC}
-_JPEG_SEGMENTS = _JPEG_FRAMES | {0xC4, 0xCC, 0xDA, 0xDB, 0xDC, 0xDD, 0xFE, *range(0xE0, 0xF0)}
-"""The only markers accepted, each with a length behind it (frames, DHT, DAC, SOS, DQT, DNL,
+_JPEG_FRAMES = frozenset({0xC0, 0xC1, 0xC2, 0xC3})
+"""Baseline, extended, progressive and lossless, all Huffman-coded. Arithmetic coding
+decodes for seconds a scan out of no data at all (10 s for 50 scans at 40 megapixels)."""
+_JPEG_SEGMENTS = _JPEG_FRAMES | {0xC4, 0xDA, 0xDB, 0xDC, 0xDD, 0xFE, *range(0xE0, 0xF0)}
+"""The only markers accepted, each with a length behind it (frames, DHT, SOS, DQT, DNL,
 DRI, APPn, COM). Beside them: ``0xD9`` ends the picture and restarts stand inside scan data.
 Every other marker makes the file broken, because Pillow and libjpeg do not step over it by a
 length: Pillow reads on inside ``C8`` and ``F0``..``FD``, and libjpeg, looking for a restart,

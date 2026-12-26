@@ -77,6 +77,10 @@ def reencode(data: bytes, size: Literal["thumb", "detail"]) -> EncodedImage:
             # mode is converted first: a palette would otherwise be scaled without smoothing.
             plain = source.mode == target or (source.mode == "L" and not has_alpha)
             work: Image.Image = source if plain else source.convert(target)
+            if not plain:
+                # Held on to, the source would be a third full-size picture beside the
+                # converted one and the premultiplied copy the resize makes of that.
+                source.close()
             work.thumbnail((edge, edge), Image.Resampling.LANCZOS)
             # The box is square, so turning after scaling gives the same picture size.
             turn = _TURNS.get(orientation)
