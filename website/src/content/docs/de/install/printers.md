@@ -82,7 +82,7 @@ Bürodrucker, die IPP sprechen, bedrucken Etikettenbögen. Füg sie als **Seiten
 
 ## Adressen, die der Hub nicht anspricht
 
-Ein Drucker steht in deinem Netz, deshalb sind private Adressen wie `192.168.1.40`, Containernamen und Hostnamen in Ordnung. Andere Ziele lehnt der Hub mit `printer_target_forbidden` ab; entscheidend ist, wohin ein Name auflöst. Ein Name kann auf mehrere Adressen auflösen (mDNS oder ein Router ergänzen oft eine Link-local-Adresse `fe80::…`): Der Hub überspringt die unten genannten und verbindet sich mit einer anderen; abgelehnt wird nur, wenn keine übrig bleibt.
+Ein Drucker steht in deinem Netz, deshalb sind private Adressen, Containernamen und Hostnamen in Ordnung. Andere Ziele lehnt der Hub mit `printer_target_forbidden` ab; entscheidend ist, wohin ein Name auflöst. Ein Name kann auf mehrere Adressen auflösen (mDNS oder ein Router ergänzen oft eine Link-local-Adresse `fe80::…`): Der Hub überspringt die unten genannten und verbindet sich mit einer anderen; abgelehnt wird nur, wenn keine übrig bleibt.
 
 | Adresse | Seitendrucker (IPP) | Banddrucker |
 |---|---|---|

@@ -116,7 +116,7 @@ async def test_a_tape_host_name_with_one_usable_address_is_saved(
 @pytest.mark.parametrize(
     "host",
     [
-        "192.168.1.40",
+        "172.18.0.40",
         # The USB bridge on the machine of a host-networked hub.
         "127.0.0.1",
         "localhost",

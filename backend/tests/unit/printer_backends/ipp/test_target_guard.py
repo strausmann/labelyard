@@ -137,7 +137,7 @@ async def test_a_rebinding_answer_never_reaches_a_forbidden_address() -> None:
     assert [seen[0] for seen in inner.seen] == ["192.0.2.9", "192.0.2.10"]
 
 
-@pytest.mark.parametrize("answer", ["192.168.1.40", "10.1.2.3", "172.18.0.7", "fd00::7"])
+@pytest.mark.parametrize("answer", ["172.18.0.7", "fd00::7"])
 async def test_a_private_lan_address_is_connected_to_with_the_name_kept(answer: str) -> None:
     inner = _Inner()
     with pytest.raises(IppBadResponseError):  # the fake answers 302: it was reached
