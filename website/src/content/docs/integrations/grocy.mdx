@@ -107,7 +107,7 @@ From a script, `GET /api/v1/lookup/grocy?q=…` lists or searches. See the [API 
 
 ## Item details
 
-`GET /api/v1/lookup/grocy/{id}/details` answers the facts of one product for the item page: its name, product group, location, the stock with its unit (for example "2 Packs"), the default best-before time (for example "30 days", or "Does not spoil") and its barcodes (at most 20). A fact Grocy has no value for is left out, and `image` says whether the product has a picture. `{id}` is a product number or a barcode.
+`GET /api/v1/lookup/grocy/{id}/details` answers the facts of one product for the item page: its name, product group, location, the stock with its unit (for example "2 Packs"), the default best-before time (the number of days as text, for example `"30"`, and `"-1"` for a product that does not spoil; the item page words it in your language) and its barcodes (at most 20). A fact Grocy has no value for is left out, and `image` says whether the product has a picture. `{id}` is a product number or a barcode.
 
 A product names no person, so nothing here depends on **Show person names**: the hub reads no user field, description or barcode note of the product. Batteries and chores keep their own small pages and are not part of the item details. The hub sends only `GET` requests, and an error from Grocy reaches you as a fixed text without Grocy's own message.
 
