@@ -327,6 +327,15 @@ class Rig:
     def print_jobs(self) -> int:
         return sum(1 for r in self.fake.received if r.operation == "Print-Job")
 
+    async def wait_job_event(self, job_id: str, change: tuple[str, str]) -> None:
+        """Until the drain task has taken ``change`` of this job off the bus: the job's row can
+        show the new state before that."""
+
+        async def _seen() -> bool:
+            return change in self.job_events(job_id)
+
+        await page_until(_seen)
+
     def job_events(self, job_id: str) -> list[tuple[str, str]]:
         return [
             (str(e.data["from_state"]), str(e.data["to_state"]))

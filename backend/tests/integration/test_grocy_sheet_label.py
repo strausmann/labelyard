@@ -372,7 +372,7 @@ async def test_unparseable_json_on_page_target_is_202_with_failed_job(
         assert resp.status_code == 202, resp.text
         job_id = resp.json()["job_id"]
         row = await _job(job_id)
-        assert ("queued", "failed") in rig.job_events(job_id)
+        await rig.wait_job_event(job_id, ("queued", "failed"))
     assert row.state == "failed" and row.printer_id == rig.page_id
     assert (row.error or "").startswith("grocy_label_invalid")
     assert await _cells() == []
@@ -387,7 +387,7 @@ async def test_held_printer_fails_the_job(
         assert resp.status_code == 202, resp.text
         job_id = resp.json()["job_id"]
         row = await _ends(job_id, "failed")
-        assert ("queued", "failed") in rig.job_events(job_id)
+        await rig.wait_job_event(job_id, ("queued", "failed"))
     assert (row.error or "").startswith("printer-identity-mismatch")
     assert await _cells() == []
     assert rig.print_jobs() == 0
@@ -568,12 +568,11 @@ async def test_rewire_before_hand_off_frees_the_cell(
         gate.release.set()
         await asyncio.sleep(0.3)
         later = await _job(job_id)
-        events = rig.job_events(job_id)
+        await rig.wait_job_event(job_id, ("queued", "failed"))
     assert cells == []
     assert (row.state, (row.error or "").split(":")[0]) == ("failed", "deferred_interrupted")
     assert later.state == "failed"
     assert gate.passed == 0  # the task was cancelled before the re-wire's recovery ran
-    assert ("queued", "failed") in events
     assert rig.print_jobs() == 0
 
 
