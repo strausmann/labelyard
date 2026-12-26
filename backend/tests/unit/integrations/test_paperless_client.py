@@ -1327,19 +1327,60 @@ async def test_a_read_nobody_waits_for_any_more_still_fills_the_cache(router, ma
 
 
 async def test_the_cache_is_stamped_when_the_read_starts(router, make) -> None:
-    # 30 s mean the age of the numbers: a read that took 40 s has already used them up.
+    # 30 s mean the age of the numbers: a read that took 20 s leaves 10 s.
     clock = Clock()
 
     def slow(request: httpx.Request) -> httpx.Response:
-        clock.now += 40.0
+        clock.now += 10.0
         return httpx.Response(200, json=keyset(BIG, request))
 
     route = router.get(BASE + "/api/documents/").mock(side_effect=slow)
     client = make(clock=clock)
     await client.assigned_asns()
     assert route.call_count == 2
+    clock.now += 9.9
     await client.assigned_asns()
-    assert route.call_count == 4  # the numbers were 80 s old when the read ended: read again
+    assert route.call_count == 2
+    clock.now += 0.1
+    await client.assigned_asns()
+    assert route.call_count == 4
+
+
+async def test_a_long_read_can_be_picked_up_by_a_caller_that_polls(router, make) -> None:
+    """The caller waits 20 s and asks again 5 s later: a read of 72 s ends between two of its
+    requests. It must find the result then, or every read is followed by another for ever."""
+    clock = Clock()
+    entered, started, release = snapshot_read(router, [5])
+    client = make(clock=clock)
+    waiting = asyncio.ensure_future(client.assigned_asns(within=(1, 10)))
+    await started.wait()
+    waiting.cancel()  # the wait of the request ran out, the read goes on
+    await asyncio.gather(waiting, return_exceptions=True)
+    clock.now += 72.0
+    release.set()
+    await asyncio.wait({client._reads[(1, 10)].task})
+
+    clock.now += 3.0
+    assert await client.assigned_asns(within=(1, 10)) == frozenset({5})
+    assert entered.call_count == 1  # the finished read, no second one
+
+    clock.now += client_module.FALLBACK_ENDED_MAX_AGE_S - 3.0  # a minute after its end
+    await client.assigned_asns(within=(1, 10))
+    assert entered.call_count == 2
+
+
+async def test_a_fresh_caller_never_picks_up_a_long_read(router, make) -> None:
+    clock = Clock()
+    entered, started, release = snapshot_read(router, [5])
+    client = make(clock=clock)
+    first = asyncio.ensure_future(client.assigned_asns(within=(1, 10)))
+    await started.wait()
+    clock.now += 72.0
+    release.set()
+    await first
+
+    await client.assigned_asns(within=(1, 10), fresh=True)
+    assert entered.call_count == 2
 
 
 async def test_a_failed_read_whose_callers_were_all_cancelled_is_not_logged(

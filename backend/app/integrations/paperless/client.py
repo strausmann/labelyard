@@ -517,9 +517,10 @@ class PaperlessClient:
         result goes into the cache. Callers of that key that arrive meanwhile join it, and share
         its failure; a later call reads again. Reads of other keys run beside it. All end at
         :meth:`aclose`. The set is reused for :data:`CACHE_SECONDS` counted from the **start** of
-        the read, so 30 s are the age of the numbers, not of the cache entry; a read that takes
-        longer than that fills a cache that is already used up, and the caller must pass the set
-        on instead of asking again.
+        the read, so 30 s are the age of the numbers, not of the cache entry. A read that took
+        longer than that would be used up when it ends, and a caller that polls (it waits a while,
+        gives up and asks again) would never see one: it stays usable for
+        :data:`FALLBACK_ENDED_MAX_AGE_S` after its **end**, never for ``fresh``.
 
         Raises:
             TooManyDocumentsError: more than ``cap`` documents carry an ASN (in the range).
@@ -571,11 +572,16 @@ class PaperlessClient:
     @staticmethod
     def _usable(cached: _Cached, now: float, fallback: bool) -> bool:
         """Whether a finished read may be reused now: for everyone the 30 seconds of
-        :data:`CACHE_SECONDS` from its start; for the fallback it must also have ended at most
-        :data:`FALLBACK_ENDED_MAX_AGE_S` ago and begun at most :data:`FALLBACK_STARTED_MAX_AGE_S`
-        ago (the cache keeps a set for the start bound, see ``_read_and_cache``)."""
+        :data:`CACHE_SECONDS` from its start, or :data:`FALLBACK_ENDED_MAX_AGE_S` from the end of
+        a read that took longer than those 30 seconds; for the fallback it must have ended at
+        most :data:`FALLBACK_ENDED_MAX_AGE_S` ago and begun at most
+        :data:`FALLBACK_STARTED_MAX_AGE_S` ago (the cache keeps a set for the start bound, see
+        ``_read_and_cache``)."""
         if not fallback:
-            return now - cached.at < CACHE_SECONDS
+            long_read = cached.ended - cached.at >= CACHE_SECONDS
+            return now - cached.at < CACHE_SECONDS or (
+                long_read and now - cached.ended < FALLBACK_ENDED_MAX_AGE_S
+            )
         return (
             now - cached.ended < FALLBACK_ENDED_MAX_AGE_S
             and now - cached.at < FALLBACK_STARTED_MAX_AGE_S

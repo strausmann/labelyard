@@ -23,7 +23,7 @@ import { useDebounced } from "../sheets/print/useDebounced";
 import { typeLabel } from "../sheets/typeLabel";
 import { PANEL, SECONDARY_BUTTON, SECTION_HEADING } from "../ui";
 import { previewKey, refreshAfterJob, refreshAfterRefusal, restartReading, startOutcomeUnknown, stalePreviewOf, useAsnPreview, useAsnSheets, useStartJob, type AsnJobOut, type AsnPreview, type AsnPreviewIn, type PreviewAnswer } from "./api";
-import { clearUnsettled, jobsSince, markUnsettled, unsettledStarts } from "./unsettled";
+import { jobsSince, onUnsettledChange, samePress, settleStarts, unsettledStarts } from "./unsettled";
 import { useDateText, useShortDateTimeText } from "./dates";
 import { entryKey, useSeriesEntries, type SeriesEntry } from "./entries";
 import { useAsnErrorText } from "./errors";
@@ -114,7 +114,12 @@ function JobForm({ series, initial }: { series: Series; initial: string | null }
   const [printerPick, setPrinterPick] = useState<string | null>(null);
 
   // A start whose answer never came (also before a reload): the person says what happened, and nothing else lifts the warning.
-  const [unsettled, setUnsettled] = useState(unsettledStarts);
+  const [marked, setMarked] = useState(unsettledStarts);
+  useEffect(() => onUnsettledChange(() => setMarked(unsettledStarts())), []);
+  const start = useStartJob();
+  // The start this page is waiting for has its marker already, but its answer is not lost: no warning about it yet.
+  const out = start.isPending ? start.variables.marker : null;
+  const unsettled = out === null ? marked : marked.filter((m) => !samePress(m, out));
   const selectable = entries.filter((e) => e.summary?.exhausted !== true);
   // The page opens on the series of an unsettled start, so that its warning is the first thing seen after a reload.
   const markedKey = unsettled.map((m) => entryKey(m.connection, m.series)).find((key) => selectable.some((e) => e.key === key)) ?? null;
@@ -157,7 +162,6 @@ function JobForm({ series, initial }: { series: Series; initial: string | null }
       : null;
   const request = previewRequest(draft);
   const settled = useDebounced(request, PREVIEW_DEBOUNCE_MS);
-  const start = useStartJob();
   // The warning is about this series: another series has its own numbers, a start of it is no risk for this one.
   const here = selected ? unsettled.filter((m) => m.connection === selected.connection.id && m.series === selected.series.id) : [];
   const lost = here.length > 0;
@@ -278,7 +282,8 @@ function JobForm({ series, initial }: { series: Series; initial: string | null }
     setRefusal(null);
     setRoom(null);
     setResult(null);
-    start.mutate(jobRequest(request, ready), {
+    const marker = { connection: request.connection, series: request.series, at: pressedAt, count: ready.count, offset };
+    start.mutate({ body: jobRequest(request, ready), marker }, {
       onSuccess: (out) => {
         answered.current = true;
         setPrintedAt(Date.now());
@@ -286,12 +291,9 @@ function JobForm({ series, initial }: { series: Series; initial: string | null }
       },
       onError: (failure) => {
         answered.current = true;
-        if (startOutcomeUnknown(failure)) {
-          // The marker outlives a reload: the next preview would give the next numbers and a second sheet would print.
-          markUnsettled({ connection: request.connection, series: request.series, at: pressedAt, count: ready.count, offset });
-          setUnsettled(unsettledStarts());
-          return;
-        }
+        // The marker of the request stays and the warning shows: the next preview would give the next numbers and a second
+        // sheet would print.
+        if (startOutcomeUnknown(failure)) return;
         const fresh = stalePreviewOf(failure);
         if (fresh?.kind === "ready") client.setQueryData(previewKey(request), fresh);
         else if (fresh) void client.invalidateQueries({ queryKey: previewKey(request) });
@@ -396,18 +398,14 @@ function JobForm({ series, initial }: { series: Series; initial: string | null }
             </Link>
             <Button
               className={SECONDARY_BUTTON}
-              onPress={() => {
-                clearUnsettled();
-                setUnsettled([]);
-              }}
+              onPress={() => settleStarts(here)}
             >
               {t`Nothing was started`}
             </Button>
             <Button
               className={SECONDARY_BUTTON}
               onPress={() => {
-                clearUnsettled();
-                setUnsettled([]);
+                settleStarts(here);
                 // A job exists: the numbers, the sheets and the previews moved on.
                 refreshAfterJob(client);
               }}

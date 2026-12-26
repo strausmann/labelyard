@@ -7,7 +7,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { renderApp, widenAppWaits } from "../../test-utils";
 import { job, mockApi, PRINTER_A } from "../test-api";
 import { asnRoutes, ASN_INFO, connection, DEFAULT, free, jobOut, MINE, preview, SHARED, seriesRow, summary, type RouteOptions } from "./testkit";
-import { clearUnsettled, markUnsettled, unsettledStarts } from "./unsettled";
+import { markUnsettled, settleStarts, unsettledStarts } from "./unsettled";
 
 widenAppWaits();
 vi.setConfig({ testTimeout: 30_000 });
@@ -15,7 +15,7 @@ beforeEach(() => sessionStorage.clear());
 afterEach(() => {
   vi.restoreAllMocks();
   vi.unstubAllGlobals();
-  clearUnsettled();
+  settleStarts(unsettledStarts());
 });
 
 const START = /^Print \d+ labels? onto/;
@@ -96,6 +96,87 @@ describe("the marker of a start whose answer never came", () => {
     await waitFor(() => expect(screen.queryByText("No answer came back.")).toBeNull());
     await waitFor(() => expect(posts(calls, "/api/v1/asn/preview").length).toBeGreaterThan(before));
     expect(sessionStorage.getItem("lph.asn.unsettled")).toBeNull();
+  });
+});
+
+describe("a start that is still out", () => {
+  const JOBS = "POST /api/v1/asn/jobs";
+  /** An answer the test gives when it wants to. */
+  const held = () => {
+    let answer!: (value: unknown) => void;
+    let fail!: (error: unknown) => void;
+    const promise = new Promise((resolve, reject) => {
+      answer = resolve;
+      fail = reject;
+    });
+    return { promise, answer, fail };
+  };
+
+  it("is remembered before the request goes out, so a reload meanwhile keeps the warning; the page itself shows none yet", async () => {
+    const call = held();
+    const app = await openJob({ extra: { [JOBS]: () => call.promise } });
+    await userEvent.click(await ready());
+    await screen.findByRole("button", { name: "Starting…" });
+    expect(unsettledStarts()).toMatchObject([{ connection: DEFAULT, series: MINE, count: 50 }]);
+    expect(screen.queryByText("No answer came back.")).toBeNull();
+    app.unmount();
+    await openJob();
+    expect(await screen.findByText("No answer came back.")).toBeVisible();
+    await act(async () => call.fail(new TypeError("network down")));
+  });
+
+  it("is forgotten when the hub took the job", async () => {
+    const call = held();
+    await openJob({ extra: { [JOBS]: () => call.promise } });
+    await userEvent.click(await ready());
+    await waitFor(() => expect(unsettledStarts()).toHaveLength(1));
+    await act(async () => call.answer(jobOut()));
+    await waitFor(() => expect(unsettledStarts()).toEqual([]));
+    expect(screen.queryByText("No answer came back.")).toBeNull();
+  });
+
+  it("is forgotten when the hub took the job after the person left the page", async () => {
+    const call = held();
+    const app = await openJob({ extra: { [JOBS]: () => call.promise } });
+    await userEvent.click(await ready());
+    await waitFor(() => expect(unsettledStarts()).toHaveLength(1));
+    app.unmount();
+    await act(async () => call.answer(jobOut()));
+    await waitFor(() => expect(unsettledStarts()).toEqual([]));
+  });
+
+  it("stays when the answer is lost after the person left the page", async () => {
+    const call = held();
+    const app = await openJob({ extra: { [JOBS]: () => call.promise } });
+    await userEvent.click(await ready());
+    await waitFor(() => expect(unsettledStarts()).toHaveLength(1));
+    app.unmount();
+    await act(async () => call.fail(new TypeError("network down")));
+    expect(unsettledStarts()).toHaveLength(1);
+  });
+
+  it("a blocked storage still keeps the warning on the open page", async () => {
+    vi.spyOn(Storage.prototype, "setItem").mockImplementation(() => {
+      throw new DOMException("blocked", "SecurityError");
+    });
+    await openJob({ extra: { [JOBS]: () => Promise.reject(new TypeError("network down")) } });
+    await userEvent.click(await ready());
+    expect(await screen.findByText("No answer came back.")).toBeVisible();
+  });
+});
+
+describe("two series with a start of unknown outcome", () => {
+  it.each(["Nothing was started", "A job was started"])("'%s' answers for the shown series only", async (answer) => {
+    const at = Date.now() - 60_000;
+    markUnsettled({ connection: DEFAULT, series: MINE, at, count: 50, offset: 0 });
+    markUnsettled({ connection: DEFAULT, series: SHARED, at: at + 1, count: 50, offset: 0 });
+    await openJob({
+      series: { [DEFAULT]: [seriesRow(), seriesRow({ id: SHARED, name: "Shared", marker: "GEM", range_from: 20000, range_to: 29999 })] },
+      connections: [connection({ series_count: 2 })],
+      summaries: { [DEFAULT]: [summary(MINE), summary(SHARED)] },
+    });
+    await userEvent.click(await screen.findByRole("button", { name: answer }));
+    await waitFor(() => expect(unsettledStarts()).toMatchObject([{ series: SHARED }]));
   });
 });
 

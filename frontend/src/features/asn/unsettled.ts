@@ -2,12 +2,12 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 
 /**
- * A start whose answer never came: the hub may have taken the job. The job page keeps a marker of it in this tab's session storage,
- * so a reload does not forget it (the next preview would give the next numbers, and a second sheet would print). The marker names
+ * A start whose answer never came: the hub may have taken the job. A marker of it stands in this tab's session storage from before
+ * the request goes out until its answer is known, so a reload or a change of page does not forget it (the next preview would give the next numbers, and a second sheet would print). The marker names
  * the connection and the series, the time of the PRESS (not of the failure), how many labels it was for and how far the hub's
  * clock was from the browser's then, never a number of the archive.
  *
- * The marker never goes away by itself. Only the person ends it, by saying what happened. The jobs created since the press are
+ * Once the answer is lost the marker never goes away by itself. Only the person ends it, by saying what happened. The jobs created since the press are
  * named on the page as a help (`jobsSince`) and settle nothing: a list cannot say that THIS press made one of them.
  */
 export interface Unsettled {
@@ -23,7 +23,18 @@ export interface Unsettled {
 
 const KEY = "lph.asn.unsettled";
 
+/** The markers of this page load when the storage cannot be written; `null` while the storage holds them. */
+let memory: Unsettled[] | null = null;
+const listeners = new Set<() => void>();
+
+/** Calls `listener` whenever a marker is set or ends; returns how to stop. */
+export function onUnsettledChange(listener: () => void): () => void {
+  listeners.add(listener);
+  return () => void listeners.delete(listener);
+}
+
 function read(): Unsettled[] {
+  if (memory !== null) return memory;
   try {
     const raw = sessionStorage.getItem(KEY);
     const parsed: unknown = raw === null ? [] : JSON.parse(raw);
@@ -46,9 +57,11 @@ function write(markers: Unsettled[]): void {
   try {
     if (markers.length === 0) sessionStorage.removeItem(KEY);
     else sessionStorage.setItem(KEY, JSON.stringify(markers));
+    memory = null;
   } catch {
-    /* storage is blocked: the page still holds the state in memory */
+    memory = markers.length === 0 ? null : markers;
   }
+  for (const listener of listeners) listener();
 }
 
 export const unsettledStarts = (): Unsettled[] => read();
@@ -57,9 +70,12 @@ export function markUnsettled(marker: { connection: string; series: string; at: 
   write([...read(), { connection: marker.connection, series: marker.series, at: marker.at, count: marker.count ?? null, offset: marker.offset ?? 0 }]);
 }
 
-/** The person looked and says what happened: the marker is forgotten. */
-export function clearUnsettled(): void {
-  write([]);
+/** Whether two markers are of the same press. */
+export const samePress = (a: Unsettled, b: Unsettled): boolean => a.connection === b.connection && a.series === b.series && a.at === b.at;
+
+/** What happened to these starts is known: their markers are forgotten, the ones of other starts stay. */
+export function settleStarts(known: readonly Unsettled[]): void {
+  write(read().filter((m) => !known.some((k) => samePress(k, m))));
 }
 
 /** A job of the Jobs list that may be the one of a lost answer. */
