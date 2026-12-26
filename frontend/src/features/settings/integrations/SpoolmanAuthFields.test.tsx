@@ -144,12 +144,12 @@ describe("sealed secrets", () => {
     expect(document.body.innerHTML).not.toContain(FAKE_PASSWORD);
   });
 
-  it("send a typed replacement, and only that", async () => {
+  it("send a typed replacement with the address shown, and nothing else", async () => {
     const { card, calls } = await open(BASIC);
     await userEvent.type(within(card).getByLabelText("Password"), `new-${FAKE_PASSWORD}`);
     await userEvent.click(within(card).getByRole("button", { name: "Save" }));
     await waitFor(() => expect(calls.some((c) => c.method === "PUT")).toBe(true));
-    expect(body(calls, "PUT", "/api/v1/settings").values).toEqual({ [KEY("password")]: `new-${FAKE_PASSWORD}` });
+    expect(body(calls, "PUT", "/api/v1/settings").values).toEqual({ [KEY("url")]: "http://spoolman.example.invalid:8080", [KEY("password")]: `new-${FAKE_PASSWORD}` });
   });
 
   it("Remove saved value clears the secret on save", async () => {
@@ -244,6 +244,8 @@ describe("the connection test", () => {
       [KEY("auth_mode")]: "header",
       [KEY("header_name")]: "X-Key",
       [KEY("header_value")]: "k3y-test",
+      // A typed secret goes with the address the form shows.
+      [KEY("url")]: "http://spoolman.example.invalid:8080",
     });
   });
 

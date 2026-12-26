@@ -281,7 +281,7 @@ export function useConfirmPrefix(connection: string) {
 export function startOutcomeUnknown(error: unknown): boolean {
   if (!(error instanceof ApiError)) return true;
   // Refused before anything was sent.
-  if (error.code === "session_unknown" || error.code === "hub_stopping") return false;
+  if (error.code === "session_unknown" || error.code === "hub_stopping" || error.code === "integration_not_configured") return false;
   // The network ended the call: the hub may have taken the job. Any other 5xx is an answer that says nothing of the job.
   if (error.status === 0) return true;
   return error.status >= 500 && error.code !== "integration_lookup_failed";

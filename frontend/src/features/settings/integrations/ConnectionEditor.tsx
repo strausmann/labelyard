@@ -5,7 +5,7 @@ import { useLingui } from "@lingui/react/macro";
 import { useEffect, useId, useImperativeHandle, useRef, useState, type RefObject } from "react";
 import { useQueryClient } from "@tanstack/react-query";
 import { Button } from "react-aria-components";
-import { ApiError, apiFetch } from "../../../api/client";
+import { ApiError } from "../../../api/client";
 import type { Connection } from "../../asn/api";
 import { useAsnErrorText } from "../../asn/errors";
 import { Callout } from "../../asn/parts";
@@ -30,7 +30,7 @@ import { EditorBar, ProbeLine, type ProbeResult } from "./EditorBar";
 import { NOTE_BOX, revealPanel, useEditorEntry, useFocusFirstError, useShowNote, type EditorHandle, type EditorState, type Saved } from "./editorKit";
 import { EditorField, NotSaved, TextChange } from "./fields";
 import { hubText } from "./hubText";
-import { answerLost, changedMeanwhile, conflictKey, readConnectionNow, type Meanwhile } from "./saveCheck";
+import { addressRow, answerLost, bareAddress, changedMeanwhile, conflictKey, readConnectionNow, readSettingsNow, settingText, withShownAddress, type Meanwhile } from "./saveCheck";
 
 const FOCUS = "data-[focus-visible]:outline-3 data-[focus-visible]:outline-offset-2 data-[focus-visible]:outline-link";
 export const DANGER_LINK = `press inline-flex min-h-11 items-center px-2 text-small font-bold text-bad underline underline-offset-2 ${FOCUS}`;
@@ -111,9 +111,6 @@ const parseNumber = (text: string): number | null => {
   const value = Number(trimmed);
   return Number.isFinite(value) ? value : null;
 };
-
-/** An address without the space and the closing slash a person may type: two spellings of one place compare equal. */
-const bareAddress = (address: string): string => address.trim().replace(/\/+$/, "");
 
 /**
  * What the person is told about a save whose answer did not come: it is not known (the list could not be read), the list shows it
@@ -510,7 +507,7 @@ export function DefaultConnectionEditor({ views, handle, onState, onSaved, onCan
   const tokenTyped = typeof values[TOKEN_KEY] === "string" && values[TOKEN_KEY] !== "";
   const addressFree = urlView !== undefined && !urlView.locked;
   const shownUrl = String(draft.valueOf(URL_KEY));
-  const sendValues: Record<string, unknown> = tokenTyped && addressFree ? { ...values, [URL_KEY]: shownUrl.trim() } : values;
+  const sendValues = withShownAddress(values, tokenTyped, urlView, shownUrl);
 
   /** A saved setting holds what was typed; the name and the address are compared as the hub keeps them. */
   const sameSetting = (key: string, saved: unknown, typed: unknown): boolean => {
@@ -525,14 +522,14 @@ export function DefaultConnectionEditor({ views, handle, onState, onSaved, onCan
     // Another admin may have changed what this save is about to overwrite: read the settings again and say so first.
     let readFailed = false;
     try {
-      const fresh = await apiFetch<SettingView[]>("/api/v1/settings");
-      const freshOf = (key: string) => String(fresh.find((v) => v.key === key)?.value ?? "");
+      const fresh = await readSettingsNow();
+      const freshOf = (key: string) => settingText(fresh, key);
       const compared = Object.keys(values)
         .filter((key) => key in labelOf)
         .map((key) => ({ field: labelOf[key]!, was: String(opened[key] ?? ""), now: freshOf(key), typed: key === NAME_KEY ? hubText(String(values[key] ?? "")) : String(values[key] ?? "") }));
       // The address is compared whenever a token goes with it, changed by this person or not.
       if (tokenTyped && !(URL_KEY in values)) {
-        compared.push({ field: labelOf[URL_KEY]!, was: bareAddress(String(opened[URL_KEY] ?? "")), now: bareAddress(freshOf(URL_KEY)), typed: bareAddress(shownUrl) });
+        compared.push(addressRow(labelOf[URL_KEY]!, opened[URL_KEY], freshOf(URL_KEY), shownUrl));
       }
       const meanwhile = changedMeanwhile(compared);
       if (meanwhile.length > 0 && seen.current !== conflictKey(meanwhile)) {
@@ -559,7 +556,7 @@ export function DefaultConnectionEditor({ views, handle, onState, onSaved, onCan
         return false;
       }
       // The answer never came: read the settings again and compare, so the person is told whether it was saved.
-      const now = await apiFetch<SettingView[]>("/api/v1/settings").catch(() => null);
+      const now = await readSettingsNow().catch(() => null);
       const compared = Object.keys(values).filter((key) => key !== TOKEN_KEY);
       if (now && compared.length > 0 && compared.every((key) => sameSetting(key, now.find((v) => v.key === key)?.value, values[key]))) {
         client.setQueryData(settingsKey, now);
@@ -590,15 +587,14 @@ export function DefaultConnectionEditor({ views, handle, onState, onSaved, onCan
     draft.set(key, value);
   };
   // The test sends the typed token to the address the form shows, never to whatever the hub holds now.
-  const testValues: Record<string, unknown> = tokenTyped && addressFree ? { ...probe.values, [URL_KEY]: shownUrl.trim() } : probe.values;
+  const testValues = withShownAddress(probe.values, tokenTyped, urlView, shownUrl);
   const runTest = async () => {
     // An address the container sets cannot travel with the token, so the token goes to whatever the container says now. The one
     // comparison there is is made first, as Save does it, and the form may have been open for a long time.
     if (tokenTyped && !addressFree) {
       try {
-        const fresh = await apiFetch<SettingView[]>("/api/v1/settings");
-        const now = String(fresh.find((v) => v.key === URL_KEY)?.value ?? "");
-        const meanwhile = changedMeanwhile([{ field: labelOf[URL_KEY]!, was: bareAddress(String(opened[URL_KEY] ?? "")), now: bareAddress(now), typed: bareAddress(shownUrl) }]);
+        const now = settingText(await readSettingsNow(), URL_KEY);
+        const meanwhile = changedMeanwhile([addressRow(labelOf[URL_KEY]!, opened[URL_KEY], now, shownUrl)]);
         if (meanwhile.length > 0 && seen.current !== conflictKey(meanwhile)) {
           seen.current = conflictKey(meanwhile);
           setConflict({ found: meanwhile, action: "test" });

@@ -524,7 +524,9 @@ async def test_every_paperless_read_takes_a_gate_slot_and_one_deadline(
     assert (await s.numbers()).status_code == 200  # the range read
     assert (await s.numbers(mode="continue")).status_code == 200  # the highest row
     assert (await s.lost(LOW + 50)).status_code == 200  # the check of exactly that number
-    assert gate.entered == len(s.archive.lists())  # one slot per request, none without one
+    paperless = [r for r in s.archive.requests if r.url.path.startswith("/api/documents/")]
+    assert len(paperless) == len(s.archive.lists()) + 1  # `continue` also asks next_asn
+    assert gate.entered == len(paperless)  # one slot per request, none without one
     assert gate.entered >= 3 and gate.most == 1
 
 

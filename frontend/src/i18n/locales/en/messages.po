@@ -2515,6 +2515,7 @@ msgstr "At this position the sheet code would cover a label. Choose another band
 msgid "At this position the sheet code would leave the page. Make the offset smaller."
 msgstr "At this position the sheet code would leave the page. Make the offset smaller."
 
+#: src/features/settings/integrations/ConnectionTab.tsx
 #: src/features/settings/integrations/SpoolmanAuthFields.tsx
 msgid "Authentication"
 msgstr "Authentication"
@@ -5008,6 +5009,7 @@ msgstr "Half cut by default"
 msgid "Hatched: preprinted areas of the sheet. Nothing is printed there."
 msgstr "Hatched: preprinted areas of the sheet. Nothing is printed there."
 
+#: src/features/settings/integrations/ConnectionTab.tsx
 #: src/features/settings/integrations/KeptWebhookTab.tsx
 #: src/features/settings/integrations/SpoolmanAuthFields.tsx
 msgid "Header name"
@@ -8504,6 +8506,10 @@ msgstr "Paperless holds many documents: the numbers are still being read. This p
 msgid "Paperless holds more numbered documents in this range than the hub can read. Use a smaller range for this series."
 msgstr "Paperless holds more numbered documents in this range than the hub can read. Use a smaller range for this series."
 
+#: src/features/asn/errors.ts
+msgid "Paperless is not set up. Enter its address and token under Settings › Integrations › Paperless."
+msgstr "Paperless is not set up. Enter its address and token under Settings › Integrations › Paperless."
+
 #: src/features/asn/parts.tsx
 msgid "Paperless is slow to answer"
 msgstr "Paperless is slow to answer"
@@ -10273,7 +10279,7 @@ msgstr "Saved."
 msgid "Saved. New prints use this correction."
 msgstr "Saved. New prints use this correction."
 
-#: src/features/settings/integrations/PaperlessConnections.tsx
+#: src/features/settings/integrations/editorKit.ts
 msgid "Saved. The connection could not be read first, so its address is now “{address}”, the one shown in the form."
 msgstr "Saved. The connection could not be read first, so its address is now “{address}”, the one shown in the form."
 
@@ -13270,6 +13276,10 @@ msgstr "The secret could not be saved."
 msgid "The secret was not saved"
 msgstr "The secret was not saved"
 
+#: src/features/settings/feedback.tsx
+msgid "The secret was sent without the address it belongs to. Reload the page and enter it again."
+msgstr "The secret was sent without the address it belongs to. Reload the page and enter it again."
+
 #: src/features/lookup/LocationPage.tsx
 msgid "The selection was cleared because the list changed."
 msgstr "The selection was cleared because the list changed."
@@ -14868,6 +14878,7 @@ msgstr "Used up"
 msgid "Used: item and first line"
 msgstr "Used: item and first line"
 
+#: src/features/settings/integrations/ConnectionTab.tsx
 #: src/features/settings/integrations/SpoolmanAuthFields.tsx
 msgid "Username"
 msgstr "Username"

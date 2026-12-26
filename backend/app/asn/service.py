@@ -542,7 +542,8 @@ def paperless_errors() -> Iterator[None]:
     A Paperless that did not answer is ``integration_lookup_failed`` (502, a fixed text: nothing
     of the upstream, no address, no token), a range over the cap is ``asn_too_many_documents``
     (422), and a hub that is busy reading other ranges is ``asn_busy`` (409, not "did not answer").
-    A connection that is not configured passes through as its own 503.
+    A connection that is not configured never gets this far: ``connections.client`` refuses it as
+    ``integration_not_configured`` (503) before anything is read.
     """
     try:
         yield
@@ -660,7 +661,7 @@ async def numbers_of_series(
                 if assigned is None:
                     return AsnReading()
             else:
-                highest = await client.highest_asn(within=rng)
+                highest = await continue_highest(client, rng)  # as the preview and the job
         except PaperlessUnavailableError:
             # The one place the memory of the last complete read is asked (display only, see
             # ``app.asn.last_known``): the page shows what it saw last, marked with its time.
@@ -1174,7 +1175,7 @@ async def prefix_check(
             did not answer, also within :data:`PREFIX_READ_DEADLINE_S`); ``asn_busy`` (no gate
             slot within :data:`PREFIX_GATE_WAIT_S`, Paperless was not asked);
             ``asn_prefix_changed``.
-        IntegrationNotConfiguredError: the connection has no address or token (503).
+            and ``integration_not_configured`` (the connection has no address or token).
     """
     return (await _check_with_key(session, connections, connection_id))[0]
 

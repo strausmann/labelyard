@@ -838,6 +838,15 @@ async def test_continue_never_starts_below_next_asn_inside_the_range(router: Any
 
         previewed = await env.preview_numbers(number_mode="continue", count=3)
         assert previewed == [20050, 20051, 20052]
+        # The numbers page says the same as the preview and the job.
+        page = await env.rig.client.get(
+            "/api/v1/asn/numbers",
+            params={"connection": "archive", "series": env.series_id, "mode": "continue"},
+            headers=env.admin,
+        )
+        assert page.status_code == 200, page.text
+        assert page.json()["highest"] == 20049
+        assert page.json()["free"]["open_from"] == 20050
         stale = await env.job([20006, 20007, 20008], number_mode="continue")
         assert stale.status_code == 409 and code_of(stale) == "asn_preview_stale"
         assert (await env.job(previewed, number_mode="continue")).status_code == 202

@@ -17,7 +17,12 @@ from typing import Any, Final
 
 from fastapi import HTTPException
 
-from app.services.errors import HUB_STOPPING_CODE, HUB_STOPPING_MESSAGE, HUB_STOPPING_RETRY_AFTER_S
+from app.services.errors import (
+    HUB_STOPPING_CODE,
+    HUB_STOPPING_MESSAGE,
+    HUB_STOPPING_RETRY_AFTER_S,
+    IntegrationNotConfiguredError,
+)
 
 #: Seconds a client waits before it asks again: the ``Retry-After`` of every HTTP 202 ``reading``
 #: answer and of 409 ``asn_busy``, so that a page does not hard-code a polling interval.
@@ -150,6 +155,8 @@ ERRORS: Final[dict[str, tuple[int, str]]] = {
     # The stop of the hub: the queue refuses every print from the signal on (``HubStoppingError``).
     # It is the sheet and ASN routes' own answer in their envelope, with ``Retry-After``.
     HUB_STOPPING_CODE: (503, HUB_STOPPING_MESSAGE),
+    # A connection without address or token. Asking again cannot help: no ``Retry-After``.
+    "integration_not_configured": (503, "Paperless is not configured."),
     "integration_lookup_failed": (502, "Paperless did not answer."),
     "paperless_connection_default_in_settings": (
         422,
@@ -219,6 +226,14 @@ class AsnApiError(Exception):
         """The ``Retry-After`` of the codes that ask the client to come back, else ``None``."""
         seconds = RETRY_AFTER_BY_CODE.get(self.code)
         return None if seconds is None else {"Retry-After": str(seconds)}
+
+
+class AsnNotConfiguredError(AsnApiError, IntegrationNotConfiguredError):
+    """A connection of the ASN API without address or token: answered in this API's envelope, and
+    still an ``IntegrationNotConfiguredError`` for the code that catches that."""
+
+    def __init__(self) -> None:
+        super().__init__("integration_not_configured")
 
 
 class SeriesInvalidError(AsnApiError):

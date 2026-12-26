@@ -1,6 +1,7 @@
 // SPDX-FileCopyrightText: 2026 Björn Strausmann and Labelyard contributors
 // SPDX-License-Identifier: AGPL-3.0-or-later
 
+import { useLingui } from "@lingui/react/macro";
 import { useEffect, useRef, type RefObject } from "react";
 
 /** What the page asks of the editor that is open: save what is typed, and say whether it worked (the unsaved-changes guard uses it). */
@@ -23,6 +24,12 @@ export interface Saved {
   verified?: boolean;
   /** The address the connection has now, said when the save went out without the fresh read that would have named a change by someone else. */
   address?: string;
+}
+
+/** The words for a save that went out without the fresh read: the address shown in the form is now the saved one. */
+export function useAddressSavedText(): (address: string) => string {
+  const { t } = useLingui();
+  return (address) => t`Saved. The connection could not be read first, so its address is now “${address}”, the one shown in the form.`;
 }
 
 /** What an editor tells the page: whether anything is typed, and whether it could be saved now. */

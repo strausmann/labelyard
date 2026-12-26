@@ -17,7 +17,7 @@ import { useDeleteConnection, useDeleteSeries, useProbeConnection, type SettingV
 import { WithSettings } from "../sections";
 import { ConnectionEditor, DefaultConnectionEditor } from "./ConnectionEditor";
 import { EditorBar, ProbeLine, type ProbeResult } from "./EditorBar";
-import type { EditorHandle, EditorState, Saved } from "./editorKit";
+import { useAddressSavedText, type EditorHandle, type EditorState, type Saved } from "./editorKit";
 import { QuestionButtons } from "./fields";
 import { SeriesEditor } from "./SeriesEditor";
 import { SeriesTable } from "./SeriesTable";
@@ -62,6 +62,7 @@ function Connections({ views }: { views: SettingView[] }) {
   const handle = useRef<EditorHandle | null>(null);
   const opener = useRef<Element | null>(null);
   const probe = useProbeConnection();
+  const addressSavedText = useAddressSavedText();
   // "Test connection" asks Paperless one connection after the other: leaving the page ends the run.
   const leaving = useRef(false);
   useEffect(() => {
@@ -113,7 +114,7 @@ function Connections({ views }: { views: SettingView[] }) {
       info?.verified
         ? t`Saved. The server had not answered, and the list shows the entry.`
         : address
-          ? t`Saved. The connection could not be read first, so its address is now “${address}”, the one shown in the form.`
+          ? addressSavedText(address)
           : t`Saved.`,
     );
   };

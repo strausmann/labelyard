@@ -2515,6 +2515,7 @@ msgstr "An dieser Stelle würde der Bogencode ein Etikett überdecken. Wähl ein
 msgid "At this position the sheet code would leave the page. Make the offset smaller."
 msgstr "An dieser Stelle läge der Bogencode außerhalb der Seite. Verkleinere den Abstand."
 
+#: src/features/settings/integrations/ConnectionTab.tsx
 #: src/features/settings/integrations/SpoolmanAuthFields.tsx
 msgid "Authentication"
 msgstr "Anmeldung"
@@ -5008,6 +5009,7 @@ msgstr "Halbschnitt als Standard"
 msgid "Hatched: preprinted areas of the sheet. Nothing is printed there."
 msgstr "Schraffiert: vorgedruckte Bereiche des Bogens. Dorthin wird nichts gedruckt."
 
+#: src/features/settings/integrations/ConnectionTab.tsx
 #: src/features/settings/integrations/KeptWebhookTab.tsx
 #: src/features/settings/integrations/SpoolmanAuthFields.tsx
 msgid "Header name"
@@ -8504,6 +8506,10 @@ msgstr "Paperless enthält viele Dokumente: Die Nummern werden noch gelesen. Die
 msgid "Paperless holds more numbered documents in this range than the hub can read. Use a smaller range for this series."
 msgstr "Paperless enthält in diesem Bereich mehr nummerierte Dokumente, als der Hub lesen kann. Nimm für diese Serie einen kleineren Bereich."
 
+#: src/features/asn/errors.ts
+msgid "Paperless is not set up. Enter its address and token under Settings › Integrations › Paperless."
+msgstr "Paperless ist nicht eingerichtet. Trag Adresse und Token unter Einstellungen › Integrationen › Paperless ein."
+
 #: src/features/asn/parts.tsx
 msgid "Paperless is slow to answer"
 msgstr "Paperless antwortet langsam"
@@ -10273,7 +10279,7 @@ msgstr "Gespeichert."
 msgid "Saved. New prints use this correction."
 msgstr "Gespeichert. Neue Drucke nutzen diese Korrektur."
 
-#: src/features/settings/integrations/PaperlessConnections.tsx
+#: src/features/settings/integrations/editorKit.ts
 msgid "Saved. The connection could not be read first, so its address is now “{address}”, the one shown in the form."
 msgstr "Gespeichert. Die Verbindung ließ sich vorher nicht lesen, ihre Adresse ist jetzt „{address}“, die im Formular angezeigte."
 
@@ -13270,6 +13276,10 @@ msgstr "Das Geheimnis ließ sich nicht speichern."
 msgid "The secret was not saved"
 msgstr "Das Geheimnis wurde nicht gespeichert"
 
+#: src/features/settings/feedback.tsx
+msgid "The secret was sent without the address it belongs to. Reload the page and enter it again."
+msgstr "Das Geheimnis wurde ohne die Adresse gesendet, zu der es gehört. Lade die Seite neu und gib es noch einmal ein."
+
 #: src/features/lookup/LocationPage.tsx
 msgid "The selection was cleared because the list changed."
 msgstr "Die Auswahl wurde geleert, weil sich die Liste geändert hat."
@@ -14868,6 +14878,7 @@ msgstr "Aufgebraucht"
 msgid "Used: item and first line"
 msgstr "Belegt: Artikel und erste Zeile"
 
+#: src/features/settings/integrations/ConnectionTab.tsx
 #: src/features/settings/integrations/SpoolmanAuthFields.tsx
 msgid "Username"
 msgstr "Benutzername"
