@@ -78,6 +78,7 @@ from app.services.errors import (
     HUB_STOPPING_CODE,
     HUB_STOPPING_MESSAGE,
     HUB_STOPPING_RETRY_AFTER_S,
+    HubStoppingError,
     WebAddressRequiredError,
 )
 from app.services.rate_limiter import RateLimiter
@@ -237,6 +238,18 @@ async def early_tape_mm(request: Request, service: Any, seen: dict[int, int | No
     return tape_mm
 
 
+def _stopping(request: Request) -> HTTPException:
+    """The answer of a delivery the stop refuses, at the door or later at the print queue."""
+    return _refuse(
+        request,
+        status.HTTP_503_SERVICE_UNAVAILABLE,
+        HUB_STOPPING_CODE,
+        HUB_STOPPING_MESSAGE,
+        "hub_stopping",
+        headers={"Retry-After": str(HUB_STOPPING_RETRY_AFTER_S)},
+    )
+
+
 @asynccontextmanager
 async def admission(request: Request) -> AsyncIterator[None]:
     """A place among the ``ADMISSION`` deliveries worked on at once, after the signature check.
@@ -252,14 +265,7 @@ async def admission(request: Request) -> AsyncIterator[None]:
     state = request.app.state
     queue = getattr(state, "print_queue", None)
     if queue is not None and getattr(queue, "draining", False) is True:
-        raise _refuse(
-            request,
-            status.HTTP_503_SERVICE_UNAVAILABLE,
-            HUB_STOPPING_CODE,
-            HUB_STOPPING_MESSAGE,
-            "hub_stopping",
-            headers={"Retry-After": str(HUB_STOPPING_RETRY_AFTER_S)},
-        )
+        raise _stopping(request)
     gate: asyncio.Semaphore | None = getattr(state, "kept_admission", None)
     if gate is None:
         gate = state.kept_admission = asyncio.Semaphore(ADMISSION)
@@ -810,6 +816,8 @@ async def _run_units(
             # Part of the label is out: the answer says so, so the person checks the printer
             # instead of reading a plain failure. A repeat with the same delivery id resumes.
             raise _incomplete(request, run) from None
+        if isinstance(exc, HubStoppingError):
+            raise _stopping(request) from None
         if isinstance(exc, InboxFullError):
             raise _refuse(
                 request,
