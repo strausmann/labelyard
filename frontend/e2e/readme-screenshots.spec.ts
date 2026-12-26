@@ -6,7 +6,7 @@ import { resolve } from "node:path";
 import { expect, test, type Browser, type BrowserContext, type Locator, type Page } from "@playwright/test";
 import { SHOTS } from "./env";
 import { signInWith } from "./fixtures";
-import { seedInbox } from "./inbox-seed";
+import { clearInbox, seedInbox } from "./inbox-seed";
 
 /**
  * Renders the screenshots of the README into `docs/screenshots/` and those of the website (run by `pnpm screenshots`,
@@ -625,6 +625,8 @@ async function shoot(browser: Browser, scheme: Scheme, size: Size, lang: Lang, s
     const page = await context.newPage();
     await page.goto("/");
     await signInWith(page, KEY());
+    // The hub is shared by all runs: each starts with an empty print inbox, so the light and dark pictures of a view match.
+    await clearInbox(page.request, KEY());
     await expect(page.getByRole("navigation").first()).toBeVisible();
     await page.evaluate((l) => localStorage.setItem("lph.lang", l), lang);
     for (const view of VIEWS.filter((v) => (size === DESKTOP ? v.only !== "phone" : v.phone && v.only !== "desktop"))) {

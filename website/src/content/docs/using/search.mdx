@@ -3,7 +3,11 @@ title: Search
 description: One search across Snipe-IT, Grocy, Spoolman and Kept, what partial results mean and what "Show all" does.
 ---
 
+import Screenshot from "../../../components/Screenshot.astro";
+
 The search field asks every connected app at once: Snipe-IT, Grocy, Spoolman and Kept. The answer has one group per app, each with its first few hits and the number of matches the app reports. Type at least two characters.
+
+<Screenshot shot="search-all" lang="en" alt="The search dialog with hits from Grocy, Spoolman and Kept, one group per app." />
 
 ## Exact ids come first
 
@@ -46,6 +50,8 @@ The search across integrations lives in a dialog with its own field and a **Clos
 ## Search in one app
 
 Every app page (Snipe-IT, Grocy, Spoolman, Kept) has one field, **Search or enter an ID**. Type a name and the hits appear as you type, about 0.3 seconds after your last key and from two characters on. Type an ID and **Enter** opens that item directly, without a list.
+
+<Screenshot shot="search-one" lang="en" alt="The Snipe-IT page with four hits under its search field, each with a button for the print inbox." />
 
 The field takes as an ID: a printed label link, a location such as `loc:12`, a number (`12` or `#12`), an asset tag such as `AT-0042` or `ASN00107`, and a Kept short ID such as `7KQ-4MZ`. Everything else is searched. If a name happens to look like an ID, search it from the global field above, which also lists the matches.
 

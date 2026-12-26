@@ -3,7 +3,11 @@ title: Suche
 description: Eine Suche über Snipe-IT, Grocy, Spoolman und Kept, was Teilergebnisse bedeuten und was „Alle anzeigen“ tut.
 ---
 
+import Screenshot from "../../../../components/Screenshot.astro";
+
 Das Suchfeld fragt alle verbundenen Apps gleichzeitig: Snipe-IT, Grocy, Spoolman und Kept. Die Antwort hat je App eine Gruppe mit den ersten Treffern und der Zahl der Treffer, die die App meldet. Gib mindestens zwei Zeichen ein.
+
+<Screenshot shot="search-all" lang="de" alt="Der Suchdialog mit Treffern aus Grocy, Spoolman und Kept, eine Gruppe je App." />
 
 ## Genaue IDs zuerst
 
@@ -46,6 +50,8 @@ Die Suche über alle Integrationen steht in einem Dialog mit eigenem Feld und ei
 ## Suche in einer App
 
 Jede App-Seite (Snipe-IT, Grocy, Spoolman, Kept) hat ein Feld, **Suchen oder ID eingeben**. Tippe einen Namen, und die Treffer erscheinen beim Tippen, etwa 0,3 Sekunden nach der letzten Taste und ab zwei Zeichen. Tippe eine ID, und **Enter** öffnet diesen Eintrag direkt, ohne Liste.
+
+<Screenshot shot="search-one" lang="de" alt="Die Snipe-IT-Seite mit vier Treffern unter dem Suchfeld, jeder mit einem Knopf für den Druckkorb." />
 
 Als ID nimmt das Feld: einen gedruckten Etikettenlink, einen Standort wie `loc:12`, eine Zahl (`12` oder `#12`), eine Inventarnummer wie `AT-0042` oder `ASN00107` und eine Kept-Kurz-ID wie `7KQ-4MZ`. Alles andere wird gesucht. Sieht ein Name zufällig wie eine ID aus, suche ihn im globalen Feld oben, das auch die Treffer auflistet.
 

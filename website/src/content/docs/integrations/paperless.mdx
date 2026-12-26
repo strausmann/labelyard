@@ -3,6 +3,8 @@ title: Paperless-ngx
 description: Connect Paperless-ngx and print ASN labels for your documents, with numbers that are not in use yet.
 ---
 
+import Screenshot from "../../../components/Screenshot.astro";
+
 Labelyard reads Paperless-ngx for one thing: the archive serial numbers (ASN) that documents already carry, so that a new ASN label never gets a number that is in use. It only reads. It never writes to Paperless, and it never reads the content, title, correspondent or tags of a document.
 
 To label documents, use the [ASN pages](/using/asn-labels/): connect Paperless, add a series, then print a sheet of numbered labels. The pages pick free numbers and keep a record of each printed one. Paperless-ngx has no lookup plugin in Labelyard: there is no search and no item page for documents.
@@ -49,6 +51,8 @@ A series can be deleted when all its numbers are released. Labelyard removes tho
 ### The settings page
 
 **Settings > Integrations > Paperless** is for admins. It lists every connection in a panel of its own: the name, the prefix, the state and, under them, the series of the connection.
+
+<Screenshot shot="paperless-settings" lang="en" alt="The Paperless settings: two connections, each with its prefix and its series." />
 
 - **State.** The badge reads Connected, Not reachable, Access denied or Connection error. While Labelyard has no result yet it reads **Checking**, and the page asks again by itself. **Test connection** at the bottom tests every connection. While a form is open it tests the connection of that form, with the values you typed.
 - **Warnings.** A note on the panel says when the token may not see every document, and when another connection points to the same Paperless. Printing stays possible.

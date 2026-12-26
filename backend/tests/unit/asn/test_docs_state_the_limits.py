@@ -24,8 +24,8 @@ pytestmark = pytest.mark.repo_guard
 
 REPO = Path(__file__).resolve().parents[4]
 PAGES = {
-    "en": REPO / "website/src/content/docs/integrations/paperless.md",
-    "de": REPO / "website/src/content/docs/de/integrations/paperless.md",
+    "en": REPO / "website/src/content/docs/integrations/paperless.mdx",
+    "de": REPO / "website/src/content/docs/de/integrations/paperless.mdx",
 }
 ADR = REPO / "docs/decisions/0083-paperless-connections-and-asn-series.md"
 SPEC = REPO / "docs/superpowers/specs/2026-12-15-p4-integration-layer-design.md"
