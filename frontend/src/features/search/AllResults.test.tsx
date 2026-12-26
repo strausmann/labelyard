@@ -17,6 +17,8 @@ import { useState } from "react";
 import { AllResults } from "./AllResults";
 
 widenAppWaits();
+// A wait that fails says what it waited for only when the test outlives it.
+vi.setConfig({ testTimeout: 20_000 });
 
 beforeEach(() => {
   localStorage.clear();
@@ -57,17 +59,26 @@ const answer = (groups: ReturnType<typeof group>[], exact: (ReturnType<typeof hi
 const SNIPE = group("snipeit", "Snipe-IT", [hit("AT-0188", "Teal USB-C cable, 2 m")]);
 const GROCY = group("grocy", "Grocy", [hit("12", "Tea towel, teal", { kind: "product" }), hit("14", "Teal tea blend", { kind: "product" })]);
 const SPOOLMAN = group("spoolman", "Spoolman", [hit("41", "PETG Teal 1.75 mm", { kind: "spool" })], { total: 12 });
-const KEPT = group("kept", "Kept", [hit("BOX-031-002", "Teal storage box", { kind: "box" })], { total: 1, more: true });
+/** A fact as a plugin sends it. */
+const fact = (key: string, label: string, value: string, kind = "text") => ({ key, label, value, kind, person: false });
+// The shapes the Kept plugin builds: a container and a place, each with its place as `location` and as the fact `place_path`.
+const KEPT_BOX = hit("BOX-031-002", "Teal storage box", { kind: "container", location: "Cellar › Rack 2", facts: [fact("place_path", "Where", "Cellar › Rack 2"), fact("tags", "Tags", "textiles")] });
+const KEPT_PLACE = hit("place:1", "Teal shelf", { kind: "place", location: "Cellar", facts: [fact("place_kind", "Kind", "shelf"), fact("place_path", "Where", "Cellar")] });
+const KEPT = group("kept", "Kept", [KEPT_BOX], { total: 1, more: true });
 const FAILED_GROCY = group("grocy", "Grocy", [], { status: "timeout" });
 
 interface Options {
   query?: string;
   onHits?: (report: { items: { app: string; id: string }[]; fresh: boolean }) => void;
   routes?: Record<string, unknown>;
+  language?: "en" | "de";
+  scope?: "admin" | "print";
+  /** Kept is a lookup app too: without it the hits of its group get no rows. */
+  withKept?: boolean;
 }
 
 async function renderAll(o: Options = {}) {
-  await initI18n("en");
+  await initI18n(o.language ?? "en");
   const api = mockApi({ ...o.routes });
   const onNavigate = vi.fn();
   let setQuery: (query: string) => void = () => undefined;
@@ -81,8 +92,9 @@ async function renderAll(o: Options = {}) {
   const list = createRoute({ getParentRoute: () => root, path: "/integrations/$app", component: () => <p>integration page</p> });
   const router = createRouter({ routeTree: root.addChildren([item, list]), history: createMemoryHistory({ initialEntries: ["/"] }) });
   const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
-  client.setQueryData(INFO_KEY, INFO);
-  client.setQueryData(SESSION_KEY, SIGNED_IN);
+  const kept = { name: "kept", configured: true, searchable: true, lookup: true, search: true, details: true, asn: false, label_defaults: true };
+  client.setQueryData(INFO_KEY, o.withKept ? { ...INFO, integrations: [...INFO.integrations, kept] } : INFO);
+  client.setQueryData(SESSION_KEY, { ...SIGNED_IN, scope: o.scope ?? "admin" });
   render(
     <QueryClientProvider client={client}>
       <I18nProvider i18n={i18n}>
@@ -208,6 +220,45 @@ describe("AllResults", () => {
     expect(await screen.findByRole("heading", { name: "No results for “zqx”" })).toBeVisible();
     expect(screen.getByText(/Nothing in Snipe-IT and Grocy\./)).toBeVisible();
     expect(summary()).toHaveTextContent("No results in 2 integrations");
+  });
+
+  it("sends only an admin to the settings when no integration answered; anyone else is told to ask one", async () => {
+    const down = (app: string, name: string) => group(app, name, [], { status: "unreachable" });
+    await renderAll({ scope: "print", routes: { [SEARCH]: answer([down("snipeit", "Snipe-IT"), down("grocy", "Grocy")]) } });
+    const alert = await screen.findByRole("alert");
+    expect(within(alert).queryByRole("link", { name: /Open Settings/ })).toBeNull();
+    expect(alert).toHaveTextContent("Ask an admin to check the integrations.");
+    expect(within(alert).getByRole("button", { name: "Search again" })).toBeVisible();
+  });
+
+  it("joins the names of the integrations in the language of the app, not of the browser", async () => {
+    await renderAll({ language: "de", query: "zqx", routes: { [SEARCH]: answer([group("snipeit", "Snipe-IT", []), group("grocy", "Grocy", [])]) } });
+    expect(await screen.findByText(/Snipe-IT und Grocy/)).toBeVisible();
+    // The word the rest of the app uses for an asset tag.
+    expect(screen.getByText(/Snipe-IT und Grocy/)).toHaveTextContent("oder eine Inventarnummer.");
+  });
+
+  it("says a Kept hit's place once and names what a container and a place are", async () => {
+    await renderAll({ language: "de", withKept: true, routes: { [SEARCH]: answer([group("kept", "Kept", [KEPT_BOX, KEPT_PLACE])]) } });
+    const [box, place] = await screen.findAllByRole("listitem");
+    expect(box!.textContent!.split("Cellar › Rack 2")).toHaveLength(2);
+    expect(within(box!).getByText("Kiste")).toBeVisible();
+    expect(within(box!).getByText("textiles")).toBeVisible();
+    expect(place!.textContent!.split("Cellar")).toHaveLength(2);
+    expect(place).toHaveTextContent("Regal");
+    // Neither Kept's raw word nor its English label.
+    expect(place).not.toHaveTextContent("Kind:");
+  });
+
+  it("labels the facts of a hit in the language of the app", async () => {
+    const towel = hit("12", "Tea towel", { kind: "product", facts: [fact("stock", "Stock", "3 Stück", "quantity")] });
+    const spool = hit("41", "PETG", { kind: "spool", facts: [fact("remaining", "Remaining", "850 g", "quantity")] });
+    const shelf = hit("7", "Store room", { kind: "location", facts: [fact("asset_count", "Assets", "3", "quantity")] });
+    await renderAll({ language: "de", routes: { [SEARCH]: answer([group("grocy", "Grocy", [towel]), group("spoolman", "Spoolman", [spool]), group("snipeit", "Snipe-IT", [shelf])]) } });
+    expect(await screen.findByText("Bestand: 3 Stück")).toBeVisible();
+    expect(screen.getByText("Restmenge: 850 g")).toBeVisible();
+    expect(screen.getByText("Assets: 3")).toBeVisible();
+    expect(screen.queryByText(/Stock:|Remaining:/)).toBeNull();
   });
 
   it("asks nothing for a text of one character and says nothing", async () => {

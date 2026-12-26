@@ -3,7 +3,7 @@
 
 import { readFileSync, readdirSync } from "node:fs";
 import { resolve } from "node:path";
-import { screen, waitFor, within } from "@testing-library/react";
+import { act, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { renderApp, widenAppWaits } from "../../test-utils";
@@ -428,7 +428,9 @@ describe("the prefix", () => {
     const dialog = await screen.findByRole("dialog", { name: "Confirm the barcode prefix" });
     await userEvent.click(within(dialog).getByRole("button", { name: "Yes, the prefix is ASN" }));
     await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
-    expect(await screen.findByText("Confirmed by you")).toBeVisible();
+    // The confirmation belongs to the connection and may be another person's: the badge claims nothing about who reads it.
+    expect(await screen.findByText("Confirmed")).toBeVisible();
+    expect(screen.queryByText(/by you/)).toBeNull();
     // The prefix it showed goes with the confirmation, so a prefix that changed meanwhile is refused.
     expect(body(posts(calls, `/api/v1/asn/connections/${DEFAULT}/prefix-confirmation`)[0])).toEqual({ prefix: "ASN" });
   });
@@ -474,13 +476,63 @@ describe("the prefix", () => {
     await openJob({ prefix: match({ state: "mismatch", expected: "DOC", mismatch_kind: "different" }) });
     expect(await screen.findByText("Does not match Paperless")).toBeVisible();
     expect(screen.getByText(/Paperless expects DOC, but the labels of this connection start with ASN/)).toBeVisible();
+    // Only with the numbers on screen does "Start is off" say something about the prefix: before, it is off anyway.
+    await numbersText();
     expect(await start()).toBeDisabled();
   });
 
   it("a prefix Labelyard cannot print is said apart", async () => {
     await openJob({ prefix: match({ state: "mismatch", expected: null, mismatch_kind: "not_writable" }) });
     expect(await screen.findByText(/Paperless reads a prefix that Labelyard cannot print/)).toBeVisible();
+    await numbersText();
     expect(await start()).toBeDisabled();
+  });
+
+  /** A Paperless whose prefix is wrong on the first look and right on every later one, as after a repair there. */
+  const repaired = () => {
+    let asked = 0;
+    return {
+      extra: {
+        [`GET /api/v1/asn/connections/${DEFAULT}/prefix-check`]: () =>
+          ++asked === 1 ? match({ state: "mismatch", expected: null, mismatch_kind: "not_writable" }) : match(),
+      },
+    };
+  };
+  const prefixReads = (calls: { path: string }[]) => calls.filter((c) => c.path.endsWith("/prefix-check")).length;
+
+  it("a mismatch is checked again when the tab comes back, and Start follows without a reload", async () => {
+    const { calls } = await openJob(repaired());
+    expect(await screen.findByText("Does not match Paperless")).toBeVisible();
+    await act(async () => void window.dispatchEvent(new Event("visibilitychange")));
+    expect(await screen.findByText("Matches Paperless")).toBeVisible();
+    expect(await ready()).toBeEnabled();
+    expect(prefixReads(calls)).toBe(2);
+  });
+
+  it("a mismatch offers Check again", async () => {
+    const { calls } = await openJob(repaired());
+    expect(await screen.findByText("Does not match Paperless")).toBeVisible();
+    await userEvent.click(screen.getByRole("button", { name: "Check again" }));
+    expect(await screen.findByText("Matches Paperless")).toBeVisible();
+    expect(await ready()).toBeEnabled();
+    expect(prefixReads(calls)).toBe(2);
+  });
+
+  it("a mismatch is checked again when the person leaves the page and comes back to it", async () => {
+    const { calls, router } = await openJob(repaired());
+    expect(await screen.findByText("Does not match Paperless")).toBeVisible();
+    await act(() => router.navigate({ to: "/asn" }));
+    await act(() => router.navigate({ to: "/asn/print" }));
+    expect(await screen.findByText("Matches Paperless")).toBeVisible();
+    expect(prefixReads(calls)).toBe(2);
+  });
+
+  it("a prefix that matched is not read again when the tab comes back", async () => {
+    const { calls } = await openJob();
+    expect(await screen.findByText("Matches Paperless")).toBeVisible();
+    await act(async () => void window.dispatchEvent(new Event("visibilitychange")));
+    await ready();
+    expect(prefixReads(calls)).toBe(1);
   });
 });
 
@@ -683,6 +735,97 @@ describe("starting the job", () => {
     await openJob({ extra: { "POST /api/v1/asn/jobs": () => asnError(422, "asn_series_short", "short") } });
     await userEvent.click(await ready());
     expect(await screen.findByText(/This series has fewer free numbers left than this job needs/)).toBeVisible();
+  });
+});
+
+describe("a read that failed is not a read that found nothing", () => {
+  const failed = () => asnError(500, "internal_error", "boom");
+  const never = () => new Promise(() => {});
+  const useUp = () => screen.findByRole("radio", { name: /Use up a started sheet/ });
+
+  it("the preview that cannot be read again keeps its numbers on screen, with the error beside them, while Start stays on", async () => {
+    let broken = false;
+    await openJob({ extra: { "POST /api/v1/asn/preview": () => (broken ? asnError(409, "asn_brand_new_code", "The server says why.") : preview()) } });
+    const shown = await numbersText();
+    broken = true;
+    const real = Date.now.bind(Date);
+    const clock = vi.spyOn(Date, "now").mockImplementation(() => real() + 600_000);
+    await act(async () => void window.dispatchEvent(new Event("visibilitychange")));
+    expect(await main().findByText(/The server says why\./)).toBeVisible();
+    // What a press sends is still on screen.
+    expect(await numbersText()).toBe(shown);
+    expect(await start()).toBeEnabled();
+    clock.mockRestore();
+  });
+
+  it("started sheets that are still being read are not called absent", async () => {
+    await openJob({ extra: { "GET /api/v1/asn/sheets": never } });
+    expect((await useUp()).closest("label")).toHaveTextContent("Looking for started sheets…");
+    expect(screen.queryByText(/There is no started ASN sheet/)).toBeNull();
+  });
+
+  it("started sheets that could not be read say so and can be read again", async () => {
+    let broken = true;
+    await openJob({ extra: { "GET /api/v1/asn/sheets": () => (broken ? failed() : [startedSheet()]) } });
+    // A 5xx is asked twice more, with pauses of one and two seconds, before the page calls it failed.
+    expect(await screen.findByText("The started sheets could not be read.", undefined, { timeout: 12_000 })).toBeVisible();
+    expect(screen.queryByText(/There is no started ASN sheet/)).toBeNull();
+    broken = false;
+    await userEvent.click(screen.getByRole("button", { name: "Read the sheets again" }));
+    await waitFor(async () => expect(await useUp()).toBeEnabled());
+    expect(screen.queryByText("The started sheets could not be read.")).toBeNull();
+  });
+
+  it("printers that are still being read are not called missing", async () => {
+    await openJob({ extra: { "GET /api/v1/printers": never } });
+    expect(await screen.findByRole("button", { name: /Page printer/ })).toHaveTextContent("Reading the printers…");
+    expect(screen.queryByText("No page printer is enabled")).toBeNull();
+    // The count is filled in: the preview must not ask for it when it is the printer that is missing.
+    // The sheet types arrive on their own: until then the panel waits for those.
+    expect(await screen.findByText("The numbers appear as soon as there is a page printer to print on.")).toBeVisible();
+    expect(screen.queryByText("Choose how many labels to print to see their numbers.")).toBeNull();
+  });
+
+  it("printers that could not be read say so and can be read again", async () => {
+    let broken = true;
+    await openJob({ extra: { "GET /api/v1/printers": () => (broken ? failed() : [PAGE_PRINTER]) } });
+    expect(await screen.findByText("The printers could not be read.", undefined, { timeout: 12_000 })).toBeVisible();
+    expect(screen.queryByText("No page printer is enabled")).toBeNull();
+    broken = false;
+    await userEvent.click(screen.getByRole("button", { name: "Read the printers again" }));
+    expect(await ready()).toBeEnabled();
+    expect(screen.queryByText("The printers could not be read.")).toBeNull();
+  });
+});
+
+describe("the note of a refused job belongs to the choice it was made on", () => {
+  const refused = { "POST /api/v1/asn/jobs": () => asnError(422, "asn_count_above_room", "too many", { field: "count", room: 120 }) };
+  async function refuse(o: RouteOptions) {
+    await openJob(o);
+    await userEvent.click(await ready());
+    expect(await screen.findByText("The job was not started")).toBeVisible();
+    expect(screen.getByRole("button", { name: "Use 120" })).toBeVisible();
+  }
+  const cases: [string, RouteOptions, () => Promise<void>][] = [
+    ["series", TWO_SERIES, async () => void (await userEvent.click(screen.getByRole("radio", { name: /Shared/ })))],
+    ["numbering", {}, async () => void (await userEvent.click(screen.getByRole("radio", { name: /Only continue after the highest number/ })))],
+    ["count", {}, async () => void (await userEvent.type(screen.getByRole("textbox", { name: "How many labels" }), "1"))],
+    [
+      "how much of the sheet",
+      {},
+      async () => {
+        await userEvent.click(screen.getByRole("radio", { name: "Complete sheet (188)" }));
+        await userEvent.click(screen.getByRole("radio", { name: "Partly" }));
+      },
+    ],
+    ["which sheet", { sheets: [startedSheet()] }, async () => void (await userEvent.click(screen.getByRole("radio", { name: /Use up a started sheet/ })))],
+  ];
+
+  it.each(cases)("another %s takes the note and the offered count away", async (_name, options, change) => {
+    await refuse({ ...options, extra: { ...options.extra, ...refused } });
+    await change();
+    expect(screen.queryByText("The job was not started")).toBeNull();
+    expect(screen.queryByRole("button", { name: "Use 120" })).toBeNull();
   });
 });
 

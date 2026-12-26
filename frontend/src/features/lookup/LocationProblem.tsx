@@ -156,9 +156,13 @@ export function LocationProblemView({ problem, code, retry }: { problem: Locatio
         t`${name} is not set up`,
         <>
           <p className="m-0 text-ink-2">{t`${name} is not set up yet, so this location cannot be shown.`}</p>
-          <Link to="/settings/integrations" className={`w-fit ${LINK}`}>
-            {t`Open Settings › Integrations`}
-          </Link>
+          {admin ? (
+            <Link to="/settings/integrations" className={`w-fit ${LINK}`}>
+              {t`Open Settings › Integrations`}
+            </Link>
+          ) : (
+            <p className="m-0 text-ink-2">{t`Ask an admin to set up ${name}.`}</p>
+          )}
         </>,
       );
     case "down":

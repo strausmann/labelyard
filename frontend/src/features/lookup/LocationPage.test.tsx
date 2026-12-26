@@ -706,6 +706,14 @@ describe("LocationPage: the honest states", () => {
     expect(screen.queryByText(/No location in Snipe-IT/)).toBeNull();
   });
 
+  it("offers the settings for a Snipe-IT that is not set up only to an admin", async () => {
+    mockApi(routes({}, { [`GET ${assetsPath()}`]: problem(503, "integration_not_configured", "Snipe-IT is not configured") }));
+    await renderApp({ path: `/loc/${CODE}`, session: { ...SIGNED_IN, scope: "print" } });
+    expect(await screen.findByRole("heading", { level: 1, name: "Snipe-IT is not set up" })).toBeVisible();
+    expect(within(main()).queryByRole("link", { name: "Open Settings › Integrations" })).toBeNull();
+    expect(main()).toHaveTextContent("Ask an admin to set up Snipe-IT.");
+  });
+
   it("a hub that cannot be reached is not blamed on Snipe-IT", async () => {
     mockApi(routes({}, { [`GET ${assetsPath()}`]: () => Promise.reject(new TypeError("Failed to fetch")) }));
     await renderApp({ path: `/loc/${CODE}` });

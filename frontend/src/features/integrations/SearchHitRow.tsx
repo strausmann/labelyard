@@ -7,6 +7,7 @@ import { useLingui as useMacroLingui } from "@lingui/react/macro";
 import { Link } from "@tanstack/react-router";
 import { Button } from "react-aria-components";
 import { CartIcon } from "../../shell/icons";
+import { useFactLabel, useFactValue } from "../lookup/factLabels";
 import { ItemImage } from "../lookup/ItemImage";
 import type { LookupApp } from "../lookup/cart";
 import type { LookupHit } from "./listApi";
@@ -18,14 +19,14 @@ const KIND_LABEL = {
   product: msg`Product`,
   spool: msg`Spool`,
   place: msg`Place`,
-  box: msg`Box`,
+  container: msg`Box`,
   thing: msg`Thing`,
 } as const;
 
 const isKnownKind = (kind: string): kind is keyof typeof KIND_LABEL => kind in KIND_LABEL;
 
 /** Facts that name the item go on the first line, the state and the place on the second. */
-const SECOND_LINE_KEYS = new Set(["status", "location"]);
+const SECOND_LINE_KEYS = new Set(["status", "location", "place_path"]);
 
 /** One part of the decision line; the tag is set in the mono face like a printed label's code. */
 export interface DecisionPart {
@@ -41,22 +42,30 @@ export interface HitLines {
   place: string | null;
 }
 
+/** How the viewer reads a hit: facts and weights in their language. */
+export interface HitWords {
+  grams: (g: number) => string;
+  label: (key: string, fallback: string) => string;
+  value: (fact: NonNullable<LookupHit["facts"]>[number]) => string;
+}
+
 /**
  * The two lines of a hit, from what the API sent and nothing else: a person fact arrives without a value (ADR 0080) and
  * is left out here like any fact without a value, never filled in.
  */
-export function hitLines(hit: LookupHit, grams: (g: number) => string): HitLines {
+export function hitLines(hit: LookupHit, words: HitWords): HitLines {
   const facts = (hit.facts ?? []).filter((f) => f.value);
   const decision: DecisionPart[] = facts
     .filter((f) => !SECOND_LINE_KEYS.has(f.key) && f.kind !== "badge")
-    .map((f) => ({ text: f.kind === "text" ? f.value! : `${f.label}: ${f.value!}`, mono: f.key === "tag" }));
+    .map((f) => ({ text: f.kind === "text" ? words.value(f) : `${words.label(f.key, f.label)}: ${words.value(f)}`, mono: f.key === "tag" }));
   if (decision.length === 0) {
     // An app without facts (or one that sent none): the one-line detail and the weight, as the list has always shown them.
     if (hit.detail) decision.push({ text: hit.detail, mono: false });
-    if (hit.remaining_g !== null && hit.remaining_g !== undefined) decision.push({ text: grams(hit.remaining_g), mono: false });
+    if (hit.remaining_g !== null && hit.remaining_g !== undefined) decision.push({ text: words.grams(hit.remaining_g), mono: false });
   }
   const badge = facts.find((f) => f.kind === "badge" || f.key === "status")?.value ?? null;
-  const place = facts.find((f) => f.key === "location")?.value ?? hit.location ?? null;
+  // Kept sends the place as `place_path` beside `location`: it stands once, on the second line.
+  const place = facts.find((f) => f.key === "location")?.value ?? facts.find((f) => f.key === "place_path")?.value ?? hit.location ?? null;
   return { decision, badge, place };
 }
 
@@ -79,9 +88,11 @@ export interface SearchHitRowProps {
 /** One hit: the whole row opens the item, the button on the right puts it into the print inbox without opening it. */
 export function SearchHitRow({ app, hit, linkId, active, onHover, onAdd, focusable = false, onOpen, source }: SearchHitRowProps) {
   const { t } = useMacroLingui();
-  const { _ } = useLingui();
+  const { _, i18n } = useLingui();
   const name = hit.name;
-  const lines = hitLines(hit, (g) => t`${g} g left`);
+  const factLabel = useFactLabel();
+  const factValue = useFactValue();
+  const lines = hitLines(hit, { grams: (g) => t`${g} g left`, label: (key, fallback) => factLabel(key, fallback, app), value: (f) => factValue(f, i18n.locale) });
   const own = hit.kind && isKnownKind(hit.kind) ? _(KIND_LABEL[hit.kind]) : null;
   // The kind alone in a list under its integration's heading; with the integration's name where the row stands outside it.
   const kind = source ? (own ? `${own} · ${source.appName}` : source.appName) : own;

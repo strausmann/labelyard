@@ -75,6 +75,7 @@ from app.services.lookup_service import (
     LookupFailedError,
     SearchUnsupportedError,
     UnknownAppError,
+    typed_id,
 )
 from app.services.search_service import search_all
 
@@ -307,6 +308,8 @@ async def lookup(
 ) -> LookupResult:
     """Resolve ``entity_id`` via the integration named ``app``."""
     # AppLookupNotFoundError propagates to the global handler → 404 ProblemDetail.
+    # ``#12`` is item 12 (``typed_id``): the answer carries the id the item really has.
+    entity_id = typed_id(entity_id)
     data = await answered(_lookup_service.lookup(app, entity_id))
     result = _label_data_to_result(app, entity_id, data)
     url = _public_link(app, data.qr_payload, request)

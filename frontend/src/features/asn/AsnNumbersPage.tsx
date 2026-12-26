@@ -201,7 +201,10 @@ function Ready({ numbers, entry, live, readAt }: { numbers: AsnNumbers; entry: S
   const gaps = counts.gaps ?? 0;
   const freeParts = freeSegments(numbers.free, numbers.padding, freeWords());
   const exhausted = numbers.exhausted;
-  const freeValue = exhausted ? i18n.number(0) : gaps > 0 ? t`${i18n.number(gaps)} + open end` : t`Open end`;
+  // Where the free numbers go on without a gap; `null` when the series reaches the end of its range. Numbers above the range
+  // may belong to another series, so nothing past it is ever called free.
+  const openFrom = exhausted ? null : numbers.free.open_from;
+  const freeValue = exhausted ? i18n.number(0) : openFrom === null ? i18n.number(gaps) : gaps > 0 ? t`${i18n.number(gaps)} + open end` : t`Open end`;
   const highest = numbers.highest;
   const assigned = counts.assigned;
 
@@ -215,14 +218,16 @@ function Ready({ numbers, entry, live, readAt }: { numbers: AsnNumbers; entry: S
           {plural(counts.printed_sheets, { one: "on # sheet", other: "on # sheets" })}
         </Tile>
         <Tile value={freeValue} title={t`Free`}>
-          {exhausted ? t`no free number left in this range` : <FreeList segments={freeParts} />}
+          {exhausted || freeParts.length === 0 ? t`no free number left in this range` : <FreeList segments={freeParts} />}
         </Tile>
       </div>
 
-      <NumberLine numbers={numbers} />
+      <NumberLine numbers={numbers} range={range ?? null} />
       <p className="m-0 -mt-3 text-small text-ink-2">
         {range && highest !== null
-          ? t`Numbers ${i18n.number(range.range_from)} to ${i18n.number(highest)}, highest number so far. Everything from ${i18n.number(highest + 1)} on is free.`
+          ? openFrom !== null
+            ? t`Numbers ${i18n.number(range.range_from)} to ${i18n.number(highest)}, highest number so far. Everything from ${i18n.number(openFrom)} to ${i18n.number(range.range_to)} is free.`
+            : t`Numbers ${i18n.number(range.range_from)} to ${i18n.number(highest)}, highest number so far. Nothing above it is left in this range.`
           : range
             ? t`No number of ${i18n.number(range.range_from)} to ${i18n.number(range.range_to)} is in use yet. Everything in this range is free.`
             : null}
@@ -260,7 +265,7 @@ function Ready({ numbers, entry, live, readAt }: { numbers: AsnNumbers; entry: S
  * The four sets as one bar: the widths are the counts (the hub sends counts, not positions). The legend does not rely on
  * colour alone: hatching, an outline, solid black. A set that is not empty is at least 3 px wide, so a lost number shows.
  */
-function NumberLine({ numbers }: { numbers: AsnNumbers }) {
+function NumberLine({ numbers, range }: { numbers: AsnNumbers; range: SeriesEntry["series"] | null }) {
   const { t, i18n } = useLingui();
   const { counts } = numbers;
   const assigned = counts.assigned ?? 0;
@@ -269,9 +274,13 @@ function NumberLine({ numbers }: { numbers: AsnNumbers }) {
   const sum = parts.reduce((a, b) => a + b, 0);
   const share = (n: number) => (sum === 0 ? 0 : (n / sum) * 100);
   const [a, p, g, l] = parts;
-  const from = 1;
+  const from = range?.range_from ?? 1;
   const freeGaps = plural(gaps, { one: "# free gap", other: "# free gaps" });
-  const label = t`Number line ${i18n.number(from)} to ${i18n.number(numbers.highest ?? 0)}: ${i18n.number(assigned)} assigned, ${i18n.number(counts.printed)} printed not yet scanned, ${freeGaps}, ${i18n.number(counts.lost)} lost`;
+  // Without a highest number the series holds nothing: "1 to 0" says nothing to anybody, so the range is named instead.
+  const label =
+    numbers.highest === null
+      ? t`Number line ${i18n.number(from)} to ${i18n.number(range?.range_to ?? from)}: no number is in use yet`
+      : t`Number line ${i18n.number(from)} to ${i18n.number(numbers.highest)}: ${i18n.number(assigned)} assigned, ${i18n.number(counts.printed)} printed not yet scanned, ${freeGaps}, ${i18n.number(counts.lost)} lost`;
   const seg = (n: number, cls: string, style?: React.CSSProperties) =>
     n > 0 ? <span className={`block h-full ${cls}`} style={{ width: `max(3px, ${share(n)}%)`, ...style }} /> : null;
   return (

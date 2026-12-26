@@ -64,7 +64,6 @@ function ConnectionForm({ app, views }: { app: IntegrationApp; views: SettingVie
   const mode = authMode(draft);
   const authKeys = isSpoolman ? [SPOOLMAN_AUTH_KEYS.mode, ...(mode === "basic" ? [SPOOLMAN_AUTH_KEYS.username, SPOOLMAN_AUTH_KEYS.password] : mode === "header" ? [SPOOLMAN_AUTH_KEYS.headerName, SPOOLMAN_AUTH_KEYS.headerValue] : [])] : [];
   const connectionKeys = [urlKey, ...(isSpoolman ? authKeys : secretKey ? [secretKey] : []), timeoutKey];
-  // Paperless prints no items, so its settings carry no web address and the field is not offered.
   const webUrlView = draft.view(webUrlKey);
   // The person-names switch (ADR 0080): offered when /info lists a person fact for this integration and the hub has the
   // setting. It is saved with the page but is no part of the connection, so a test never carries it.
@@ -111,7 +110,7 @@ function ConnectionForm({ app, views }: { app: IntegrationApp; views: SettingVie
   const linksShown = Boolean(webUrlView?.is_set && String(webUrlView.value ?? "") !== "");
   const savedHost = webUrlView ? webUrlHost(String(webUrlView.value ?? "")) : null;
   const savedInSettings = urlView.is_set && (!secretView || secretView.is_set);
-  // One source with the sidebar: /api/v1/info says whether the integration is usable (Paperless has no entry there).
+  // One source with the sidebar: /api/v1/info says whether the integration is usable.
   const configured = info ? info.configured : savedInSettings;
   const savedButUnusable = !configured && (urlView.is_set || Boolean(secretView?.is_set));
   // The probe uses URL, secret and timeout. A secret's value is not readable here, only that one is present.

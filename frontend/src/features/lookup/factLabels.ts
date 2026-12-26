@@ -1,8 +1,43 @@
 // SPDX-FileCopyrightText: 2026 Björn Strausmann and Labelyard contributors
 // SPDX-License-Identifier: AGPL-3.0-or-later
 
+import { plural } from "@lingui/core/macro";
 import { useLingui } from "@lingui/react/macro";
 import { useMemo } from "react";
+import type { Fact } from "./details";
+import { formatFact } from "./detailsFormat";
+
+const DAYS = /^(-1|\d+)$/;
+
+/**
+ * A fact's value as the viewer reads it. Most values are the integration's own data and only formatted by their kind. Two are
+ * stable codes that the catalogues word: Grocy's days a product keeps (-1: it does not spoil) and the kind of a Kept place
+ * (Kept's built-in kinds; a kind the account made itself is shown as it was written).
+ */
+export function useFactValue(): (fact: Fact, locale: string) => string {
+  const { t } = useLingui();
+  return useMemo(() => {
+    const placeKinds = new Map<string, string>([
+      ["floor", t`Floor`],
+      ["room", t`Room`],
+      ["zone", t`Zone`],
+      ["closet", t`Closet`],
+      ["furniture", t`Furniture`],
+      ["cube", t`Cube compartment`],
+      ["shelf", t`Shelf`],
+      ["drawer", t`Drawer`],
+    ]);
+    return (fact, locale) => {
+      const value = fact.value ?? "";
+      if (fact.key === "place_kind") return placeKinds.get(value) ?? value;
+      if (fact.key === "best_before_default" && DAYS.test(value)) {
+        const days = Number(value);
+        return days === -1 ? t`Does not spoil` : plural(days, { one: "# day", other: "# days" });
+      }
+      return formatFact(fact, locale);
+    };
+  }, [t]);
+}
 
 /**
  * The label of a fact in the viewer's language, from the fact's stable `key`. `fact.label` is the integration's own

@@ -79,6 +79,13 @@ export function parseLabelUrl(raw: string): LookupTarget | null {
 }
 
 /**
+ * A typed id in the form the apps know it: labels and lists write `#` before an id (`#12` is item 12), and `LOC:17` is
+ * `loc:17`. No app's own id starts with `#`. Anything else stays as typed: an all-digit text may be a barcode, so its
+ * zeros are part of it.
+ */
+export const typedId = (raw: string): string => raw.trim().replace(/^#(?=[^#\s])/, "").replace(/^loc:/i, "loc:");
+
+/**
  * What the start page's field means: a label link wins and names its own app, anything else
  * is an id in the app of the page. Blank input means nothing.
  */
@@ -87,5 +94,5 @@ export function resolveInput(app: LookupApp, raw: string): LookupTarget | null {
   if (text === "") return null;
   const label = parseLabelUrl(text);
   if (label) return label;
-  return { app, id: text.replace(/^loc:/i, "loc:") };
+  return { app, id: typedId(text) };
 }

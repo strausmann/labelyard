@@ -522,6 +522,10 @@ msgstr "In {appName} gibt es nichts mit diesem Text. Prüfe die Schreibweise ode
 msgid "{appName} is not set up yet, so there is nothing to look up."
 msgstr "{appName} ist noch nicht eingerichtet, deshalb gibt es nichts nachzuschlagen."
 
+#: src/features/integrations/IntegrationSearch.tsx
+msgid "{appName} is not set up."
+msgstr "{appName} ist nicht eingerichtet."
+
 #: src/features/lookup/LabelSources.tsx
 msgid "{appName} is read-only."
 msgstr "{appName} wird nur gelesen."
@@ -711,6 +715,7 @@ msgid "{count} selected"
 msgstr "{count} ausgewählt"
 
 #: src/features/asn/AsnNumbersPage.tsx
+#: src/features/lookup/factLabels.ts
 msgid "{days, plural, one {# day} other {# days}}"
 msgstr "{days, plural, one {# Tag} other {# Tage}}"
 
@@ -2404,10 +2409,19 @@ msgstr "Noch einmal fragen"
 msgid "Ask an admin to add one."
 msgstr "Bitte einen Admin, eine anzulegen."
 
+#: src/features/search/AllResults.tsx
+msgid "Ask an admin to check the integrations."
+msgstr "Bitte einen Admin, die Integrationen zu prüfen."
+
 #: src/features/asn/AsnJobPage.tsx
 #: src/features/integrations/IntegrationPage.tsx
+#: src/features/integrations/IntegrationSearch.tsx
 msgid "Ask an admin to set it up."
 msgstr "Bitte einen Admin darum, es einzurichten."
+
+#: src/features/lookup/LocationProblem.tsx
+msgid "Ask an admin to set up {name}."
+msgstr "Bitte einen Admin, {name} einzurichten."
 
 #: src/features/printers/wiring.tsx
 msgid "Ask an administrator to check the printer."
@@ -3377,6 +3391,10 @@ msgstr "Schließen ohne Kopieren"
 msgid "Close-up"
 msgstr "Nahansicht"
 
+#: src/features/lookup/factLabels.ts
+msgid "Closet"
+msgstr "Schrank"
+
 #: src/features/settings/integrations/KeptSecretDialog.tsx
 msgid "Closing without this loses the secret for good. If that happens, rotate again."
 msgstr "Ohne dieses Häkchen geht das Geheimnis für immer verloren. Dann erneuere es noch einmal."
@@ -3485,8 +3503,8 @@ msgid "confirmed"
 msgstr "bestätigt"
 
 #: src/features/asn/PrefixRows.tsx
-msgid "Confirmed by you"
-msgstr "Von dir bestätigt"
+msgid "Confirmed"
+msgstr "Bestätigt"
 
 #: src/features/overview/OverviewPage.tsx
 msgid "Connect an app"
@@ -3775,6 +3793,10 @@ msgstr "Typ {0} angelegt."
 #: src/features/calibration/LiveFit.tsx
 msgid "Crossing"
 msgstr "Kreuzung"
+
+#: src/features/lookup/factLabels.ts
+msgid "Cube compartment"
+msgstr "Würfelfach"
 
 #: src/features/archive/TypeVersions.tsx
 msgid "current"
@@ -4127,6 +4149,10 @@ msgstr "Passt nicht"
 msgid "Does not match Paperless"
 msgstr "Stimmt nicht mit Paperless überein"
 
+#: src/features/lookup/factLabels.ts
+msgid "Does not spoil"
+msgstr "Verdirbt nicht"
+
 #: src/features/inbox/refresh/RefreshBar.tsx
 #: src/features/jobs/JobsPage.tsx
 #: src/features/jobs/liveText.ts
@@ -4185,6 +4211,10 @@ msgstr "Zum Umsortieren ziehen"
 #: src/features/sheets/CellPanel.tsx
 msgid "Draw it again"
 msgstr "Neu zeichnen"
+
+#: src/features/lookup/factLabels.ts
+msgid "Drawer"
+msgstr "Schublade"
 
 #: src/features/sheets/CellPanel.tsx
 msgid "Drawing the label took too long."
@@ -4739,6 +4769,10 @@ msgstr "passt für {needed}"
 msgid "Fits, but a rule above wins"
 msgstr "Passt, aber eine Regel darüber gewinnt"
 
+#: src/features/lookup/factLabels.ts
+msgid "Floor"
+msgstr "Etage"
+
 #: src/features/settings/SpoolmanLabelFields.tsx
 msgid "Flow ratio field"
 msgstr "Feld Flussrate"
@@ -4860,6 +4894,10 @@ msgstr "Von der linken oberen Ecke des Bogens, in mm."
 #: src/features/archive/TypeForm.tsx
 msgid "From the top edge of one label to the top edge of the next."
 msgstr "Von der Oberkante eines Etiketts bis zur Oberkante des nächsten."
+
+#: src/features/lookup/factLabels.ts
+msgid "Furniture"
+msgstr "Möbelstück"
 
 #: src/features/sheets/GeometryDiagram.tsx
 msgid "Gap between columns"
@@ -6334,6 +6372,10 @@ msgstr "In einer Integration nachschlagen"
 msgid "Look where the print and the word “TOP” landed."
 msgstr "Sieh nach, wo der Druck und das Wort „OBEN“ gelandet sind."
 
+#: src/features/asn/AsnJobPage.tsx
+msgid "Looking for started sheets…"
+msgstr "Angefangene Bögen werden gesucht …"
+
 #: src/features/lookup/PrintSetupLine.tsx
 msgid "Looking for the printer…"
 msgstr "Suche den Drucker …"
@@ -7394,6 +7436,10 @@ msgstr "Nicht erreichbar"
 msgid "Not reachable when last checked. A print may be refused."
 msgstr "Bei der letzten Prüfung nicht erreichbar. Ein Druck kann abgelehnt werden."
 
+#: src/features/asn/AsnJobPage.tsx
+msgid "Not read"
+msgstr "Nicht gelesen"
+
 #: src/features/settings/System.tsx
 msgid "Not ready"
 msgstr "Nicht bereit"
@@ -7570,7 +7616,7 @@ msgstr "Hier ist noch nichts."
 
 #: src/features/search/AllResults.tsx
 msgid "Nothing in {names}. Try fewer letters, a model or an asset tag."
-msgstr "Nichts in {names}. Versuche weniger Buchstaben, ein Modell oder ein Inventar-Kennzeichen."
+msgstr "Nichts in {names}. Versuche weniger Buchstaben, ein Modell oder eine Inventarnummer."
 
 #: src/features/asn/AsnJobPage.tsx
 msgid "Nothing is left above the highest number of this series."
@@ -7653,6 +7699,14 @@ msgstr "Noch nichts zu zeigen."
 msgid "Nothing waits to be printed. Labels get here in three ways:"
 msgstr "Nichts wartet auf den Druck. Etiketten kommen auf drei Wegen hierher:"
 
+#: src/features/integrations/IntegrationSearch.tsx
+msgid "Nothing was changed. Check your network, then search again."
+msgstr "Es wurde nichts geändert. Prüfe dein Netzwerk und suche dann erneut."
+
+#: src/features/integrations/IntegrationSearch.tsx
+msgid "Nothing was changed. Try again in a moment."
+msgstr "Es wurde nichts geändert. Versuche es gleich noch einmal."
+
 #: src/features/settings/webhooklog/words.ts
 msgid "Nothing was made"
 msgstr "Es wurde nichts angelegt"
@@ -7730,13 +7784,19 @@ msgid "Number"
 msgstr "Nummer"
 
 #. placeholder {0}: i18n.number(from)
-#. placeholder {1}: i18n.number(numbers.highest ?? 0)
+#. placeholder {1}: i18n.number(numbers.highest)
 #. placeholder {2}: i18n.number(assigned)
 #. placeholder {3}: i18n.number(counts.printed)
 #. placeholder {4}: i18n.number(counts.lost)
 #: src/features/asn/AsnNumbersPage.tsx
 msgid "Number line {0} to {1}: {2} assigned, {3} printed not yet scanned, {freeGaps}, {4} lost"
 msgstr "Nummernstrahl {0} bis {1}: {2} vergeben, {3} gedruckt und noch nicht gescannt, {freeGaps}, {4} verloren"
+
+#. placeholder {0}: i18n.number(from)
+#. placeholder {1}: i18n.number(range?.range_to ?? from)
+#: src/features/asn/AsnNumbersPage.tsx
+msgid "Number line {0} to {1}: no number is in use yet"
+msgstr "Nummernstrahl {0} bis {1}: Noch ist keine Nummer vergeben"
 
 #: src/features/sheets/print/SheetSection.tsx
 msgid "Number of labels"
@@ -7754,10 +7814,17 @@ msgstr "Nummern"
 
 #. placeholder {0}: i18n.number(range.range_from)
 #. placeholder {1}: i18n.number(highest)
-#. placeholder {2}: i18n.number(highest + 1)
+#. placeholder {2}: i18n.number(openFrom)
+#. placeholder {3}: i18n.number(range.range_to)
 #: src/features/asn/AsnNumbersPage.tsx
-msgid "Numbers {0} to {1}, highest number so far. Everything from {2} on is free."
-msgstr "Nummern von {0} bis {1}, der bisher höchsten Nummer. Alles ab {2} ist frei."
+msgid "Numbers {0} to {1}, highest number so far. Everything from {2} to {3} is free."
+msgstr "Nummern von {0} bis {1}, der bisher höchsten Nummer. Alles von {2} bis {3} ist frei."
+
+#. placeholder {0}: i18n.number(range.range_from)
+#. placeholder {1}: i18n.number(highest)
+#: src/features/asn/AsnNumbersPage.tsx
+msgid "Numbers {0} to {1}, highest number so far. Nothing above it is left in this range."
+msgstr "Nummern von {0} bis {1}, der bisher höchsten Nummer. Darüber ist in diesem Bereich nichts mehr frei."
 
 #. placeholder {0}: errorText(entry.failure)
 #: src/features/asn/SeriesPicker.tsx
@@ -7985,6 +8052,14 @@ msgstr "Nur {0}"
 msgid "Only a check print's readings are recorded in the log. Choose the check print the readings come from."
 msgstr "Nur die Messwerte eines Kontrolldrucks kommen ins Protokoll. Wähle den Kontrolldruck, von dem die Messwerte stammen."
 
+#: src/features/integrations/ItemList.tsx
+msgid "Only a part of the items was searched. To open one that is missing here, enter its ID in the search field above."
+msgstr "Durchsucht wurde nur ein Teil der Einträge. Um einen zu öffnen, der hier fehlt, gib oben im Suchfeld seine ID ein."
+
+#: src/features/integrations/IntegrationSearch.tsx
+msgid "Only a part of the items was searched. To open one that is missing here, enter its ID."
+msgstr "Durchsucht wurde nur ein Teil der Einträge. Um einen zu öffnen, der hier fehlt, gib seine ID ein."
+
 #: src/features/jobs/ReleaseCells.tsx
 msgid "Only an admin can release cells."
 msgstr "Nur ein Admin kann Zellen freigeben."
@@ -8041,14 +8116,6 @@ msgstr "Es werden nur die bisher gefundenen Treffer gezeigt. Das ist nicht alles
 #: src/features/jobs/JobsPage.tsx
 msgid "Only the jobs printed with one saved calibration."
 msgstr "Nur die Aufträge, die mit einer gespeicherten Kalibrierung gedruckt wurden."
-
-#: src/features/integrations/ItemList.tsx
-msgid "Only the newest items were searched. To open an older one, enter its ID in the search field above."
-msgstr "Nur die neuesten Einträge wurden durchsucht. Einen älteren öffnest du, indem du oben im Suchfeld seine ID eingibst."
-
-#: src/features/integrations/IntegrationSearch.tsx
-msgid "Only the newest items were searched. To open an older one, enter its ID."
-msgstr "Durchsucht wurden nur die neuesten Einträge. Einen älteren öffnest du, indem du seine ID eingibst."
 
 #: src/features/printers/printErrorText.ts
 msgid "Only the spool label and the Kept label print on {tapeMm} mm tape. Remove the other labels from the print inbox or load 62 mm tape."
@@ -9465,6 +9532,14 @@ msgstr "Lizenz lesen"
 msgid "Read the printer once before saving, so the hub knows its trays."
 msgstr "Lies den Drucker vor dem Speichern einmal aus, damit der Hub seine Fächer kennt."
 
+#: src/features/asn/AsnJobPage.tsx
+msgid "Read the printers again"
+msgstr "Drucker erneut lesen"
+
+#: src/features/asn/AsnJobPage.tsx
+msgid "Read the sheets again"
+msgstr "Bögen erneut lesen"
+
 #: src/features/settings/System.tsx
 msgid "Readiness"
 msgstr "Bereitschaft"
@@ -9489,6 +9564,10 @@ msgstr "Nummern werden aus Paperless gelesen…"
 #: src/features/settings/IppPrinterFields.tsx
 msgid "Reading the printer…"
 msgstr "Der Drucker wird ausgelesen…"
+
+#: src/features/asn/AsnJobPage.tsx
+msgid "Reading the printers…"
+msgstr "Drucker werden gelesen …"
 
 #: src/features/asn/AsnJobPage.tsx
 msgid "Reading the sheet types…"
@@ -9985,6 +10064,10 @@ msgstr "Rechts oder unten"
 #: src/shell/RollToast.tsx
 msgid "Roll not supported"
 msgstr "Rolle nicht unterstützt"
+
+#: src/features/lookup/factLabels.ts
+msgid "Room"
+msgstr "Raum"
 
 #: src/features/settings/integrations/KeptWebhookTab.tsx
 msgid "Rooms and areas go to the tape: kind is place and place kind is not shelf → print now on the P-touch."
@@ -10520,6 +10603,10 @@ msgstr "Paperless einrichten"
 msgid "Set up the apps your labels come from. Each one takes an address and, usually, a key."
 msgstr "Richte die Apps ein, aus denen deine Etiketten kommen. Jede braucht eine Adresse und meist einen Schlüssel."
 
+#: src/features/integrations/IntegrationSearch.tsx
+msgid "Set up the connection in Settings, then search again."
+msgstr "Richte die Verbindung in den Einstellungen ein und suche dann erneut."
+
 #: src/features/overview/OverviewPage.tsx
 msgid "Set up this hub"
 msgstr "Diesen Hub einrichten"
@@ -10768,6 +10855,10 @@ msgstr "Bogen wurden zuletzt aus {sheetsLabel} gedruckt; diese Korrektur gilt nu
 #: src/features/archive/TypeDetail.tsx
 msgid "Sheets with free cells"
 msgstr "Bögen mit freien Zellen"
+
+#: src/features/lookup/factLabels.ts
+msgid "Shelf"
+msgstr "Regal"
 
 #: src/features/settings/integrations/KeptLabelFormat.tsx
 msgid "Shelf 2"
@@ -12631,6 +12722,10 @@ msgid "The number of rows"
 msgstr "Die Zeilenzahl"
 
 #: src/features/asn/AsnJobPage.tsx
+msgid "The numbers appear as soon as there is a page printer to print on."
+msgstr "Die Nummern erscheinen, sobald es einen Seitendrucker zum Drucken gibt."
+
+#: src/features/asn/AsnJobPage.tsx
 msgid "The numbers appear as soon as there is a sheet type to print on."
 msgstr "Die Nummern erscheinen, sobald es einen Bogentyp zum Bedrucken gibt."
 
@@ -13022,6 +13117,10 @@ msgstr "Die Drucker konnten nicht geladen werden."
 msgid "The printers could not be loaded. A saved printer is shown by its short name."
 msgstr "Die Drucker ließen sich nicht laden. Ein gespeicherter Drucker wird mit seinem Kurznamen angezeigt."
 
+#: src/features/asn/AsnJobPage.tsx
+msgid "The printers could not be read."
+msgstr "Die Drucker konnten nicht gelesen werden."
+
 #: src/features/settings/AccessKeys.tsx
 msgid "The printers could not be saved."
 msgstr "Die Drucker konnten nicht gespeichert werden."
@@ -13148,6 +13247,14 @@ msgid "The scale lies on both lines: 0 on the printed line, a long tick every 1 
 msgstr "Die Skala liegt auf beiden Linien: 0 auf der gedruckten Linie, ein langer Strich alle 1 mm."
 
 #: src/features/integrations/IntegrationSearch.tsx
+msgid "The search could not be completed."
+msgstr "Die Suche konnte nicht abgeschlossen werden."
+
+#: src/features/integrations/IntegrationSearch.tsx
+msgid "The search did not get an answer. Nothing was changed. Ask an admin to check the connection."
+msgstr "Die Suche bekam keine Antwort. Es wurde nichts geändert. Bitte einen Admin, die Verbindung zu prüfen."
+
+#: src/features/integrations/IntegrationSearch.tsx
 msgid "The search did not get an answer. Nothing was changed. Check the connection in Settings, then search again."
 msgstr "Die Suche hat keine Antwort bekommen. Es wurde nichts geändert. Prüfe die Verbindung in den Einstellungen und suche dann erneut."
 
@@ -13190,6 +13297,7 @@ msgstr "Die Serien konnten nicht gelesen werden."
 #: src/app/router.tsx
 #: src/features/archive/errors.ts
 #: src/features/asn/errors.ts
+#: src/features/integrations/IntegrationSearch.tsx
 #: src/features/lookup/ItemView.tsx
 #: src/features/lookup/LocationProblem.tsx
 #: src/features/printers/printErrorText.ts
@@ -13402,6 +13510,10 @@ msgstr "Der Name der Quelle"
 #: src/features/archive/errors.ts
 msgid "The split of this print no longer fits. Check the preview and try again."
 msgstr "Die Aufteilung dieses Drucks passt nicht mehr. Prüfe die Vorschau und versuche es erneut."
+
+#: src/features/asn/AsnJobPage.tsx
+msgid "The started sheets could not be read."
+msgstr "Die angefangenen Bögen konnten nicht gelesen werden."
 
 #: src/features/settings/integrations/IntegrationsOverview.tsx
 msgid "The states could not be loaded."
@@ -15335,6 +15447,10 @@ msgstr "Z1, Z2 … nummerieren die Lücken zwischen den Zeilen (gestrichelte Lin
 #: src/features/settings/integrations/SeriesEditor.tsx
 msgid "Zero padding, 3 to 10."
 msgstr "Mit Nullen aufgefüllt, 3 bis 10 Stellen."
+
+#: src/features/lookup/factLabels.ts
+msgid "Zone"
+msgstr "Zone"
 
 #: src/features/sheets/print/SheetPreview.tsx
 msgid "Zoom to 200 %"

@@ -252,7 +252,11 @@ export const useAsnPreview = (request: AsnPreviewIn | null, options: { paused?: 
     },
   });
 
-/** `GET .../prefix-check`: one live read of Paperless per call; never polled, the age is computed from `checked_at`. */
+/**
+ * `GET .../prefix-check`: one live read of Paperless per call; never polled, the age is computed from `checked_at`. A prefix
+ * that matches stays. A mismatch is what the person goes off to repair, often in Paperless itself: it is read again when the
+ * tab or the page comes back, so Start follows the repair without a reload.
+ */
 export const usePrefixCheck = (connection: string | null) =>
   useQuery({
     queryKey: prefixKey(connection ?? ""),
@@ -260,7 +264,8 @@ export const usePrefixCheck = (connection: string | null) =>
     enabled: connection !== null,
     retry: false,
     staleTime: Infinity,
-    refetchOnWindowFocus: false,
+    refetchOnWindowFocus: (query) => (query.state.data?.state === "mismatch" ? "always" : false),
+    refetchOnMount: (query) => (query.state.data?.state === "mismatch" ? "always" : true),
   });
 
 export function useConfirmPrefix(connection: string) {
@@ -314,7 +319,8 @@ export function useMarkLost(connection: string) {
   const client = useQueryClient();
   return useMutation({
     mutationFn: (value: number) => apiFetch<NumberChange>(numberPath(connection, value, "lost"), { method: "POST" }),
-    onSuccess: () => void client.invalidateQueries({ queryKey: asnKey }),
+    // Also when refused: the hub may have closed the number meanwhile (Paperless has it now), and the row must not stay.
+    onSettled: () => void client.invalidateQueries({ queryKey: asnKey }),
   });
 }
 
@@ -323,6 +329,6 @@ export function useRelease(connection: string) {
   return useMutation({
     mutationFn: ({ value, confirmed }: { value: number; confirmed: boolean }) =>
       apiFetch<NumberChange>(numberPath(connection, value, "release"), { method: "POST", json: { confirm_label_destroyed: confirmed } }),
-    onSuccess: () => void client.invalidateQueries({ queryKey: asnKey }),
+    onSettled: () => void client.invalidateQueries({ queryKey: asnKey }),
   });
 }

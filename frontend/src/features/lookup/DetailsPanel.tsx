@@ -11,7 +11,7 @@ import { HINT } from "../settings/controls";
 import { PANEL } from "../ui";
 import { isDetailsUnsupported, type Fact, type ItemDetails } from "./details";
 import { formatFact, groupRows, lowerFirst, visibleFacts, type DisplayRow } from "./detailsFormat";
-import { useFactLabel } from "./factLabels";
+import { useFactLabel, useFactValue } from "./factLabels";
 
 /** Values that are identifiers: set in the mono face so a 0 and an O, a 1 and an l tell apart. */
 const MONO_KEYS: ReadonlySet<string> = new Set(["tag", "serial", "code", "barcode"]);
@@ -40,7 +40,7 @@ function MaskedValue({ appName }: { appName: string }) {
 }
 
 function FactValue({ fact, locale }: { fact: Fact; locale: string }) {
-  const text = formatFact(fact, locale);
+  const text = useFactValue()(fact, locale);
   if (fact.kind === "badge") {
     return <span className="inline-flex min-h-6 items-center rounded-full bg-info-soft px-2.5 text-small font-bold text-link">{text}</span>;
   }

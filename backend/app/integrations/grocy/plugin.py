@@ -149,20 +149,16 @@ def _quantity(amount: object, unit: Mapping[str, Any]) -> str | None:
 
 
 def _best_before(value: object) -> str | None:
-    """The product's default best-before days: ``30 days``; -1 is Grocy's "does not spoil".
+    """The product's default best-before days as a number; -1 is Grocy's "does not spoil".
 
-    0 is Grocy's unset default and is left out.
+    The interface words it in the viewer's language. 0 is Grocy's unset default and is left out.
     """
     days: object = value
     if isinstance(value, str):
         days = int(value) if _DAYS.fullmatch(value.strip()) else None
     if isinstance(days, bool) or not isinstance(days, int):
         return None
-    if days == -1:
-        return "Does not spoil"
-    if days <= 0:
-        return None
-    return f"{days} day" if days == 1 else f"{days} days"
+    return str(days) if days == -1 or days > 0 else None
 
 
 def _barcodes(value: object) -> str | None:
@@ -315,7 +311,7 @@ class GrocyPlugin(StoreBoundPlugin):
                 "best_before_default",
                 "Default best before",
                 _best_before(product.get("default_best_before_days")),
-                "text",
+                "quantity",
             ),
             RawField("barcodes", "Barcodes", _barcodes(stock.get("product_barcodes")), "text"),
         ]

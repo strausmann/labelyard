@@ -50,7 +50,7 @@ describe("the numbers page", () => {
     expect(freeTile).toHaveTextContent("6 + open end");
     expect(freeTile).toHaveTextContent("00107, 00112, 00118–00121, and everything from 00461");
     expect(page().getByRole("img", { name: "Number line 1 to 460: 237 assigned, 215 printed not yet scanned, 6 free gaps, 2 lost" })).toBeVisible();
-    expect(page().getByText("Numbers 1 to 460, highest number so far. Everything from 461 on is free.")).toBeVisible();
+    expect(page().getByText("Numbers 1 to 460, highest number so far. Everything from 461 to 9,999 is free.")).toBeVisible();
     const lost = page().getByRole("heading", { name: "Lost" }).closest("section")!;
     expect(lost).toHaveTextContent("2 numbers: ASN00056, ASN00090. They never appear in a later job.");
   });
@@ -115,6 +115,42 @@ describe("the numbers page", () => {
     expect(freeTile).toHaveTextContent("0");
     expect(freeTile).toHaveTextContent("no free number left in this range");
     expect(page().getByText(/No number of 1 to 9,999 is in use yet/)).toBeVisible();
+  });
+
+  // A series whose highest number is the end of its range: nothing above it can be taken, whatever number follows.
+  const AT_THE_END = { highest: 9999, counts: { assigned: 9000, printed: 0, printed_sheets: 0, lost: 0, free: 2, gaps: 2 } };
+
+  it("a series that reaches the end of its range calls no number above it free, with gaps left", async () => {
+    await openNumbers({ numbers: numbers({ ...AT_THE_END, free: free([[5, 6]], null) }) });
+    const freeTile = (await tiles()).getAllByRole("listitem")[2]!;
+    expect(freeTile.querySelector("span")!.textContent).toBe("2");
+    expect(freeTile).not.toHaveTextContent("open end");
+    expect(page().getByText("Numbers 1 to 9,999, highest number so far. Nothing above it is left in this range.")).toBeVisible();
+    expect(page().queryByText(/Everything from 10,000/)).toBeNull();
+  });
+
+  it("a used-up series says that nothing is left and names no free number", async () => {
+    await openNumbers({ numbers: numbers({ ...AT_THE_END, exhausted: true, counts: { ...AT_THE_END.counts, free: 0, gaps: 0 }, free: free([], null) }) });
+    const freeTile = (await tiles()).getAllByRole("listitem")[2]!;
+    expect(freeTile.querySelector("span")!.textContent).toBe("0");
+    expect(page().getByText("Numbers 1 to 9,999, highest number so far. Nothing above it is left in this range.")).toBeVisible();
+    expect(page().queryByText(/Everything from/)).toBeNull();
+  });
+
+  it("the open end stops at the end of the range, and the number line starts where the series starts", async () => {
+    await openNumbers({
+      series: { [DEFAULT]: [seriesRow({ range_from: 20001, range_to: 29999 })] },
+      numbers: numbers({ highest: 20460, free: free([], 20461) }),
+    });
+    expect(await page().findByText("Numbers 20,001 to 20,460, highest number so far. Everything from 20,461 to 29,999 is free.")).toBeVisible();
+    expect(page().getByRole("img", { name: /^Number line 20,001 to 20,460:/ })).toBeVisible();
+  });
+
+  it("the number line of an empty series says it is empty instead of counting from 1 to 0", async () => {
+    await openNumbers({
+      numbers: numbers({ counts: { assigned: 0, printed: 0, printed_sheets: 0, lost: 0, free: 9999, gaps: 0 }, free: free([], 1), highest: null, lost_numbers: [], stale: [], stale_total: 0 }),
+    });
+    expect(await page().findByRole("img", { name: "Number line 1 to 9,999: no number is in use yet" })).toBeVisible();
   });
 
   it("writes large values and a long series name without breaking the page", async () => {
@@ -229,6 +265,29 @@ describe("the numbers page", () => {
     });
     await userEvent.click(await page().findByRole("button", { name: "Mark ASN00246 lost" }));
     expect(await page().findByText("Paperless has this number now, so it is assigned and can neither be released nor marked lost.")).toBeVisible();
+  });
+
+  const reads = (calls: { method: string; path: string }[]) => calls.filter((c) => c.method === "GET" && c.path === "/api/v1/asn/numbers").length;
+
+  it("a refused Mark lost reads the numbers again: the hub closed the number as seen", async () => {
+    const { calls } = await openNumbers({
+      extra: { [`POST /api/v1/asn/connections/${DEFAULT}/numbers/246/lost`]: () => asnError(409, "asn_number_state_conflict", "state", { state: "seen" }) },
+    });
+    const before = (await page().findByRole("button", { name: "Mark ASN00246 lost" }), reads(calls));
+    await userEvent.click(screen.getByRole("button", { name: "Mark ASN00246 lost" }));
+    await waitFor(() => expect(reads(calls)).toBeGreaterThan(before));
+  });
+
+  it("a refused Release reads the numbers again too", async () => {
+    const { calls } = await openNumbers({
+      extra: { [`POST /api/v1/asn/connections/${DEFAULT}/numbers/246/release`]: () => asnError(409, "asn_number_state_conflict", "state", { state: "seen" }) },
+    });
+    await userEvent.click(await page().findByRole("button", { name: "Release ASN00246" }));
+    const dialog = await screen.findByRole("alertdialog");
+    await userEvent.click(within(dialog).getByRole("checkbox"));
+    const before = reads(calls);
+    await userEvent.click(within(dialog).getByRole("button", { name: "Release" }));
+    await waitFor(() => expect(reads(calls)).toBeGreaterThan(before));
   });
 
   it("the numbers page filters by connection and series", async () => {

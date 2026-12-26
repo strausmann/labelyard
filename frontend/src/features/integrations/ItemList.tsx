@@ -399,7 +399,7 @@ export function ItemList({ app, q, onQuery, exact = false, jump }: ItemListProps
             </ul>
           ) : null}
 
-          {truncated ? <p className="text-small text-ink-2">{t`Only the newest items were searched. To open an older one, enter its ID in the search field above.`}</p> : null}
+          {truncated ? <p className="text-small text-ink-2">{t`Only a part of the items was searched. To open one that is missing here, enter its ID in the search field above.`}</p> : null}
           {list.hasNextPage ? (
             <Button onPress={() => void list.fetchNextPage()} isDisabled={list.isFetchingNextPage} className={`${SECONDARY_BUTTON} self-start`}>
               {list.isFetchingNextPage ? t`Loading…` : t`Show more`}
