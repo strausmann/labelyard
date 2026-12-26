@@ -15,6 +15,7 @@ nothing else. EXIF, XMP, ICC profiles and comments never reach Pillow.
 
 from __future__ import annotations
 
+import zlib
 from dataclasses import dataclass
 from typing import Literal
 
@@ -200,3 +201,27 @@ def _webp(data: bytes) -> tuple[bytes, int]:
             parts.append(bytes(chunk))
     riff = b"".join(parts)
     return b"RIFF" + len(riff).to_bytes(4, "little") + riff, exif_orientation(exif or b"")
+
+
+def keep_orientation(picture: StrippedPicture) -> bytes:
+    """A stripped picture with an EXIF block of the hub's own that states the orientation and
+    nothing else, for a JPEG or PNG that is stored and shown again as it is. Checked like the
+    stripped bytes."""
+    bare, orientation = picture.data, picture.orientation
+    if orientation == 1:
+        return bare
+    block = b"MM\x00*\x00\x00\x00\x08\x00\x01\x01\x12\x00\x03\x00\x00\x00\x01"
+    block += orientation.to_bytes(2, "big") + bytes(6)
+    if picture.header.kind == "PNG":
+        chunk = b"eXIf" + block
+        entry = len(block).to_bytes(4, "big") + chunk + zlib.crc32(chunk).to_bytes(4, "big")
+        at = 8 + 25  # behind the signature and IHDR
+    else:
+        body = _EXIF_PREFIX + block
+        entry = b"\xff\xe1" + (len(body) + 2).to_bytes(2, "big") + body
+        # JFIF wants its own segment first.
+        at = 4 + int.from_bytes(bare[4:6], "big") if bare[2:4] == b"\xff\xe0" else 2
+    stored = bare[:at] + entry + bare[at:]
+    if read_header(stored) != picture.header:
+        raise ImageRefused(ImageRefusedReason.DECODE_FAILED)
+    return stored

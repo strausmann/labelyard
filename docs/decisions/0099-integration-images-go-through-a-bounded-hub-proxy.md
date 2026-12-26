@@ -9,7 +9,7 @@ SPDX-License-Identifier: AGPL-3.0-or-later
 - **Date:** 2026-12-26
 - **Deciders:** maintainer
 - **Decision labels:** D69, D90
-- **Applies to:** `backend/app/images/`, `GET /api/v1/lookup/{app}/{id}/image`, `DELETE /api/v1/lookup/{app}/image-cache`, the `image()` and `image_target()` methods of the integration plugins
+- **Applies to:** `backend/app/images/`, `backend/app/inbox/images.py`, `GET /api/v1/lookup/{app}/{id}/image`, `DELETE /api/v1/lookup/{app}/image-cache`, the `image()` and `image_target()` methods of the integration plugins
 - **Supersedes:** 0078
 - **Related:** 0033, 0046, 0068, 0069, 0074
 
@@ -23,6 +23,7 @@ SPDX-License-Identifier: AGPL-3.0-or-later
 6. Pictures are cached on disk, bounded by a budget and a time to live (eviction is automatic), keyed to base address and credential. The hub drops an integration's pictures itself when its address or token changes; a manual purge needs admin scope.
 7. The answer is `Cache-Control: private, no-cache` with an `ETag`: the browser asks again every time and gets `304` when nothing changed. These requests take from a picture limit of their own, ten times the per-minute limit of the key, so a list of pictures never uses up the limit for printing and the rest of the API.
 8. The browser never receives an upstream address, path or token. Every failure has a fixed code and text; why a picture was refused stays internal (0068).
+9. Pillow gets every foreign picture rebuilt from whole parts without its metadata, and only after the same reader has read the rebuilt bytes again with the same type and size. An image the inbox takes follows the same rules, with its own caps (PNG or JPEG, 1 MiB, 8 megapixels), and only the rebuilt bytes, plus the EXIF orientation, are stored.
 
 ## Context
 
@@ -45,7 +46,8 @@ Hits and item pages need a picture to tell similar items apart. The pictures sit
 
 ## Enforced by
 
-- `backend/tests/unit/images/test_fetch.py`, `test_pinned.py`, `test_headers.py`, `test_shape_bounds.py`, `test_metadata.py`, `test_encode.py`, `test_cache.py`, `test_decode_bounds.py`, `test_item_spellings.py`
+- `backend/tests/unit/images/test_fetch.py`, `test_pinned.py`, `test_headers.py`, `test_shape_bounds.py`, `test_metadata.py`, `test_encode.py`, `test_cache.py`, `test_decode_bounds.py`, `test_item_spellings.py`, `test_strip_rebuild.py`
+- `backend/tests/unit/inbox/test_images.py`
 - `backend/tests/integration/api/test_lookup_image.py`
 
 ## Revisit when
