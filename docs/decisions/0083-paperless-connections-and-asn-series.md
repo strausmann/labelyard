@@ -44,7 +44,7 @@ The operator wanted persons, shared documents and business numbering kept apart.
 
 ## Revisit when
 
-The operator decides how documents in the Paperless trash are treated (spec 10.8), or Paperless offers more than one barcode prefix per instance.
+Paperless offers more than one barcode prefix per instance.
 
 ## References
 

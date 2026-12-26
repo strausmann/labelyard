@@ -602,7 +602,7 @@ async def continue_highest(client: PaperlessClient, rng: tuple[int, int]) -> int
 
     The highest row inside the range (one descending row, so it works over the cap), and, when
     the instance's own next number lies inside the range, the number below it: ``next_asn`` is
-    the cross-check (it ignores trashed documents, so it is never the first word: 10.8, open).
+    the cross-check (it ignores trashed documents, so it is never the first word: ADR 0082).
     Never below the highest row; ``None`` when no document of the range has a number and the
     next number says nothing.
     """
@@ -621,11 +621,7 @@ async def _assigned(
     fallback: bool = False,
 ) -> frozenset[int]:
     """The one place the hub reads the assigned numbers of a range."""
-    # Extension point, spec 10.8 (an open operator decision): a document in the Paperless trash
-    # keeps its ASN, but neither this read nor ``highest_asn`` (in ``numbers_of_series``) returns
-    # it. When the operator picks option A (read the trash too), its numbers join the set here and
-    # the highest there, and a follow-up task adds the trash read and its tests. Nothing is built
-    # until then, not even a switch.
+    # The Paperless trash is not read, so a trashed document's number is not in this set (ADR 0082).
     return await client.assigned_asns(within=rng, cap=ASSIGNED_CAP, fresh=fresh, fallback=fallback)
 
 
@@ -994,11 +990,7 @@ async def change_number(
     client = connections.client(connection_id)
     await end_read(session)
     with paperless_errors():
-        # Spec 10.8 (open operator decision): `taken_among` does not see a document in the
-        # Paperless trash either, though it still holds its ASN. A number whose document is
-        # trashed looks free here, and release is the action where that bites hardest: the number
-        # is freed and the next scan of its old label fails. When the operator picks option A, the
-        # trash read joins here, in `_assigned` and in `highest_asn`. Nothing is built until then.
+        # The Paperless trash is not read: release frees a trashed document's number (ADR 0082).
         taken = await client.taken_among([number])
     if number in taken:
         await reconcile_seen(session, connection_id, frozenset({number}))

@@ -554,12 +554,7 @@ async def _live_reads(
     check (the set may be a minute past the end of its read), which the user page says; Paperless
     itself stays the last guard. Never ``fresh``: a read that began before the call would be
     waited for and a second one started, which the same wait could never outlast."""
-    # Extension point, spec 10.8 (an OPEN operator decision, neither option is built): a document
-    # in the Paperless trash keeps its ASN, but neither ``taken_among`` nor the highest row sees
-    # it, so a previewed number that only a trashed document holds passes this check and the label
-    # fails when it is scanned (a failed scan, never a silent duplicate). When the operator picks
-    # option A (read the trash too), its numbers join ``taken`` here and the floor below; until
-    # then the user page warns (``using/asn-labels.md``) and nothing is hidden in the code.
+    # The Paperless trash is not read: a trashed document's number passes this check (ADR 0082).
     try:
         taken = await client.taken_among(previewed)
     except TooWideToCheckError:

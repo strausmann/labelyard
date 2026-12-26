@@ -1107,11 +1107,11 @@ async def test_concurrent_reads_in_one_burst_share_one_read(router, make) -> Non
     assert route.call_count == 2
 
 
-# -- the open decision on the trash ------------------------------------------------------
+# -- the trash is not read ---------------------------------------------------------------
 
 
-def test_the_client_has_no_trash_method_and_names_the_open_decision() -> None:
-    """Spec 10.8 is an open operator decision: nothing reads ``/api/trash/``, a comment says why."""
+def test_the_client_has_no_trash_method_and_names_the_decision() -> None:
+    """Spec 10.8, ADR 0082: nothing reads ``/api/trash/``, and a comment says why."""
     source = Path(client_module.__file__).read_text()
     assert "10.8" in source
     assert not [name for name in dir(PaperlessClient) if "trash" in name.lower()]

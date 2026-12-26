@@ -179,10 +179,7 @@ class TooWideToCheckError(Exception):
     """
 
 
-# Extension point, spec 10.8 (an open operator decision): a document in the Paperless trash keeps
-# its ASN until the trash is emptied, but neither the document list nor ``next_asn`` shows it. A
-# method that reads the trash would go here. None exists on purpose: until the operator decides,
-# the client does not read it and no behaviour is hidden. Do not add one without that decision.
+# The client has no trash method on purpose: the Paperless trash is not read (spec 10.8, ADR 0082).
 
 
 _Key = tuple[int, int] | None
