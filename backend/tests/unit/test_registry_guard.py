@@ -12,6 +12,7 @@ import sys
 from collections.abc import Iterator
 
 import pytest
+from app.integrations import links
 from app.printer_backends import BackendRegistry
 from app.printer_models.registry import ModelRegistry
 from app.services import page_jobs
@@ -113,6 +114,15 @@ def test_a_changed_environment_is_named_without_values_and_put_back(
     added = _ADDED in os.environ
     assert added is False
     assert (os.environ[_CHANGED], os.environ[_REMOVED]) == ("old-value", "kept-value")
+
+
+def test_link_settings_left_behind_are_named_and_put_back() -> None:
+    before = snapshot_registries()
+    links.bind_settings(object())  # type: ignore[arg-type]  # a stopped app's settings
+
+    assert changed_registries(before) == ["links.bind_settings"]
+    assert links.bound_settings() is before.link_settings
+    assert changed_registries(before) == []
 
 
 def test_a_snapshot_never_shows_the_environment(monkeypatch: pytest.MonkeyPatch) -> None:

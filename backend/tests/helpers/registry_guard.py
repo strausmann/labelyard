@@ -10,7 +10,9 @@ only when the two happen to share a worker.
 The two discovery registries must be exactly as before, contents and "already discovered" flag:
 a flag left ``True`` over an emptied list makes ``ensure_discovered`` a no-op for good. So must
 the page job registries, with one exception: the renderers ``import app.main`` registers, which
-may happen inside a test. The environment must be the same too; the report names the variables
+may happen inside a test. The settings the print paths read (``links.bind_settings``) must be
+the same object: a stopped app's settings left there give a later test a web address it did not
+set. The environment must be the same too; the report names the variables
 and never a value.
 """
 
@@ -23,6 +25,7 @@ from dataclasses import dataclass, field
 from typing import Any
 
 import pytest
+from app.integrations import links
 from app.printer_backends import BackendRegistry
 from app.printer_models.registry import ModelRegistry
 from app.services import page_jobs
@@ -39,6 +42,8 @@ class Snapshot:
     backends: dict[str, type]
     backends_discovered: bool
     pages: dict[str, dict[str, Any]]
+    # Never in a ``repr``: settings hold addresses and secrets.
+    link_settings: object = field(repr=False)
     # Never in a ``repr``: a failure report must not show a value of the environment.
     environment: dict[str, str] = field(repr=False)
 
@@ -54,6 +59,7 @@ def snapshot_registries() -> Snapshot:
         backends=dict(BackendRegistry._factories),
         backends_discovered=BackendRegistry._discovered,
         pages={name: dict(getattr(page_jobs, name)) for name in _PAGE_REGISTRIES},
+        link_settings=links.bound_settings(),
         environment=_environment(),
     )
 
@@ -112,6 +118,9 @@ def changed_registries(before: Snapshot) -> list[str]:
         BackendRegistry._factories.clear()
         BackendRegistry._factories.update(before.backends)
         BackendRegistry._discovered = before.backends_discovered
+    if links.bound_settings() is not before.link_settings:
+        changed.append("links.bind_settings")
+        links.bind_settings(before.link_settings)  # type: ignore[arg-type]
     return [*changed, *_changed_pages(before), *_changed_environment(before)]
 
 
