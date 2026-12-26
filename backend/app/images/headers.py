@@ -33,6 +33,10 @@ from typing import Literal
 
 from app.images.errors import ImageRefused, ImageRefusedReason
 
+MAX_SIDE = 30_000
+"""Width and height, each. Pillow keeps a pointer and a piece of memory per row, so a shape
+of 1 x 40,000,000 took 1.3 GiB although its area is allowed. Up to 65,000 the peaks were the
+same as for a square picture; a phone panorama is about 16,000 wide."""
 MAX_PNG_CHUNKS = 16_384
 MAX_PNG_HEADER_CHUNKS = 128
 """Before the first ``IDAT``."""
@@ -90,6 +94,11 @@ def _crowded() -> ImageRefused:
     return ImageRefused(ImageRefusedReason.CROWDED_HEADER)
 
 
+def _check_sides(*sizes: tuple[int, int]) -> None:
+    if any(max(size) > MAX_SIDE for size in sizes):
+        raise ImageRefused(ImageRefusedReason.TOO_MANY_PIXELS)
+
+
 def read_header(data: bytes) -> PictureHeader:
     """The type and declared size of ``data``, or ``ImageRefused``."""
     if data.startswith(_PNG_SIGNATURE):
@@ -139,6 +148,7 @@ def _png(data: bytes) -> PictureHeader:
             raise _crowded()
     if size is None or not picture_data or 0 in size:
         raise _broken()
+    _check_sides(size)
     return PictureHeader("PNG", *size)
 
 
@@ -195,6 +205,7 @@ def _jpeg(data: bytes) -> PictureHeader:
             size = (int.from_bytes(data[position + 5 : position + 7], "big"), height)
     if size is None or 0 in size:
         raise _broken()
+    _check_sides(size)
     scans = min(MAX_JPEG_SCANS, MAX_JPEG_SCAN_PIXELS // (size[0] * size[1]))
     _jpeg_scans(data, after_first_scan_header, segments, scans)
     return PictureHeader("JPEG", *size)
@@ -276,5 +287,6 @@ def _webp(data: bytes) -> PictureHeader:
                 lists.append((body + 16, body + length))
     if not sizes or any(0 in size for size in sizes):
         raise _broken()
+    _check_sides(*sizes)
     # The largest of canvas and frames: what has to fit in memory.
     return PictureHeader("WEBP", *max(sizes, key=lambda size: size[0] * size[1]))
