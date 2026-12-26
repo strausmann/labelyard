@@ -47,6 +47,11 @@ describe("resolveInput", () => {
   it("a bare short ID stays in the app of the page", () => {
     expect(resolveInput("kept", "7KQ-4MZ")).toEqual({ app: "kept", id: "7KQ-4MZ" });
   });
+  it("a number typed as a label or a list writes it (#12) is that number, in every app", () => {
+    for (const app of ["spoolman", "grocy", "snipeit", "kept"] as const) expect(resolveInput(app, " #12 ")).toEqual({ app, id: "12" });
+    // Only a number: a text that merely starts with # is left as typed.
+    expect(resolveInput("grocy", "#12a")).toEqual({ app: "grocy", id: "#12a" });
+  });
   it("nothing to look up for blank input", () => {
     expect(resolveInput("snipeit", "   ")).toBeNull();
   });

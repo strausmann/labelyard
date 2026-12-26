@@ -20,6 +20,12 @@ const all = (snipeit: boolean, grocy: boolean, spoolman: boolean): InfoData["int
 ];
 
 describe("lookup search source", () => {
+  it("a number typed with # leads to the item with that number, not to an unknown one", async () => {
+    await initI18n("en");
+    const results = await lookupSource.search("#12", withIntegrations(all(true, true, true)));
+    expect(results.map((r) => r.href)).toEqual(["/lookup/snipeit/12", "/lookup/grocy/12", "/lookup/spoolman/12"]);
+  });
+
   it("offers one lookup per configured integration that can look an item up, as /info says", async () => {
     await initI18n("en");
     // Paperless is set up but has no item pages (`lookup` false): it is never offered.

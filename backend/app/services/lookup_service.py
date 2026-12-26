@@ -20,6 +20,7 @@ from __future__ import annotations
 
 import asyncio
 import logging
+import re
 from collections.abc import Awaitable
 from typing import Final
 
@@ -149,6 +150,21 @@ def cap_hit_text(hit: LookupHit) -> LookupHit:
     )
 
 
+#: A number the way labels and lists write it: ``#12``.
+_HASH_NUMBER = re.compile(r"\s*#([0-9]+)\s*")
+
+
+def typed_id(identifier: str) -> str:
+    """``identifier`` as the integrations take it: ``#12`` is the item with the number 12.
+
+    Only a ``#`` before a plain number is taken away; no integration's own id carries one.
+    Everything else stays as typed, because an all-digit text may be a barcode and a
+    leading zero is part of it.
+    """
+    found = _HASH_NUMBER.fullmatch(identifier)
+    return found[1] if found else identifier
+
+
 class AppLookupService:
     """Route `lookup(source_app, id)` through IntegrationRegistry."""
 
@@ -166,7 +182,7 @@ class AppLookupService:
             plugin = IntegrationRegistry.get(source_app)
         except IntegrationNotFoundError as e:
             raise UnknownAppError(str(e)) from e
-        label = await self._run(plugin.lookup(identifier), f"{source_app} lookup")
+        label = await self._run(plugin.lookup(typed_id(identifier)), f"{source_app} lookup")
         refuse_oversized_qr(label)
         return cap_label_text(label)
 
@@ -209,7 +225,7 @@ class AppLookupService:
 
         async def gated() -> ItemDetails:
             async with lookup_gate():
-                return await plugin.details(identifier)
+                return await plugin.details(typed_id(identifier))
 
         return await self._run(gated(), f"{source_app} details")
 
