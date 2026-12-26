@@ -1135,3 +1135,15 @@ def test_no_job_output_carries_the_image_ref_or_owner() -> None:
                 ):
                     assert needle not in text, where
                 assert "steps.image." not in text, where
+
+
+def _package_release_key(text: str) -> bool:
+    return "release" in json.loads(text)
+
+
+def test_no_package_json_configures_the_release() -> None:
+    """semantic-release also reads a ``release`` key of the root ``package.json``, a file without
+    a code owner (Renovate merges it): the release is configured in ``.releaserc.json`` only."""
+    for path in ("package.json", ".github/release-tools/package.json"):
+        assert not _package_release_key((REPO_ROOT / path).read_text(encoding="utf-8")), path
+    assert _package_release_key('{"name": "labelyard", "release": {"plugins": []}}')

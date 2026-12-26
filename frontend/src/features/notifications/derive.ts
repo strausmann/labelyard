@@ -257,7 +257,14 @@ function inboxEntries(inbox: InboxInput, firstSeen: Record<string, string>, now:
   return entries;
 }
 
-export const newestFirst = (a: Notification, b: Notification) => time(b.at) - time(a.at) || (a.id < b.id ? -1 : a.id > b.id ? 1 : 0);
+// Conditions seen on the first load are stamped with whichever status answer came first. Times are therefore compared in
+// steps of ten seconds (fixed steps, so the order stays transitive), then the severity decides, then the id.
+const STEP_MS = 10_000;
+const SEVERITY_ORDER: Record<Severity, number> = { error: 0, warning: 1, success: 2, info: 3 };
+const step = (n: Notification) => Math.floor(time(n.at) / STEP_MS);
+
+export const newestFirst = (a: Notification, b: Notification) =>
+  step(b) - step(a) || SEVERITY_ORDER[a.severity] - SEVERITY_ORDER[b.severity] || (a.id < b.id ? -1 : a.id > b.id ? 1 : 0);
 
 /**
  * The hub's own notices as entries: a shipped sheet type was marked verified or got new dimensions. Information,

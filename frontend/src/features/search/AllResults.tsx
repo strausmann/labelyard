@@ -243,7 +243,9 @@ function Answer({ query, onNavigate, integrations, idBase, activeIndex = -1, onA
   } else if (failed.length > 0) {
     summary = t`${results} in ${got} of ${known} integrations`;
   } else {
-    summary = plural(known, {
+    // Every integration answered: the ones with something to show, not the ones asked.
+    const withHits = shown.length;
+    summary = plural(withHits, {
       one: `${results} in # integration · each result shows what you need to tell it apart`,
       other: `${results} in # integrations · each result shows what you need to tell it apart`,
     });

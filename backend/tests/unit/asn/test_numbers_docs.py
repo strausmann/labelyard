@@ -22,8 +22,8 @@ pytestmark = pytest.mark.repo_guard
 
 REPO = Path(__file__).resolve().parents[4]
 PAGES = {
-    "en": REPO / "website/src/content/docs/using/asn-labels.md",
-    "de": REPO / "website/src/content/docs/de/using/asn-labels.md",
+    "en": REPO / "website/src/content/docs/using/asn-labels.mdx",
+    "de": REPO / "website/src/content/docs/de/using/asn-labels.mdx",
 }
 SPEC = REPO / "docs/superpowers/specs/2026-12-15-p4-integration-layer-design.md"
 #: The codes the numbers routes answer; each is in the table of ``app.asn.errors`` and on the page.

@@ -32,7 +32,7 @@ test.describe("shell", () => {
       await expect(sidebar.getByRole("link", { name, exact: true })).toHaveAttribute("href", href);
     }
     // The ASN entry shows exactly when /api/v1/info offers it (a connection and a page printer); the e2e hub does, a hub without either does not.
-    const asn = sidebar.getByRole("link", { name: "Paperless ASN" });
+    const asn = sidebar.getByRole("link", { name: "Paperless", exact: true });
     if (await asnOffered(page)) await expect(asn).toHaveAttribute("href", "/asn");
     else await expect(asn).toHaveCount(0);
     await expect(page.getByRole("link", { name: "Scan" }).first()).toBeVisible();
@@ -286,7 +286,7 @@ test.describe("shell", () => {
       "Sheet archive",
       "Calibration",
       ...(await lookupIntegrations(page)).map((a) => a.label),
-      ...((await asnOffered(page)) ? ["Paperless ASN"] : []),
+      ...((await asnOffered(page)) ? ["Paperless"] : []),
       "Settings",
     ]);
 

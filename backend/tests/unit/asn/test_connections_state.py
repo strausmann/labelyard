@@ -25,7 +25,7 @@ from app.asn.errors import AsnApiError
 from app.config import get_settings
 from app.db.engine import _apply_pragmas
 from app.integrations.paperless.client import PaperlessUnavailableError
-from app.models.asn import AsnPrefixConfirmation
+from app.models.asn import AsnPrefixConfirmation, PaperlessConnection
 from app.schemas.asn import ConnectionCreate, ConnectionPatch, ProbeIn
 from app.security.secret_box import SecretBox
 from app.settings_store import SettingsStore
@@ -405,6 +405,24 @@ async def test_a_changed_token_or_timeout_still_swaps_the_client_and_drops_the_s
     await rig.patch("beta", **change)
     assert rig.holder.client("beta") is not old
     assert old._slot.client.is_closed
+
+
+@pytest.mark.parametrize(
+    "change", [{"timeout": 9.0}, {"url": f"{HOST_B}/"}], ids=["timeout", "respelled-address"]
+)
+async def test_an_edit_keeps_the_token_of_the_row_not_of_a_lagging_memory(
+    rig: Rig, change: dict[str, Any]
+) -> None:
+    """The token that stays is read with the address it belongs to, from the same row."""
+    await rig.create("beta", HOST_B)
+    async with rig.factory() as session:
+        row = (await session.execute(select(PaperlessConnection))).scalars().one()
+        row.set_token(SecretBox(KEY), "token-written-past-the-memory")
+        await session.commit()
+
+    await rig.patch("beta", **change)
+
+    assert rig.holder._configs["beta"].token == "token-written-past-the-memory"
 
 
 async def test_the_visibility_of_a_probe_is_asked_with_the_values_the_probe_started_with(

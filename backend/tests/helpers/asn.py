@@ -76,7 +76,7 @@ async def seed_series(session: AsyncSession, connection_id: str = CONNECTION) ->
 
 
 async def tagged_sheet(
-    session: AsyncSession, type_key: str, *, marked: int = 0
+    session: AsyncSession, type_key: str, *, marked: int = 0, actor: str = "tester"
 ) -> tuple[UUID, str]:
     """A sheet the ASN job printed (tagged), with ``marked`` cells already used by hand."""
     async with write_transaction(session):
@@ -87,7 +87,7 @@ async def tagged_sheet(
             id_placement="manual",
             marks=dict.fromkeys(range(1, marked + 1), "hand"),
             note=None,
-            actor="tester",
+            actor=actor,
             asn=True,
         )
         await session.commit()

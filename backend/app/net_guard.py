@@ -7,6 +7,10 @@ Refused: loopback, link-local, multicast and unspecified (including ``0.0.0.0/8`
 by the IPv4 address an IPv6 form carries. Private LAN ranges stay allowed: the printers and
 apps live there. The rule judges *addresses*; a caller resolves a name once and connects to
 what it judged, so a second DNS answer is never used.
+
+In the local-use NAT64 prefix ``64:ff9b:1::/48`` only ``64:ff9b:1::a.b.c.d`` is judged by its
+IPv4 and every other address is refused: an operator may lay the IPv4 out in several ways there
+(RFC 6052), so the address does not tell which one it reaches.
 """
 
 from __future__ import annotations
@@ -20,6 +24,7 @@ Address = ipaddress.IPv4Address | ipaddress.IPv6Address
 Resolver = Callable[[str], Awaitable[Sequence[str]]]
 
 _THIS_NETWORK = ipaddress.IPv4Network("0.0.0.0/8")
+_LOCAL_NAT64 = ipaddress.IPv6Network("64:ff9b:1::/48")  # RFC 8215
 
 
 async def system_resolver(host: str) -> list[str]:
@@ -38,15 +43,18 @@ def parse_address(text: str) -> Address | None:
 
 
 def _embedded_v4(address: ipaddress.IPv6Address) -> ipaddress.IPv4Address | None:
-    """The IPv4 address an IPv6 address carries (mapped, compatible, NAT64 or 6to4)."""
+    """The IPv4 address an IPv6 address carries (mapped, translated, compatible, NAT64 or 6to4)."""
     if address.ipv4_mapped is not None:
         return address.ipv4_mapped
     if address.sixtofour is not None:
         return address.sixtofour
     value = int(address)
+    if value >> 32 == 0xFFFF_0000:  # ::ffff:0:a.b.c.d (IPv4-translated, RFC 2765)
+        return ipaddress.IPv4Address(value & 0xFFFFFFFF)
     if value >> 32 == 0 and value > 1:  # ::a.b.c.d (IPv4-compatible); :: and ::1 stay IPv6
         return ipaddress.IPv4Address(value & 0xFFFFFFFF)
-    if value >> 32 == 0x0064FF9B << 64:  # 64:ff9b::/96 (NAT64)
+    # 64:ff9b::/96 (NAT64), and the plain /96 form of the local-use prefix (bits 48 to 95 zero).
+    if value >> 32 in (0x0064FF9B << 64, 0x0064_FF9B_0001 << 48):
         return ipaddress.IPv4Address(value & 0xFFFFFFFF)
     return None
 
@@ -62,6 +70,8 @@ def _effective(text: str) -> Address | None:
 def _is_unroutable(address: Address) -> bool:
     """Link-local, multicast or unspecified: never a target, loopback aside."""
     if isinstance(address, ipaddress.IPv4Address) and address in _THIS_NETWORK:
+        return True
+    if address in _LOCAL_NAT64:  # not the plain form, which arrives here as its IPv4
         return True
     return address.is_link_local or address.is_unspecified or address.is_multicast
 

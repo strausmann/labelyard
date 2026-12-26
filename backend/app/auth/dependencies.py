@@ -210,12 +210,39 @@ def _is_pangolin_bypass(request: Request) -> bool:
         return False
 
 
-def enforce_key_rate_limit(key_id: Hashable, limit_per_minute: int, key_name: str) -> None:
-    """Consume one token of the key's per-minute bucket; 429 with Retry-After when empty.
+RateBucket = Literal["request", "picture"]
+"""Which of a key's buckets a route takes from."""
+
+PICTURE_RATE_FACTOR = 10
+"""A key's picture bucket holds this many times its per-minute limit. The browser asks about
+every picture it shows (``private, no-cache``), so one list is many requests."""
+
+
+def _picture_bucket_id(key_id: Hashable) -> Hashable:
+    return ("picture", key_id)
+
+
+def reset_key_rate_limit(key_id: Hashable) -> None:
+    """Drop every bucket of a key."""
+    _rate_limiter.reset(key_id)
+    _rate_limiter.reset(_picture_bucket_id(key_id))
+
+
+def enforce_key_rate_limit(
+    key_id: Hashable, limit_per_minute: int, key_name: str, *, bucket: RateBucket = "request"
+) -> None:
+    """Consume one token of one of the key's per-minute buckets; 429 with Retry-After when empty.
 
     Shared by the API key header and by browser sessions derived from a key, so a
     session cannot be used to get around the key's limit, and by the webhook key.
+    ``bucket="picture"`` takes from the key's separate, ``PICTURE_RATE_FACTOR`` times larger
+    bucket for item pictures, so showing a list does not use up the key's requests.
     """
+    unit = "prints"
+    if bucket == "picture":
+        key_id = _picture_bucket_id(key_id)
+        limit_per_minute *= PICTURE_RATE_FACTOR
+        unit = "pictures"
     allowed, retry_after = _rate_limiter.check_and_consume_with_retry_after(
         key_id, limit_per_minute=limit_per_minute
     )
@@ -226,7 +253,7 @@ def enforce_key_rate_limit(key_id: Hashable, limit_per_minute: int, key_name: st
                 "error_code": "rate_limit_exceeded",
                 "error_message": (
                     f"Key '{key_name}' exceeded {limit_per_minute}"
-                    f" prints/minute. Retry after {retry_after} seconds."
+                    f" {unit}/minute. Retry after {retry_after} seconds."
                 ),
                 "retry_after_seconds": retry_after,
             },
@@ -288,6 +315,7 @@ async def _validate_api_key(
     client_ip: str,
     *,
     refuse_scopes: frozenset[str] = frozenset(),
+    bucket: RateBucket = "request",
 ) -> AuthContext:
     """Validate the X-Label-Hub-Key header.
 
@@ -395,7 +423,7 @@ async def _validate_api_key(
         raise ScopeRefusedError(scope)
 
     # Rate limit check — after bcrypt verify to avoid info leak on exhaustion
-    enforce_key_rate_limit(key_row.id, key_row.rate_limit_per_minute, key_row.name)
+    enforce_key_rate_limit(key_row.id, key_row.rate_limit_per_minute, key_row.name, bucket=bucket)
 
     # Read before the update: a rollback expires the row's attributes.
     key_id = key_row.id
@@ -433,7 +461,11 @@ def _require_origin_for_writes(request: Request, settings: Settings) -> None:
 
 
 def _session_context(
-    request: Request, valid: ui_sessions.ValidSession, required: Scope, client_ip: str
+    request: Request,
+    valid: ui_sessions.ValidSession,
+    required: Scope,
+    client_ip: str,
+    bucket: RateBucket,
 ) -> AuthContext:
     row = valid.row
     is_bootstrap = row.source == "bootstrap"
@@ -460,7 +492,10 @@ def _session_context(
         )
     if row.api_key_id is not None and valid.rate_limit_per_minute is not None:
         enforce_key_rate_limit(
-            row.api_key_id, valid.rate_limit_per_minute, valid.key_name or str(row.api_key_id)
+            row.api_key_id,
+            valid.rate_limit_per_minute,
+            valid.key_name or str(row.api_key_id),
+            bucket=bucket,
         )
     return AuthContext(
         source="bootstrap" if is_bootstrap else "session",
@@ -480,6 +515,7 @@ def require_scope(
     *,
     settings: Settings | None = None,
     own_session: bool = False,
+    bucket: RateBucket = "request",
 ) -> Callable[..., Coroutine[Any, Any, AuthContext]]:
     """Return a FastAPI dependency that enforces the required scope.
 
@@ -491,6 +527,8 @@ def require_scope(
             route runs. FastAPI keeps request-scoped ``Depends(get_session)`` sessions open
             until a streaming response has ended, which would pin a pooled connection per
             open stream; long-lived routes (the event stream) use this.
+        bucket: Which of the key's per-minute buckets a request takes from; callers without a
+            key are not counted either way.
 
     Order: API key header → session cookie → SSO headers → Basic bypass → 401.
     See the module docstring for the trust rules of each path.
@@ -514,7 +552,9 @@ def require_scope(
 
         # Path 1: API-Key header takes priority over every other path.
         if key_header:
-            return await _validate_api_key(session, key_header, required_scope, client_ip)
+            return await _validate_api_key(
+                session, key_header, required_scope, client_ip, bucket=bucket
+            )
 
         # Path 2: browser session cookie. An unusable cookie falls through, so a
         # browser behind SSO keeps working after its session expired.
@@ -523,7 +563,7 @@ def require_scope(
         if token:
             valid = await ui_sessions.load_valid(session, token, effective_settings)
             if valid is not None:
-                return _session_context(request, valid, required_scope, client_ip)
+                return _session_context(request, valid, required_scope, client_ip, bucket)
 
         # Path 3: SSO proxy headers (D10: trust token, legacy header only opt-in).
         sso_user = _sso_header_user(request, effective_settings)

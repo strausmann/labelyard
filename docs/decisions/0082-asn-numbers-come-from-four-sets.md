@@ -5,7 +5,7 @@ SPDX-License-Identifier: AGPL-3.0-or-later
 
 # 0082 — ASN numbers come from four sets and are unique by connection and integer
 
-- **Status:** Accepted
+- **Status:** Superseded by 0101
 - **Date:** 2026-12-23
 - **Deciders:** maintainer
 - **Decision labels:** D73

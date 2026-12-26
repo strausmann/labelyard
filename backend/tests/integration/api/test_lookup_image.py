@@ -11,8 +11,10 @@ from __future__ import annotations
 
 import asyncio
 import logging
+import threading
 from collections.abc import Callable
 from pathlib import Path
+from types import SimpleNamespace
 from typing import Any
 from uuid import uuid4
 
@@ -20,8 +22,10 @@ import app.models  # noqa: F401
 import bcrypt
 import pytest
 from app.api.routes import lookup_image
+from app.images import decode as decode_module
 from app.images import service as service_module
 from app.images.cache import ImageCache
+from app.images.encode import EncodedImage
 from app.images.errors import (
     ImageNotFound,
     ImageRefused,
@@ -33,7 +37,10 @@ from app.images.service import ImageService
 from app.images.source import Generated, ImageSource, ImageTarget, UpstreamImage
 from app.models.api_key import ApiKey
 from app.services import lookup_gate
+from app.services import rate_limiter as rate_limiter_module
 from httpx import AsyncClient
+from sqlalchemy import select
+from sqlmodel import col
 
 from tests.unit.images import _samples
 
@@ -214,7 +221,8 @@ async def test_headers(
         "/api/v1/lookup/snipeit/1/image?size=detail", headers={"X-Label-Hub-Key": key}
     )
     assert resp.status_code == 200
-    assert resp.headers["cache-control"] == "private, max-age=3600"
+    # Asked anew on every use, so the browser cannot show it after signing out.
+    assert resp.headers["cache-control"] == "private, no-cache"
     assert resp.headers["etag"].startswith('"') and resp.headers["etag"].endswith('"')
     assert resp.headers["x-content-type-options"] == "nosniff"
     assert resp.headers["content-security-policy"] == "default-src 'none'"
@@ -238,6 +246,7 @@ async def test_if_none_match_gives_304(
     assert again.status_code == 304
     assert again.content == b""
     assert again.headers["etag"] == first.headers["etag"]
+    assert again.headers["cache-control"] == "private, no-cache"
     other = await api_client_with_seed.get(
         "/api/v1/lookup/snipeit/1/image", headers={**headers, "If-None-Match": '"nope"'}
     )
@@ -421,15 +430,15 @@ async def test_image_counts_as_one_request_of_its_caller(
 ) -> None:
     good_fetch(monkeypatch)
     served(Plugin())
-    key = await insert_key(["read"], rate=2)
+    key = await insert_key(["read"], rate=1)  # ten pictures a minute
     headers = {"X-Label-Hub-Key": key}
     statuses = [
         (
             await api_client_with_seed.get(f"/api/v1/lookup/snipeit/{n}/image", headers=headers)
         ).status_code
-        for n in (1, 2, 3)
+        for n in range(1, 12)
     ]
-    assert statuses == [200, 200, 429]  # one token each, not one per upstream call
+    assert statuses == [200] * 10 + [429]  # one token each, not one per upstream call
 
 
 # --- work bounds (ADR 0069) -----------------------------------------------------------
@@ -513,9 +522,141 @@ async def test_unregistered_app_is_404_not_a_crash(
     assert resp.json()["detail"]["error_code"] == "item_image_not_found"
 
 
+@pytest.mark.asyncio
+async def test_a_full_decode_queue_is_429_with_retry_after(
+    api_client_with_seed: AsyncClient, served: Served, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    good_fetch(monkeypatch)
+    release = threading.Event()
+    started = threading.Event()
+
+    def held(data: bytes, size: str) -> EncodedImage:
+        started.set()
+        release.wait(10)
+        return EncodedImage(b"done", "image/webp")
+
+    monkeypatch.setattr(service_module, "reencode", held)
+    monkeypatch.setattr(decode_module, "MAX_WAITING_DECODES", 0)
+    served(Plugin())
+    key = {"X-Label-Hub-Key": await insert_key(["read"])}
+    url = "/api/v1/lookup/snipeit/{}/image"
+    first = asyncio.ensure_future(api_client_with_seed.get(url.format(1), headers=key))
+    try:
+        async with asyncio.timeout(5):
+            while not started.is_set():
+                await asyncio.sleep(0.005)
+        busy = await api_client_with_seed.get(url.format(2), headers=key)
+    finally:
+        release.set()
+    assert (await first).status_code == 200
+    assert busy.status_code == 429, busy.text
+    assert busy.headers["retry-after"] == "5"
+    assert busy.json()["detail"] == {
+        "error_code": "rate_limit_exceeded",
+        "error_message": "Too many pictures at once; try again shortly.",
+        "retry_after_seconds": 5,
+    }
+
+
 def test_openapi_documents_503_and_304() -> None:
     from app.main import create_app
 
     schema = create_app()._app.openapi()
     op = schema["paths"]["/api/v1/lookup/{app}/{entity_id}/image"]["get"]
     assert {"304", "404", "422", "502", "503"} <= set(op["responses"])
+
+
+# --- the picture bucket of a key ----------------------------------------------------
+
+IMAGE_URL = "/api/v1/lookup/snipeit/1/image"
+NORMAL_URL = "/api/v1/printers"
+
+
+@pytest.fixture
+def frozen_buckets(monkeypatch: pytest.MonkeyPatch) -> Any:
+    """Empty buckets on a clock that stands still: what is taken does not come back."""
+    monkeypatch.setattr(rate_limiter_module, "time", SimpleNamespace(monotonic=lambda: 1000.0))
+    rate_limiter_module._rate_limiter.clear()
+    # The sign-in bucket reads the same clock: a time from before the freeze must not stay.
+    rate_limiter_module._sign_in_rate_limiter.clear()
+    yield rate_limiter_module._rate_limiter
+    rate_limiter_module._rate_limiter.clear()
+    rate_limiter_module._sign_in_rate_limiter.clear()
+
+
+@pytest.fixture
+def pictures(served: Served, monkeypatch: pytest.MonkeyPatch) -> None:
+    good_fetch(monkeypatch)
+    served(Plugin())
+
+
+async def _key_headers(client: AsyncClient, caller: str, *, rate: int) -> dict[str, str]:
+    """The headers of a key caller, or none after signing the client in with that key."""
+    # Signing in needs a ``print`` key.
+    key = await insert_key(["read" if caller == "header" else "print"], rate=rate)
+    if caller == "header":
+        return {"X-Label-Hub-Key": key}
+    assert (await client.post("/api/v1/auth/session", json={"key": key})).status_code == 204
+    rate_limiter_module._rate_limiter.clear()  # the sign-in is not what is counted here
+    return {}
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("caller", ["header", "session"])
+async def test_pictures_leave_the_keys_request_bucket_full(
+    api_client_with_seed: AsyncClient, pictures: None, frozen_buckets: Any, caller: str
+) -> None:
+    headers = await _key_headers(api_client_with_seed, caller, rate=60)
+    for _ in range(60):
+        assert (await api_client_with_seed.get(IMAGE_URL, headers=headers)).status_code == 200
+
+    normal = [
+        (await api_client_with_seed.get(NORMAL_URL, headers=headers)).status_code for _ in range(61)
+    ]
+
+    assert normal == [200] * 60 + [429]
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("caller", ["header", "session"])
+async def test_the_picture_bucket_holds_ten_times_the_keys_limit(
+    api_client_with_seed: AsyncClient, pictures: None, frozen_buckets: Any, caller: str
+) -> None:
+    headers = await _key_headers(api_client_with_seed, caller, rate=60)
+    for _ in range(600):
+        assert (await api_client_with_seed.get(IMAGE_URL, headers=headers)).status_code == 200
+
+    refused = await api_client_with_seed.get(IMAGE_URL, headers=headers)
+
+    assert refused.status_code == 429, refused.text
+    detail = refused.json()["detail"]
+    assert detail["error_code"] == "rate_limit_exceeded"
+    assert "600 pictures/minute" in detail["error_message"]
+    assert "prints" not in detail["error_message"]
+    assert int(refused.headers["retry-after"]) >= 1
+    # Requests of every other route are still counted apart.
+    assert (await api_client_with_seed.get(NORMAL_URL, headers=headers)).status_code == 200
+
+
+@pytest.mark.asyncio
+async def test_revoking_a_key_drops_both_of_its_buckets(
+    api_client_with_seed: AsyncClient, pictures: None, frozen_buckets: Any
+) -> None:
+    import app.db.engine as engine_module
+
+    headers = await _key_headers(api_client_with_seed, "header", rate=60)
+    admin = {"X-Label-Hub-Key": await insert_key(["admin"])}
+    assert (await api_client_with_seed.get(IMAGE_URL, headers=headers)).status_code == 200
+    assert (await api_client_with_seed.get(NORMAL_URL, headers=headers)).status_code == 200
+    async with engine_module.async_session() as s:
+        prefix = headers["X-Label-Hub-Key"][:16]
+        found = await s.execute(select(col(ApiKey.id)).where(col(ApiKey.key_prefix) == prefix))
+        key_id = found.scalar_one()
+
+    def held() -> list[object]:
+        return [name for name in frozen_buckets._buckets if str(key_id) in str(name)]
+
+    assert len(held()) == 2
+    revoked = await api_client_with_seed.delete(f"/api/v1/admin/api-keys/{key_id}", headers=admin)
+    assert revoked.status_code == 204, revoked.text
+    assert held() == []

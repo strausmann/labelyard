@@ -36,6 +36,22 @@ describe("useFactValue (1.9.0 P4)", () => {
   });
 });
 
+describe("useFactValue: Kept's state (1.9.0)", () => {
+  const CODES = ["in_use", "archived", "sold", "given_away", "lost", "disposed", "stolen", "destroyed", "returned_to_owner"];
+
+  it("words the codes Kept sends, in both languages", async () => {
+    const en = await values("en");
+    expect(CODES.map((code) => en("lifecycle", code))).toEqual(["In use", "Archived", "Sold", "Given away", "Lost", "Thrown away", "Stolen", "Destroyed", "Returned to its owner"]);
+    const de = await values("de");
+    expect(CODES.map((code) => de("lifecycle", code))).toEqual(["In Gebrauch", "Archiviert", "Verkauft", "Verschenkt", "Verloren", "Weggeworfen", "Gestohlen", "Zerstört", "An den Besitzer zurückgegeben"]);
+  });
+
+  it("leaves a state it does not know as sent, and another app's status as the app wrote it", async () => {
+    const de = await values("de");
+    expect([de("lifecycle", "recycled"), de("lifecycle", "constructor"), de("status", "in_use"), de("status", "Ready to deploy")]).toEqual(["recycled", "constructor", "in_use", "Ready to deploy"]);
+  });
+});
+
 async function labels(lang: Lang) {
   await initI18n(lang);
   const wrapper = ({ children }: { children: ReactNode }) => <I18nProvider i18n={i18n}>{children}</I18nProvider>;

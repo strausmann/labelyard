@@ -924,10 +924,6 @@ msgstr "{kind} (erneut gesendet)"
 msgid "{kind}, for example {name}."
 msgstr "{kind}, zum Beispiel {name}."
 
-#: src/features/search/AllResults.tsx
-msgid "{known, plural, one {{results} in # integration · each result shows what you need to tell it apart} other {{results} in # integrations · each result shows what you need to tell it apart}}"
-msgstr "{known, plural, one {{results} in # Integration · jedes Ergebnis zeigt, woran du es erkennst} other {{results} in # Integrationen · jedes Ergebnis zeigt, woran du es erkennst}}"
-
 #: src/features/archive/TypeForm.tsx
 msgid "{label} is too long: at most {max} characters."
 msgstr "{label} ist zu lang: höchstens {max} Zeichen."
@@ -1456,6 +1452,10 @@ msgstr "{what} darf nicht negativ sein."
 #: src/features/printers/TapeSwatch.tsx
 msgid "{width} mm"
 msgstr "{width} mm"
+
+#: src/features/search/AllResults.tsx
+msgid "{withHits, plural, one {{results} in # integration · each result shows what you need to tell it apart} other {{results} in # integrations · each result shows what you need to tell it apart}}"
+msgstr "{withHits, plural, one {{results} in # Integration · jedes Ergebnis zeigt, woran du es erkennst} other {{results} in # Integrationen · jedes Ergebnis zeigt, woran du es erkennst}}"
 
 #: src/features/calibration/RunPicker.tsx
 msgid "#{runNo} (retry)"
@@ -2360,6 +2360,11 @@ msgstr "Archivieren"
 #: src/features/sheets/SheetTypeCombobox.tsx
 msgid "archived"
 msgstr "archiviert"
+
+#: src/features/lookup/factLabels.ts
+msgctxt "Kept state"
+msgid "Archived"
+msgstr "Archiviert"
 
 #: src/features/archive/FeedbackLinks.tsx
 msgid "Are these numbers right?"
@@ -3987,6 +3992,11 @@ msgstr "Beschreibe, was sich geändert hat."
 msgid "Description"
 msgstr "Beschreibung"
 
+#: src/features/lookup/factLabels.ts
+msgctxt "Kept state"
+msgid "Destroyed"
+msgstr "Zerstört"
+
 #: src/features/archive/TypeForm.tsx
 msgid "Details"
 msgstr "Details"
@@ -4977,6 +4987,11 @@ msgstr "Vorschlag für die Maße"
 msgid "Getting started on labelyard.app"
 msgstr "Erste Schritte auf labelyard.app"
 
+#: src/features/lookup/factLabels.ts
+msgctxt "Kept state"
+msgid "Given away"
+msgstr "Verschenkt"
+
 #: src/features/printers/model.ts
 msgid "Green"
 msgstr "Grün"
@@ -5314,6 +5329,11 @@ msgid "in the printer's unprintable margin"
 msgstr "im nicht bedruckbaren Rand des Druckers"
 
 #: src/features/archive/ArchivePage.tsx
+msgid "In use"
+msgstr "In Gebrauch"
+
+#: src/features/lookup/factLabels.ts
+msgctxt "Kept state"
 msgid "In use"
 msgstr "In Gebrauch"
 
@@ -6419,6 +6439,11 @@ msgid "Looks like"
 msgstr "Sieht so aus"
 
 #: src/features/asn/AsnNumbersPage.tsx
+msgid "Lost"
+msgstr "Verloren"
+
+#: src/features/lookup/factLabels.ts
+msgctxt "Kept state"
 msgid "Lost"
 msgstr "Verloren"
 
@@ -8505,10 +8530,6 @@ msgstr "Papierformat"
 msgid "Paperless"
 msgstr "Paperless"
 
-#: src/shell/labels.ts
-msgid "Paperless ASN"
-msgstr "Paperless-ASN"
-
 #: src/features/asn/AsnJobPage.tsx
 #: src/features/asn/AsnNumbersPage.tsx
 msgid "Paperless ASN is not available"
@@ -10052,6 +10073,11 @@ msgstr "Wiederholen und Abbrechen brauchen einen Druck- oder Admin-Schlüssel."
 msgid "Retrying needs a print or admin key."
 msgstr "Zum erneuten Versuch braucht es einen Druck- oder Admin-Schlüssel."
 
+#: src/features/lookup/factLabels.ts
+msgctxt "Kept state"
+msgid "Returned to its owner"
+msgstr "An den Besitzer zurückgegeben"
+
 #: src/features/calibration/HistoryPanel.tsx
 msgid "Revert"
 msgstr "Wiederhergestellt"
@@ -11148,6 +11174,11 @@ msgstr "Snipe-IT"
 msgid "SNMP community"
 msgstr "SNMP-Community"
 
+#: src/features/lookup/factLabels.ts
+msgctxt "Kept state"
+msgid "Sold"
+msgstr "Verkauft"
+
 #: src/features/archive/errors.ts
 msgid "Some of these types have sheets now. Nothing was removed."
 msgstr "Einige dieser Typen haben inzwischen Bögen. Nichts wurde entfernt."
@@ -11375,6 +11406,11 @@ msgstr "Bestandsbuchung"
 #: src/features/settings/rules/useRuleWords.ts
 msgid "Stock entry"
 msgstr "Bestandseintrag"
+
+#: src/features/lookup/factLabels.ts
+msgctxt "Kept state"
+msgid "Stolen"
+msgstr "Gestohlen"
 
 #: src/features/jobs/HeldRuns.tsx
 #: src/features/printers/model.ts
@@ -13875,6 +13911,22 @@ msgstr "Software von Dritten"
 msgid "This address points to the hub's own machine (localhost), which Grocy's server cannot reach. Replace the part before /api/v1/ with an address Grocy reaches: the hub's address in your network, or its container name when both run in the same Docker network."
 msgstr "Diese Adresse zeigt auf den Rechner des Hubs selbst (localhost), den Grocys Server nicht erreicht. Ersetze den Teil vor /api/v1/ durch eine Adresse, die Grocy erreicht: die Adresse des Hubs in deinem Netz oder seinen Containernamen, wenn beide im selben Docker-Netz laufen."
 
+#: src/features/inbox/errors.ts
+msgid "This API key has used its share of the picture space of the print inbox. Print or remove some of its pictures, or let an admin raise the limit."
+msgstr "Dieser API-Schlüssel hat seinen Anteil am Bildspeicher des Druck-Eingangs aufgebraucht. Drucke oder entferne einige seiner Bilder, oder ein Admin erhöht die Grenze."
+
+#: src/features/settings/webhooklog/words.ts
+msgid "This API key has used its share of the print inbox, so nothing was done. Print or remove some of its labels, or let an admin raise the limit."
+msgstr "Dieser API-Schlüssel hat seinen Anteil am Druck-Eingang aufgebraucht, deshalb ist nichts passiert. Drucke oder entferne einige seiner Etiketten, oder ein Admin erhöht die Grenze."
+
+#: src/features/inbox/errors.ts
+msgid "This API key has used its share of the print inbox."
+msgstr "Dieser API-Schlüssel hat seinen Anteil am Druck-Eingang aufgebraucht."
+
+#: src/features/inbox/errors.ts
+msgid "This API key has used its share of the print inbox. Print or remove some of its labels, or let an admin raise the limit."
+msgstr "Dieser API-Schlüssel hat seinen Anteil am Druck-Eingang aufgebraucht. Drucke oder entferne einige seiner Etiketten, oder ein Admin erhöht die Grenze."
+
 #: src/features/sheets/limitText.ts
 msgid "This API key holds {held, plural, one {# active sheet} other {# active sheets}} and may hold {cap}. Used-up sheets count too. An admin can discard some of them or raise the limit."
 msgstr "Dieser API-Schlüssel hält {held, plural, one {# aktiven Bogen} other {# aktive Bögen}} und darf {cap} halten. Aufgebrauchte Bögen zählen mit. Ein Admin kann einige davon verwerfen oder die Grenze erhöhen."
@@ -13882,6 +13934,10 @@ msgstr "Dieser API-Schlüssel hält {held, plural, one {# aktiven Bogen} other {
 #: src/features/sheets/limitText.ts
 msgid "This API key holds {held, plural, one {# active sheet} other {# active sheets}} of this sheet type and may hold {cap}. Used-up sheets count too. An admin can discard some of them or raise the limit."
 msgstr "Dieser API-Schlüssel hält {held, plural, one {# aktiven Bogen} other {# aktive Bögen}} dieses Bogentyps und darf {cap} halten. Aufgebrauchte Bögen zählen mit. Ein Admin kann einige davon verwerfen oder die Grenze erhöhen."
+
+#: src/features/inbox/errors.ts
+msgid "This API key holds {held, plural, one {# label} other {# labels}} in the print inbox and may hold at most {cap}. Print or remove some of them, or let an admin raise the limit."
+msgstr "Dieser API-Schlüssel hält {held, plural, one {# Etikett} other {# Etiketten}} im Druck-Eingang und darf höchstens {cap} halten. Drucke oder entferne einige davon, oder ein Admin erhöht die Grenze."
 
 #: src/features/sheets/limitText.ts
 msgid "This API key holds as many active sheets as it may. Used-up sheets count too. An admin can discard some of them or raise the limit."
@@ -14481,6 +14537,11 @@ msgstr "Diese Zellen warten nicht mehr auf Bestätigung."
 #: src/features/calibration/errors.ts
 msgid "Three readings are needed."
 msgstr "Es werden drei Messwerte gebraucht."
+
+#: src/features/lookup/factLabels.ts
+msgctxt "Kept state"
+msgid "Thrown away"
+msgstr "Weggeworfen"
 
 #: src/features/inbox/InboxLine.tsx
 msgid "Thumbnail of the line"

@@ -141,6 +141,17 @@ async def test_a_step_that_does_not_end_is_cut_and_the_hub_still_ends(
     assert dispose_calls == [1]
 
 
+async def test_the_shutdown_ends_the_picture_decode_thread() -> None:
+    app = _app(FakeIppPrinter())
+
+    async with asyncio.timeout(BOUND_S):
+        async with app.router.lifespan_context(app):
+            executor = app.state.image_service.decoder._executor
+
+    with pytest.raises(RuntimeError):
+        executor.submit(int)
+
+
 # ------------------------------------------------------------ a print cut off by the shutdown
 
 

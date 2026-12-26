@@ -27,6 +27,8 @@ class ImageRefusedReason(StrEnum):
     TOO_LARGE = "too_large"
     TOO_MANY_PIXELS = "too_many_pixels"
     DECODE_FAILED = "decode_failed"
+    CROWDED_HEADER = "crowded_header"
+    TOO_MANY_SCANS = "too_many_scans"
 
 
 class ImageError(Exception):
@@ -77,6 +79,19 @@ class ImageUpstreamStalled(ImageUpstreamFailed):
     counts it: failures on several different pictures in a row leave the app alone for a
     while, one picture asked for again and again never does. Same code and text as its parent.
     """
+
+
+class ImageBusy(ImageError):  # noqa: N818
+    """Too many pictures are waiting to be decoded: ask again after ``retry_after_s``.
+
+    The code is the hub's usual one for "too much at once". Nothing is remembered about the
+    item: the next request tries again.
+    """
+
+    code = "rate_limit_exceeded"
+    status = 429
+    message = "Too many pictures at once; try again shortly."
+    retry_after_s = 5
 
 
 class ImageRefused(ImageError):  # noqa: N818

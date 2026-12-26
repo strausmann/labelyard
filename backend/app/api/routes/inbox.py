@@ -45,9 +45,12 @@ from app.inbox.legacy_cart import legacy_layout
 from app.inbox.lookup import lookup_snapshot
 from app.inbox.service import (
     MAX_COPIES,
+    NO_KEY,
     InboxFullError,
     InboxItemChangedError,
+    InboxKeyLimitError,
     InboxLimits,
+    LineAuthor,
     NewLabelLine,
     add_label_line,
     clear,
@@ -114,7 +117,13 @@ _MAX_WRITE_ATTEMPTS = 3
 
 _ADD_RESPONSES: dict[int | str, dict[str, Any]] = {
     404: {"description": "`app-lookup-not-found`: the source does not know the item."},
-    409: {"description": "`inbox_full` or `idempotency_conflict` (names the item index only)."},
+    409: {
+        "description": (
+            "`inbox_full`; `inbox_key_limit_reached` (a key below admin scope holds at most 80 % "
+            "of the inbox; `error_detail` has `held`, `cap` and `scope`); or "
+            "`idempotency_conflict` (names the item index only)."
+        )
+    },
     413: {"description": "`body_too_large`: the body is larger than 256 KiB."},
     422: {
         "description": (
@@ -485,6 +494,7 @@ def _build_line(
     *,
     origin: str,
     origin_detail: str | None,
+    author: LineAuthor = NO_KEY,
 ) -> NewLabelLine:
     item = p.item
     if item.lookup is None:
@@ -499,6 +509,7 @@ def _build_line(
             refreshable=False,
             origin=origin,
             origin_detail=origin_detail,
+            author=author,
         )
     detail = {"item_index": p.index}
     if isinstance(found, LabelData):
@@ -512,6 +523,7 @@ def _build_line(
             refreshable=True,
             origin=origin,
             origin_detail=origin_detail,
+            author=author,
         )
     if isinstance(found, AppLookupNotFoundError):
         raise _error(
@@ -529,7 +541,9 @@ def _build_line(
             422, "integration_unknown_app", "The requested integration is not available.", detail
         )
     if isinstance(found, LookupRefusedError):  # before LookupFailedError: it is the subclass
-        raise _error(found.status, found.code, found.message, {**detail, **found.detail()})
+        # What the app knows (the candidates' names and ids) only for a caller who may read.
+        known = {} if author.inbox_only else found.detail()
+        raise _error(found.status, found.code, found.message, {**detail, **known})
     if isinstance(found, LookupFailedError | LookupDeadlineError):
         defaults_app = item.lookup.app in LABEL_DEFAULTS_APPS
         if p.layout is None and not defaults_app:
@@ -564,6 +578,7 @@ def _build_line(
             origin=origin,
             origin_detail=origin_detail,
             snapshot_complete=False,
+            author=author,
         )
     assert isinstance(found, Exception)
     raise found  # not a lookup error class: a bug, answered 500 and logged
@@ -706,6 +721,7 @@ async def add_items(
                 found.get((p.item.lookup.app, p.item.lookup.identifier)) if p.item.lookup else None,
                 origin=origin,
                 origin_detail=origin_detail,
+                author=LineAuthor.of(auth),
             )
             for p in todo
         }
@@ -740,8 +756,9 @@ _IMPORT_RESPONSES: dict[int | str, dict[str, Any]] = {
     403: {"description": "The key has the `inbox` scope only: an import needs `read`."},
     409: {
         "description": (
-            "`inbox_full`: the lines that fitted are kept; `error_detail` holds the revision "
-            "and one result per line, the others with outcome `refused`."
+            "`inbox_full` or `inbox_key_limit_reached`: the lines that fitted are kept; "
+            "`error_detail` holds the revision and one result per line, the others with outcome "
+            "`refused`."
         )
     },
     413: {"description": "`body_too_large`: the body is larger than 256 KiB."},
@@ -766,6 +783,8 @@ class _Imported:
     outcomes: dict[int, _Outcome] = field(default_factory=dict)
     complete: dict[int, bool] = field(default_factory=dict)
     refused: list[int] = field(default_factory=list)
+    limit: InboxFullError | None = None
+    """Why lines were refused: the inbox is full, or the key's share of it is."""
     revision: int | None = None
 
 
@@ -816,6 +835,7 @@ def _import_line(
     *,
     origin: str,
     origin_detail: str | None,
+    author: LineAuthor,
 ) -> NewLabelLine:
     """A looked-up line; when the source is down (only then) the name only, incomplete (B31)."""
     if isinstance(found, Exception) and not isinstance(
@@ -834,6 +854,7 @@ def _import_line(
         origin=origin,
         origin_detail=origin_detail,
         snapshot_complete=isinstance(found, LabelData),
+        author=author,
     )
 
 
@@ -859,7 +880,8 @@ async def _import_write(
                         continue
                     try:
                         result = await add_label_line(session, lines[p.index], limits=limits)
-                    except InboxFullError:
+                    except InboxFullError as exc:
+                        done.limit = exc
                         done.refused.append(p.index)  # raised before any change to the line
                         continue
                     done.revision = result.revision
@@ -934,7 +956,13 @@ async def import_cart(
             if reason is not None:
                 reasons[p.index] = reason
             else:
-                lines[p.index] = _import_line(p, result, origin=origin, origin_detail=origin_detail)
+                lines[p.index] = _import_line(
+                    p,
+                    result,
+                    origin=origin,
+                    origin_detail=origin_detail,
+                    author=LineAuthor.of(auth),
+                )
         todo = [p for p in todo if p.index in lines]
         limits = InboxLimits.from_store(state.settings_store)
         written = await _import_write(session, todo, lines, limits)
@@ -942,6 +970,8 @@ async def import_cart(
         done = written
     ids = [o.item_id for o in done.outcomes.values() if o.duplicate and o.item_id is not None]
     stored = await _stored_completeness(session, ids)
+    over_share = isinstance(done.limit, InboxKeyLimitError)
+    full = "inbox_key_limit_reached" if over_share else "inbox_full"
     results: list[InboxImportResult] = []
     for p in prepared:
         outcome = done.outcomes.get(p.index)
@@ -953,7 +983,7 @@ async def import_cart(
                     item_id=None,
                     duplicate=False,
                     snapshot_complete=None,
-                    reason=reasons.get(p.index, "inbox_full"),  # type: ignore[arg-type]
+                    reason=reasons.get(p.index, full),  # type: ignore[arg-type]
                 )
             )
             continue
@@ -986,8 +1016,11 @@ async def import_cart(
     if done.refused:
         raise _error(
             409,
-            "inbox_full",
-            "The print inbox is full; the lines that fitted were imported.",
+            full,
+            "This API key's share of the print inbox is used up; the lines that fitted were "
+            "imported."
+            if over_share
+            else "The print inbox is full; the lines that fitted were imported.",
             {
                 "revision": revision,
                 "results": [r.model_dump(mode="json") for r in results],
@@ -1015,6 +1048,17 @@ _CHANGE_RESPONSES: dict[int | str, dict[str, Any]] = {
     **_ITEM_CHANGED,
     **_TOO_LARGE,
     422: {"description": "`invalid_request` or `layout_kind_not_supported`."},
+}
+_PATCH_RESPONSES: dict[int | str, dict[str, Any]] = {
+    **_CHANGE_RESPONSES,
+    409: {
+        "description": (
+            "`inbox_item_changed`: the current line is in `error_detail`. `inbox_full` or "
+            "`inbox_key_limit_reached`: more copies do not fit. Raising the copies of a line "
+            "another key (or a person) holds makes the caller its holder, so the whole line must "
+            "fit the caller's share; nothing is changed when it does not."
+        )
+    },
 }
 _DELETE_ITEM_RESPONSES: dict[int | str, dict[str, Any]] = {
     **_NOT_FOUND,
@@ -1075,7 +1119,7 @@ async def _publish_removed(request: Request, session: AsyncSession, removed: lis
         "the current line. Scope `print`."
     ),
     openapi_extra=body_openapi_extra(InboxPatchRequest),
-    responses=_CHANGE_RESPONSES,
+    responses=_PATCH_RESPONSES,
 )
 async def patch_item(
     item_id: Annotated[UUID, Path()],
@@ -1094,6 +1138,7 @@ async def patch_item(
                 copies=body.copies,
                 layout=body.layout,
                 limits=limits,
+                author=LineAuthor.of(_auth),
             )
             await session.commit()
     except InboxItemChangedError as exc:

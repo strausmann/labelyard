@@ -43,7 +43,7 @@ test.describe("Paperless ASN pages", () => {
 
   test("the sidebar entry opens the numbers of the series", async ({ signedInPage: page }) => {
     await page.setViewportSize({ width: 1280, height: 900 });
-    await page.getByRole("navigation", { name: "Main" }).getByRole("link", { name: "Paperless ASN" }).click();
+    await page.getByRole("navigation", { name: "Main" }).getByRole("link", { name: "Paperless", exact: true }).click();
     await expect(page).toHaveURL(/\/asn$/);
     await expect(main(page).getByRole("heading", { level: 1, name: "Paperless" })).toBeVisible();
     const tiles = main(page).getByRole("list", { name: "The sets of numbers" }).getByRole("listitem");

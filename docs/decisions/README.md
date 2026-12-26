@@ -95,19 +95,19 @@ Each ADR follows the [Nygard format](https://cognitect.com/blog/2011/11/15/docum
 | [0072](0072-release-comments-are-posted-after-the-release-is-published.md) | Release comments are posted after the release is published, in their own job, not by semantic-release | Accepted |
 | [0073](0073-spoolman-authentication-modes.md) | Spoolman is reached with no credentials, Basic auth or one key header | Accepted |
 | [0074](0074-the-print-inbox-is-a-server-side-cart.md) | Items are found by list, search, scan or ID and collected in a server-side print inbox that every device and other apps share | Accepted |
-| [0075](0075-one-rule-set-decides-what-each-integration-prints.md) | One ordered rule set decides, per integration, whether a delivered label prints now, parks in the inbox or is not printed | Accepted |
+| [0075](0075-one-rule-set-decides-what-each-integration-prints.md) | One ordered rule set decides, per integration, whether a delivered label prints now, parks in the inbox or is not printed | Superseded by 0098 |
 | [0076](0076-the-scope-chain-gains-inbox-below-read.md) | API keys gain the lowest scope `inbox`, which may only add labels to the print inbox | Accepted |
 | [0077](0077-integrations-are-listed-in-one-capability-table.md) | Integrations are listed in one capability table that every hard-coded list of names is checked against | Accepted |
-| [0078](0078-integration-images-go-through-a-hub-proxy.md) | Integration images reach the browser only through a hub proxy that fetches from the configured address, validates and re-encodes | Accepted |
+| [0078](0078-integration-images-go-through-a-hub-proxy.md) | Integration images reach the browser only through a hub proxy that fetches from the configured address, validates and re-encodes | Superseded by 0099 |
 | [0079](0079-search-across-integrations-answers-partial-results.md) | Search across integrations answers partial results as data: one group per integration with a fixed status, exact match first, word-like id forms (Kept, Snipe-IT) are no ids unless the item exists, lower-bound totals marked `more` | Accepted |
 | [0080](0080-person-names-are-hidden-by-default.md) | Person names from integrations (Snipe-IT assignee, Grocy chore user) are hidden unless an admin turns them on per integration; the plugin never reads them while the switch is off, and a search matches only fields that hold no person | Accepted |
-| [0081](0081-kept-is-a-read-only-integration.md) | Kept is a read-only integration: a sealed `read` token, nothing written back, three label kinds, no person fields | Accepted |
-| [0082](0082-asn-numbers-come-from-four-sets.md) | ASN numbers come from four sets (assigned live, printed not scanned, lost, free) and are unique by connection and integer; only a definite "nothing printed" frees a number; picks are all-or-nothing | Accepted |
+| [0081](0081-kept-is-a-read-only-integration.md) | Kept is a read-only integration: a sealed `read` token, nothing written back, three label kinds, no person fields | Superseded by 0100 |
+| [0082](0082-asn-numbers-come-from-four-sets.md) | ASN numbers come from four sets (assigned live, printed not scanned, lost, free) and are unique by connection and integer; only a definite "nothing printed" frees a number; picks are all-or-nothing | Superseded by 0101 |
 | [0083](0083-paperless-connections-and-asn-series.md) | Paperless connections have their own number space and a different address each; a connection prints through explicit series (letters-only marker, non-overlapping range, padding); the label text is `<instance prefix>-<marker>-<number>` | Accepted |
 | [0084](0084-asn-sheets-take-only-asn-labels.md) | A sheet printed by the ASN job is tagged and takes no other label: one refusal code (`sheet_reserved_for_asn`) checked where cells are reserved, the fillers and choosers skip it, only the ASN job holds `allow_asn`, hand marks stay allowed | Accepted |
 | [0085](0085-the-kept-label-webhook-is-authenticated-by-its-signature-alone.md) | The Kept label webhook is authenticated by its signature alone: raw-body HMAC, 300 s window, constant-time compare, sealed rotating secret | Accepted |
 | [0086](0086-a-signed-kept-delivery-is-accepted-once.md) | A signed Kept delivery is accepted once: one canonical digest, reserve first per effect unit, resume by either alias, load-bearing in-process locks, one worker | Accepted |
-| [0087](0087-kept-deliveries-are-routed-by-a-kept-rule-source.md) | Kept deliveries are routed by a Kept rule source: label from the payload per decision, copies from the sender, test deliveries never print | Accepted |
+| [0087](0087-kept-deliveries-are-routed-by-a-kept-rule-source.md) | Kept deliveries are routed by a Kept rule source: label from the payload per decision, copies from the sender, test deliveries never print | Superseded by 0102 |
 | [0088](0088-the-kept-qr-address-is-computed-by-the-server.md) | The QR address of a Kept delivery is computed by the server: `<web address>/l/<code>`, never the payload's `label_url` | Superseded by 0090 |
 | [0089](0089-a-kept-labels-style-and-direction-are-set-per-kind-and-the-variant-follows-the-medium.md) | A Kept label's style and direction are set per kind and the variant follows the medium; the rc.2 label stays as the Classic style and every configured install migrates to it | Accepted |
 | [0090](0090-the-qr-of-a-kept-label-follows-the-medium.md) | The QR of a Kept label follows the medium: the address from 12 mm tape, QL rolls and sheet cells up, the bare short code on 9 and 6 mm tape; the web address is needed only where the address is printed | Accepted |
@@ -116,6 +116,16 @@ Each ADR follows the [Nygard format](https://cognitect.com/blog/2011/11/15/docum
 | [0093](0093-a-new-secret-names-the-address-it-belongs-to.md) | A new secret names the address it belongs to | Accepted |
 | [0094](0094-the-hub-refuses-addresses-that-are-never-a-printer.md) | The hub refuses addresses that are never a printer | Accepted |
 | [0095](0095-the-hub-owns-the-sheet-archive-and-a-key-holds-a-share.md) | The hub owns the sheet archive, and one API key holds only a share of it | Accepted |
+| [0096](0096-a-printer-restriction-does-not-limit-asn-numbers.md) | A printer restriction of an API key does not limit ASN numbers | Accepted |
+| [0097](0097-one-api-key-holds-only-a-share-of-the-print-inbox.md) | One API key holds only a share of the print inbox | Accepted |
+| [0098](0098-one-rule-set-decides-what-each-rule-source-prints.md) | One ordered rule set decides, per rule source, whether a delivered label prints now, parks in the inbox or is not printed | Accepted |
+| [0099](0099-integration-images-go-through-a-bounded-hub-proxy.md) | Integration images reach the browser only through a hub proxy, with bounded decoding | Accepted |
+| [0100](0100-kept-is-a-read-only-integration-and-its-labels-need-an-address-only-to-carry-it.md) | Kept is a read-only integration, and a Kept label needs the web address only when it carries it | Accepted |
+| [0101](0101-asn-numbers-come-from-four-sets-and-a-read-is-never-stored-on-disk.md) | ASN numbers come from four sets, are unique by connection and integer, and a read of Paperless is never stored on disk | Accepted |
+| [0102](0102-kept-deliveries-are-routed-by-a-kept-rule-source-with-kept-style-layouts.md) | Kept deliveries are routed by a Kept rule source with Kept style layouts | Accepted |
+| [0103](0103-the-hub-stops-in-a-fixed-order-within-dockers-stop-time.md) | The hub stops in a fixed order within Docker's stop time | Accepted |
+| [0104](0104-an-asn-job-prints-only-with-a-matching-or-confirmed-barcode-prefix.md) | An ASN job prints only with a matching or confirmed barcode prefix | Accepted |
+| [0105](0105-an-asn-page-prints-exactly-the-labels-a-person-saw.md) | An ASN page prints exactly the labels a person saw | Accepted |
 
 The [decision register](register.md) lists the short `D<n>` labels cited in code.
 
@@ -153,7 +163,7 @@ When a decision changes, narrows or is refined:
 2. Set `Supersedes: NNNN` in the new ADR.
 3. In the old ADR change **only** the header: `Status: Superseded by NNNN` and the `Superseded by` line. Its text stays as history.
 4. Update the [index](#index) rows of both ADRs.
-5. **Register rows are never rewritten or reused.** A new label supersedes the old one; the old row stays and its status shows `Superseded`.
+5. **Register rows are never rewritten or reused.** A new label supersedes the old one and the old row stays. A row shows the status of the ADR that holds its decision now: a superseded ADR is followed to its successors (`test_decision_register.py`).
 
 An ADR that is **new in a pull request that is still open** may be edited freely until it is merged.
 

@@ -3,6 +3,8 @@ title: Snipe-IT
 description: Etiketten für Assets und Standorte aus Snipe-IT drucken.
 ---
 
+import Screenshot from "../../../../components/Screenshot.astro";
+
 Das Snipe-IT-Plugin schlägt Assets und Standorte in deinem Snipe-IT nach und druckt ihre Etiketten, mit einem QR-Code, der zurück zum Eintrag führt.
 
 ## Einrichtung
@@ -47,6 +49,8 @@ Scanne ein Standort-Etikett (einen Code wie `SH-A01` oder `loc:<id>`), und die S
 ### Die Standortseite
 
 Die Seite zeigt den Code des Standorts, seinen übergeordneten Standort und wie viele Assets er enthält, einen Link nach Snipe-IT, die Assets mit Tag, Modell und Status und die Unterstandorte als Links. Eine Leiste über der Liste trägt die Auswahl: ein Kästchen für **Alle auswählen** (es wählt die Assets der Seite, die du siehst, und zeigt einen Strich, solange nur einige gewählt sind), die Anzahl („3 von 6 ausgewählt“), **In den Druck-Eingang** und **3 Etiketten drucken**. **Etikett für diesen Standort drucken** druckt das Etikett des Standorts selbst. In einer Zeile steht keine Person.
+
+<Screenshot shot="location" lang="de" alt="Die Seite eines Snipe-IT-Standorts, zwei der drei Assets zum Drucken angehakt." />
 
 - **Drucken:** Eine Zeile über den Knöpfen sagt, wo die Etiketten drucken: den Drucker, das eingelegte Band oder die Rolle und das Layout. **Ändern** öffnet dieselben Drucker- und Layout-Einstellungen wie eine Eintragsseite. Das ist eine Einstellung für **3 Etiketten drucken** und **Etikett für diesen Standort drucken**; sie beginnt mit dem Drucker, den du zuletzt auf einer Eintragsseite gewählt hast (sonst dem ersten aktiven), und bleibt, wenn du die Seite oder den Schalter für Unterstandorte wechselst. Ist Drucken nicht möglich, sind die Knöpfe aus, und die Zeile sagt, warum und was trotzdem geht: Ein Seitendrucker druckt aus dem Druck-Eingang auf Bögen, nimm dann **In den Druck-Eingang**; eine Rolle, auf die der Hub nicht drucken kann, kein Drucker oder ein Lese-Schlüssel werden genauso genannt. Die Zeile folgt dem Drucker: Kommst du ins Fenster zurück oder drückst **Ändern**, wird das Band neu gelesen, und ein Drucker, der bei der letzten Prüfung nicht erreichbar war, bekommt eine Warnung hinter der Zeile, die Drucker, Band und Layout behält (der Hub lehnt einen Druck, den er nicht ausführen kann, trotzdem ab).
 - **Was ein Druck auf den Knopf getan hat:** Das Ergebnis (hinzugefügt, gesendet oder warum nicht) steht in der Leiste, du siehst es also, wohin du die Liste auch gescrollt hast. Ein Druck auf den Knopf, während ein anderer noch sendet, tut nichts. Wer nach einem Fehler noch einmal **In den Druck-Eingang** drückt, wiederholt denselben Vorgang: Eine Zeile, die der Hub schon gespeichert hat, wird nicht doppelt gespeichert. Kommt ein Ergebnis an, nachdem du die Seite oder den Schalter gewechselt hast, sagt es, dass es zur verlassenen Liste gehört, und deine seither gesetzten Häkchen bleiben, wie sie sind.

@@ -737,8 +737,9 @@ class PaperlessConnections:
         except IntegrityError:
             raise AsnApiError("asn_write_conflict") from None
         previous = self._configs[connection_id]
-        kept = previous.token if previous.token_state == "ok" else None
-        current = self._config_of(row, plain=token if token else kept)
+        # A token that stays is read from the row the address came from, in that transaction:
+        # never from memory, which could pair an older token with the new address.
+        current = self._config_of(row, plain=token)
         self._configs[connection_id] = current
         # The client, its running reads and the state of the connection depend on the address,
         # the token and the timeout only: a rename, a prefix or a stale-days edit changes none of

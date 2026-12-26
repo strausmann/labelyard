@@ -27,6 +27,7 @@ from app.main import create_app
 from app.models.app_setting import AppSetting
 from app.printer_backends import BackendRegistry
 from app.printer_models.registry import ModelRegistry
+from app.services.rate_limiter import _sign_in_rate_limiter
 from httpx import ASGITransport, AsyncClient
 from sqlalchemy import event
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker, create_async_engine
@@ -34,6 +35,14 @@ from sqlmodel import SQLModel
 
 from tests.helpers.modules import rebind
 from tests.helpers.startup import settle_cleanup_at_start
+
+
+@pytest.fixture(autouse=True)
+def _fresh_sign_in_limit() -> Iterator[None]:
+    """The limit counts per address in the whole process, and every test client has the same one."""
+    _sign_in_rate_limiter.clear()
+    yield
+    _sign_in_rate_limiter.clear()
 
 
 @pytest_asyncio.fixture(autouse=True)  # type: ignore[type-var]  # stubs: no fixture may return None

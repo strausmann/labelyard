@@ -5,7 +5,7 @@ SPDX-License-Identifier: AGPL-3.0-or-later
 
 # 0075 — One ordered rule set decides, per integration, whether a delivered label prints now, parks in the inbox or is not printed
 
-- **Status:** Accepted
+- **Status:** Superseded by 0098
 - **Date:** 2026-12-14
 - **Deciders:** maintainer
 - **Decision labels:** D65, D67

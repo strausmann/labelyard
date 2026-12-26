@@ -25,14 +25,13 @@ from pydantic import BaseModel, Field
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from app.auth.dependencies import AuthContext
+from app.auth.dependencies import AuthContext, reset_key_rate_limit
 from app.auth.key_generator import generate_api_key
 from app.auth.scope_deps import require_admin
 from app.auth.verifier import invalidate_cache
 from app.db.session import get_session
 from app.models.api_key import ApiKey
 from app.repositories import api_keys as api_keys_repo
-from app.services.rate_limiter import _rate_limiter
 
 router = APIRouter(prefix="/api/v1/admin/api-keys", tags=["admin"])
 
@@ -287,5 +286,5 @@ async def revoke_api_key(
         )
     # Invalidate bcrypt cache so the key is rejected immediately
     invalidate_cache(key.key_hash)
-    # Clear rate-limiter bucket
-    _rate_limiter.reset(key_id)
+    # Clear the rate-limiter buckets
+    reset_key_rate_limit(key_id)

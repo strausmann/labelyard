@@ -22,26 +22,34 @@ from pydantic import BaseModel
 
 from app.api.routes.lookup import AppLiteral
 from app.auth.dependencies import AuthContext
-from app.auth.scope_deps import require_admin, require_read
-from app.images.errors import ImageError
+from app.auth.scope_deps import require_admin, require_read_picture
+from app.images.errors import ImageBusy, ImageError
 from app.images.service import ImageService
 from app.schemas.print_request import LOOKUP_IDENTIFIER_MAX
 from app.services.errors import IntegrationNotConfiguredError
 
 router = APIRouter(prefix="/api/v1/lookup", tags=["lookup"])
 
-ReadAuthDep = Annotated[AuthContext, Depends(require_read)]
+PictureAuthDep = Annotated[AuthContext, Depends(require_read_picture)]
 AdminAuthDep = Annotated[AuthContext, Depends(require_admin)]
 
 _ERROR_RESPONSES: dict[int | str, dict[str, object]] = {
     404: {"description": "The item has no picture (`item_image_not_found`)."},
     503: {"description": "The integration is not set up (`integration_not_configured`)."},
     422: {"description": "Unknown integration or size."},
+    429: {
+        "description": (
+            "Too many pictures are waiting to be decoded, or the key's picture limit, ten "
+            "times its per-minute limit (`rate_limit_exceeded`), with Retry-After."
+        )
+    },
     502: {"description": "The picture was refused or could not be fetched."},
 }
 
 _HEADERS = {
-    "Cache-Control": "private, max-age=3600",
+    # The browser may keep the picture but asks before every use (a 304 while the ETag holds):
+    # after a sign-out it does not show it from its cache.
+    "Cache-Control": "private, no-cache",
     "X-Content-Type-Options": "nosniff",
     "Content-Security-Policy": "default-src 'none'",
     "Content-Disposition": "inline",
@@ -80,7 +88,7 @@ async def item_image(
     app: AppLiteral,
     entity_id: Annotated[str, Path(max_length=LOOKUP_IDENTIFIER_MAX)],
     request: Request,
-    _auth: ReadAuthDep,
+    _auth: PictureAuthDep,
     size: Annotated[Literal["thumb", "detail"], Query(description="Long edge: 160 or 640 px")] = (
         "thumb"
     ),
@@ -94,6 +102,16 @@ async def item_image(
                 "error_code": "integration_not_configured",
                 "error_message": "The integration is not set up.",
             },
+        ) from None
+    except ImageBusy as exc:
+        raise HTTPException(
+            exc.status,
+            detail={
+                "error_code": exc.code,
+                "error_message": exc.message,
+                "retry_after_seconds": exc.retry_after_s,
+            },
+            headers={"Retry-After": str(exc.retry_after_s)},
         ) from None
     except ImageError as exc:
         raise HTTPException(

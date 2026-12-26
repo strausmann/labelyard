@@ -465,14 +465,15 @@ class GrocyPlugin(StoreBoundPlugin):
         return check_web_url(str(store.get(self._key("web_url")) or "")) if store else ""
 
     def canonical_id(self, identifier: str) -> str | None:
-        """The form a hit's ``id`` takes (no network): a product id as plain digits.
+        """The form a hit's ``id`` takes (no network): a product id as it is written.
 
         A product page link under the web address names its product. A barcode (an EAN has
-        eight digits or more) is no id: the text search finds it.
+        eight digits or more) is no id: the text search finds it. Leading zeros stay: ``0012``
+        is product 12 when there is one, else the barcode ``0012``, which ``12`` is not.
         """
         text = identifier.strip()
         if _PRODUCT_ID.fullmatch(text):
-            return str(int(text))
+            return text
         return self._link_id(text)
 
     def _link_id(self, text: str) -> str | None:

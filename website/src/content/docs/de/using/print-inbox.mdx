@@ -17,7 +17,7 @@ Es gibt drei Wege hinein, und alle enden in derselben Liste:
 - **Von einer anderen App.** Grocy kann seine Etiketten hierher schicken: Eine Regel entscheidet, ob ein Etikett sofort gedruckt wird, im Druck-Eingang wartet oder gar nicht gedruckt wird (siehe [Regeln](#regeln-entscheiden-was-mit-einem-etikett-passiert)). Ein Skript kann mit `POST /api/v1/inbox/items` ebenfalls Einträge hinzufügen, mit einem Schlüssel mit dem [Bereich `inbox`](/de/admin/api-keys/#bereiche).
 - **Aus deinem alten Warenkorb.** Beim ersten Öffnen des Hubs nach dem Update ziehen die Etiketten, die dein Browser noch im Warenkorb hatte, in den Druck-Eingang um (siehe [Was sich ändert](/de/admin/upgrades/to-1-9-0/#dein-warenkorb-zieht-auf-den-server-um)).
 
-Dasselbe Etikett zweimal hinzugefügt ergibt eine Zeile mit mehr Kopien. Ein anderes Datum oder ein anderer Code ist eine neue Zeile.
+Dasselbe Etikett zweimal vom selben Aufrufer hinzugefügt ergibt eine Zeile mit mehr Kopien. Ein anderes Datum oder ein anderer Code ist eine neue Zeile, und dasselbe Etikett von einem anderen Aufrufer auch: Jeder API-Schlüssel hat seine eigenen Zeilen, und alles ohne Schlüssel (ohne Schlüssel angemeldete Personen, signierte Lieferungen von Kept, Zeilen von vor 1.9.0) gilt zusammen als ein Aufrufer. Ein Browser, der mit einem API-Schlüssel angemeldet ist, zählt als dieser Schlüssel.
 
 ### Grenzen
 
@@ -33,6 +33,14 @@ Eine Zeile wird entfernt, wenn sie alt wird, und die Liste hat eine Größengren
 | **Daten beim Drucken** | Aktuelle Daten, gespeicherte als Ersatz | Woher gedruckte Etiketten ihre Daten nehmen (siehe [Aktuelle oder gespeicherte Daten](#aktuelle-oder-gespeicherte-daten)) |
 
 Diese Einstellungen haben keine Umgebungsvariablen; du änderst sie in der Weboberfläche oder über die Einstellungs-API.
+
+#### Ein API-Schlüssel hält nur einen Anteil
+
+Ein Schlüssel ohne Admin-Recht hält höchstens 80 % der **Höchstzahl Etiketten im Eingang** (bei der Vorgabe 400, mindestens 1) und denselben Anteil des **Bildspeichers**, damit eine einzelne App oder ein Skript den Druck-Eingang nicht für alle füllen kann. Es zählen die Zeilen, die der Schlüssel hinzugefügt hat, mit ihren Kopien. Zeilen ohne Schlüssel zählen für niemanden, und für Admin-Schlüssel gelten nur die Grenzen oben.
+
+Wer die Kopien einer Zeile erhöht, die jemand anderes hinzugefügt hat, übernimmt sie: Die ganze Zeile mit allen Kopien muss in den eigenen Anteil passen und zählt von da an für den eigenen Schlüssel. Weniger Kopien ändern nichts daran, wem die Zeile gehört.
+
+Über dem Anteil antwortet der Hub mit `409 inbox_key_limit_reached` und den Angaben `held`, `cap` und `scope` (`labels` oder `image_bytes`) in `error_detail` und speichert von diesem Aufruf nichts (beim Umzug eines alten Warenkorbs bleiben die Zeilen, die gepasst haben). Die Weboberfläche sagt es in Worten, zum Beispiel **Dieser API-Schlüssel hält 400 Etiketten im Druck-Eingang und darf höchstens 400 halten.** Drucke oder entferne einige Zeilen des Schlüssels, oder lass einen Admin die Grenze erhöhen.
 
 Eine Zeile verschwindet nie ohne Hinweis. Laufen Zeilen bald ab, warnt dich der Hub in den Benachrichtigungen; werden sie entfernt, sagt er, wie viele Etiketten gegangen sind (siehe [Benachrichtigungen](/de/using/notifications/#der-druck-eingang)). Die Zahlen für diesen Hinweis liest der Hub im selben Schritt, der die Zeilen entfernt. Kann er sie nicht lesen, entfernt er in dieser Runde nichts: Die Zeilen bleiben, und die nächste Runde versucht es wieder, bis das Problem behoben ist. Das Protokoll nennt den Fehler jedes Mal.
 
@@ -104,7 +112,7 @@ Eine Lücke gibt es: Bleibt der Hub zwischen dem Annehmen eines Drucks und dem E
 
 Wurde ein Eintrag in seiner App gelöscht, seit du ihn hinzugefügt hast, und sind seine Daten nicht gespeichert, kann der Hub ihn nicht drucken und sagt es dir. Nimm ihn aus dem Druck-Eingang heraus und drucke noch einmal.
 
-Bilder im Druck-Eingang lassen sich noch nicht drucken; sie zeigen eine Vorschaugrafik und ein ausgegrautes Kästchen.
+Bilder im Druck-Eingang lassen sich noch nicht drucken; sie zeigen eine Vorschaugrafik und ein ausgegrautes Kästchen. Ein Bild, das der Hub in den Eingang nimmt, wird wie ein [Bild aus einer Integration](/de/admin/image-cache/#welche-bilder-angenommen-werden) geprüft (PNG oder JPEG, 1 MiB, 8 Megapixel) und ohne seine Metadaten gespeichert; nur die EXIF-Ausrichtung bleibt.
 
 ### Wer was darf
 
@@ -141,6 +149,7 @@ Jeder Aufruf eines Webhooks und jedes Hinzufügen über die API mit einem Schlü
 | Du siehst | Das bedeutet |
 |---|---|
 | `inbox_full` | Der Druck-Eingang enthält so viele Etiketten, wie **Höchstzahl Etiketten im Eingang** erlaubt. Drucke oder entferne einige |
+| `inbox_key_limit_reached` | Dein API-Schlüssel hält seinen Anteil am Druck-Eingang (siehe [Ein API-Schlüssel hält nur einen Anteil](#ein-api-schlüssel-hält-nur-einen-anteil)) |
 | `inbox_image_budget` | Die Bilder im Druck-Eingang würden über den **Bildspeicher** hinausgehen. Entferne zuerst ein Bild |
 | `nothing_printable` | Keine der ausgewählten Zeilen lässt sich auf diesen Bogentyp drucken; die Gründe stehen unter **Hier nicht druckbar** |
 | `inbox_item_changed` | Ein anderes Gerät hat die Zeile zuerst geändert. Die Seite lädt neu; prüfe und versuche es noch einmal |

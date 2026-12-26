@@ -5,7 +5,7 @@ SPDX-License-Identifier: AGPL-3.0-or-later
 
 # 0078 — Integration images reach the browser only through a hub proxy
 
-- **Status:** Accepted
+- **Status:** Superseded by 0099
 - **Date:** 2026-12-15
 - **Deciders:** maintainer
 - **Decision labels:** D69

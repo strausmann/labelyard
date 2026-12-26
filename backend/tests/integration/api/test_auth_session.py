@@ -34,15 +34,6 @@ def _factory():
     return _engine_module.async_session
 
 
-@pytest.fixture(autouse=True)
-def _fresh_sign_in_limiter():
-    from app.services.rate_limiter import _sign_in_rate_limiter
-
-    _sign_in_rate_limiter.clear()
-    yield
-    _sign_in_rate_limiter.clear()
-
-
 def _set_env(monkeypatch: pytest.MonkeyPatch, **values: str) -> None:
     for name, value in values.items():
         monkeypatch.setenv(f"LABELYARD_{name.upper()}", value)
