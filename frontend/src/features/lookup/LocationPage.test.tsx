@@ -477,9 +477,67 @@ describe("LocationPage: long lists", () => {
     await screen.findByText("Asset 51");
     await act(async () => release(normal({}, new URL("http://x/?page_size=80&page=1"))));
     await act(async () => {});
-    expect(countText()).toHaveTextContent("0 of 80 selected");
+    expect(countText()).toHaveTextContent(/(^|\D)0 of 80 selected/);
     expect(screen.getByRole("checkbox", { name: "Select all" })).not.toBeChecked();
     expect(screen.queryAllByRole("checkbox", { checked: true })).toHaveLength(0);
+  });
+
+  describe("a Select all N that arrives after the person chose something else", () => {
+    /** 80 assets, page 1 all ticked, Select all 80 pressed and not answered yet; `answer` lets it arrive. */
+    async function pressedAndWaiting() {
+      let release: (answer: unknown) => void = () => {};
+      const slow = new Promise<unknown>((resolve) => (release = resolve));
+      const direct = assets(80);
+      const normal = assetsRoute({ direct });
+      await open(
+        { direct },
+        {
+          [`GET ${assetsPath()}`]: (init: RequestInit, url: URL) => (url.searchParams.get("page_size") === "80" ? slow : normal(init, url)),
+        },
+      );
+      await userEvent.click(selectAll());
+      await userEvent.click(screen.getByRole("button", { name: "Select all 80 assets" }));
+      return async () => {
+        await act(async () => release(normal({}, new URL("http://x/?page_size=80&page=1"))));
+        await act(async () => {});
+      };
+    }
+
+    it("keeps a row that was unticked meanwhile unticked", async () => {
+      const answer = await pressedAndWaiting();
+      await userEvent.click(screen.getAllByRole("checkbox", { checked: true }).at(-1)!);
+      expect(countText()).toHaveTextContent("49 of 80 selected");
+      await answer();
+      expect(countText()).toHaveTextContent("49 of 80 selected");
+    });
+
+    it("keeps a selection that was cleared meanwhile empty", async () => {
+      const answer = await pressedAndWaiting();
+      await userEvent.click(selectAll());
+      expect(countText()).toHaveTextContent(/(^|\D)0 of 80 selected/);
+      await answer();
+      expect(countText()).toHaveTextContent(/(^|\D)0 of 80 selected/);
+    });
+
+    it("keeps the ticks made on another page", async () => {
+      const answer = await pressedAndWaiting();
+      await userEvent.click(screen.getByRole("button", { name: "Next page" }));
+      await screen.findByText("Asset 51");
+      await userEvent.click(selectAll());
+      expect(countText()).toHaveTextContent("30 of 80 selected");
+      await answer();
+      expect(countText()).toHaveTextContent("30 of 80 selected");
+    });
+
+    it("selects nothing on the first page after a trip to the second", async () => {
+      const answer = await pressedAndWaiting();
+      await userEvent.click(screen.getByRole("button", { name: "Next page" }));
+      await screen.findByText("Asset 51");
+      await userEvent.click(screen.getByRole("button", { name: "Previous page" }));
+      await screen.findByText("Asset 1");
+      await answer();
+      expect(countText()).toHaveTextContent(/(^|\D)0 of 80 selected/);
+    });
   });
 
   it("a truncation note is shown when the response is truncated", async () => {
@@ -1063,7 +1121,7 @@ describe("LocationPage: a selection that reaches past the page never hides what 
     await open({ direct: assets(80) });
     await selectEveryAsset();
     await userEvent.click(selectAll());
-    expect(countText()).toHaveTextContent("0 of 80 selected");
+    expect(countText()).toHaveTextContent(/(^|\D)0 of 80 selected/);
     expect(countText()).not.toHaveTextContent("other page");
     expect(screen.queryAllByRole("checkbox", { checked: true })).toHaveLength(0);
     expect(screen.getByRole("button", { name: "Add to print inbox" })).toBeDisabled();
@@ -1094,7 +1152,7 @@ describe("LocationPage: a selection that reaches past the page never hides what 
     expect(selectAll()).not.toBeChecked();
     // Nothing is ticked on screen, only hidden assets are left: one click on the box clears them.
     await userEvent.click(selectAll());
-    expect(countText()).toHaveTextContent("0 of 80 selected");
+    expect(countText()).toHaveTextContent(/(^|\D)0 of 80 selected/);
     expect(countText()).not.toHaveTextContent("other page");
     expect(screen.getByRole("button", { name: "Print 0 labels" })).toBeDisabled();
   }, 30_000);
@@ -1120,7 +1178,7 @@ describe("LocationPage: a selection that reaches past the page never hides what 
     await selectEveryAsset();
     await userEvent.click(screen.getByRole("button", { name: "Next page" }));
     await screen.findByText("Asset 51");
-    expect(countText()).toHaveTextContent("0 of 80 selected");
+    expect(countText()).toHaveTextContent(/(^|\D)0 of 80 selected/);
     expect(countText()).not.toHaveTextContent("other page");
   });
 
