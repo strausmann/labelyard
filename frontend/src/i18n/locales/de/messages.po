@@ -7586,7 +7586,7 @@ msgstr "Hier ist noch nichts."
 
 #: src/features/search/AllResults.tsx
 msgid "Nothing in {names}. Try fewer letters, a model or an asset tag."
-msgstr "Nichts in {names}. Versuche weniger Buchstaben, ein Modell oder ein Inventar-Kennzeichen."
+msgstr "Nichts in {names}. Versuche weniger Buchstaben, ein Modell oder eine Inventarnummer."
 
 #: src/features/asn/AsnJobPage.tsx
 msgid "Nothing is left above the highest number of this series."

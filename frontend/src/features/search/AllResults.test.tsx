@@ -224,6 +224,8 @@ describe("AllResults", () => {
   it("joins the names of the integrations in the language of the app, not of the browser", async () => {
     await renderAll({ language: "de", query: "zqx", routes: { [SEARCH]: answer([group("snipeit", "Snipe-IT", []), group("grocy", "Grocy", [])]) } });
     expect(await screen.findByText(/Snipe-IT und Grocy/)).toBeVisible();
+    // The word the rest of the app uses for an asset tag.
+    expect(screen.getByText(/Snipe-IT und Grocy/)).toHaveTextContent("oder eine Inventarnummer.");
   });
 
   it("asks nothing for a text of one character and says nothing", async () => {
