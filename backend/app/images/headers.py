@@ -44,6 +44,13 @@ MAX_JPEG_SEGMENTS = 2048
 MAX_JPEG_FILL_BYTES = 1024
 """Bytes before the first scan that belong to no segment; Pillow steps over them one by one."""
 
+MAX_JPEG_SCANS = 100
+MAX_JPEG_SCAN_PIXELS = 2_000_000_000
+"""Scans times pixels. Every scan of a progressive JPEG walks the whole picture, however few
+bytes it has: a 40 megapixel picture with 100 scans decodes for some 6 s. So it may hold 50,
+and anything up to 20 megapixels 100. libjpeg writes about 10 scans, other encoders a few
+dozen at most."""
+
 MAX_WEBP_CHUNKS = 4096
 """Including the chunks inside animation frames: libwebp appends each to a list it walks."""
 
@@ -159,15 +166,17 @@ def _jpeg(data: bytes) -> PictureHeader:
             break
     if size is None or 0 in size:
         raise _broken()
-    _jpeg_scans(data, position, segments)
+    scans = min(MAX_JPEG_SCANS, MAX_JPEG_SCAN_PIXELS // (size[0] * size[1]))
+    _jpeg_scans(data, position, segments, scans)
     return PictureHeader("JPEG", *size)
 
 
-def _jpeg_scans(data: bytes, position: int, segments: int) -> None:
+def _jpeg_scans(data: bytes, position: int, segments: int, allowed: int) -> None:
     """Walk what follows the first scan header up to the end of this picture.
 
     Whatever stands behind it (a second picture, a phone's video) is never decoded.
     """
+    scans = 1
     while (found := _JPEG_NEXT_MARKER.search(data, position)) is not None:
         marker = data[found.start() + 1]
         position = found.end()
@@ -180,6 +189,10 @@ def _jpeg_scans(data: bytes, position: int, segments: int) -> None:
             continue
         if marker in _JPEG_FRAMES:
             raise _broken()
+        if marker == 0xDA:
+            scans += 1
+            if scans > allowed:
+                raise ImageRefused(ImageRefusedReason.TOO_MANY_SCANS)
         position = _jpeg_segment_end(data, position)
 
 

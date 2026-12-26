@@ -187,3 +187,42 @@ def test_damaged_files_are_only_read_or_refused() -> None:
             del data[rng.randrange(len(data)) :]
         with contextlib.suppress(ImageRefused):
             read_header(bytes(data))
+
+
+# --- progressive JPEGs of many scans ------------------------------------------------
+
+
+def scan_refusal(data: bytes) -> str | None:
+    """The reason ``reencode`` refuses ``data``, or ``None`` when it serves it."""
+    try:
+        reencode(data, "thumb")
+    except ImageRefused as exc:
+        return exc.reason.value
+    return None
+
+
+@pytest.mark.parametrize(
+    ("scans", "outcome"),
+    [(10, None), (100, None), (101, "too_many_scans"), (3000, "too_many_scans")],
+)
+def test_a_jpeg_holds_at_most_a_hundred_scans(scans: int, outcome: str | None) -> None:
+    assert scan_refusal(_crafted.progressive_jpeg(64, 64, scans)) == outcome
+
+
+@pytest.mark.parametrize(
+    ("side", "allowed"), [(4000, 100), (5000, 80), (6320, 50)], ids=["16mp", "25mp", "40mp"]
+)
+def test_the_largest_jpegs_hold_fewer_scans(side: int, allowed: int) -> None:
+    """A scan costs time in proportion to the pixels, so both are bounded together."""
+    fits = _crafted.progressive_jpeg(side, side, allowed, data=False)
+    assert (read_header(fits).width, read_header(fits).height) == (side, side)
+    over = _crafted.progressive_jpeg(side, side, allowed + 1, data=False)
+    assert refused(over) is ImageRefusedReason.TOO_MANY_SCANS
+
+
+def test_only_scans_of_the_picture_itself_are_counted() -> None:
+    """The scans of an EXIF thumbnail or of a picture behind the end are never decoded."""
+    many = _crafted.progressive_jpeg(8, 8, 90)
+    thumbnail = _crafted.jpeg_segment(0xE1, many[:60_000])
+    data = many[:2] + thumbnail + many[2:] + many + b"\xff\xda" * 500
+    assert scan_refusal(data) is None
