@@ -105,6 +105,9 @@ A guard test (`backend/tests/unit/test_decision_register.py`) fails if a `D<n>` 
 | D91 | A Kept label needs the Kept web address only when its variant carries the address; a bare code or text prints without it | 2026-12-26 | Accepted | [0100](0100-kept-is-a-read-only-integration-and-its-labels-need-an-address-only-to-carry-it.md) |
 | D92 | A read of Paperless is never written to disk; the last complete read of a series is kept in memory only to be shown after a failed read | 2026-12-26 | Accepted | [0101](0101-asn-numbers-come-from-four-sets-and-a-read-is-never-stored-on-disk.md) |
 | D93 | A Kept print rule chooses a Kept style layout; the source offers no content types or presets | 2026-12-26 | Accepted | [0102](0102-kept-deliveries-are-routed-by-a-kept-rule-source-with-kept-style-layouts.md) |
+| D94 | Told to stop, the hub refuses new prints, gives a print in flight until 5 s after the signal and finishes within Docker's stop time (#151) | 2026-12-26 | Accepted | [0103](0103-the-hub-stops-in-a-fixed-order-within-dockers-stop-time.md) |
+| D95 | An ASN job prints only when Paperless reports the connection's barcode prefix, or a person confirmed it while it cannot be read (#151) | 2026-12-26 | Accepted | [0104](0104-an-asn-job-prints-only-with-a-matching-or-confirmed-barcode-prefix.md) |
+| D96 | An ASN page and its retry print exactly the numbers and texts a person saw, or nothing (#151) | 2026-12-26 | Accepted | [0105](0105-an-asn-page-prints-exactly-the-labels-a-person-saw.md) |
 | V1 | Media type `labels` is settable on the test printer via `media-col` | 2026-11-06 | To verify | — |
 | V2 | L4731REV has no vertical gap (pitch 10 mm) | 2026-11-05 | To verify | — |
 | V3 | A QR does not scan reliably on 25.4 × 10 mm cells | 2026-11-05 | To verify | — |

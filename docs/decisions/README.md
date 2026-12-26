@@ -122,6 +122,9 @@ Each ADR follows the [Nygard format](https://cognitect.com/blog/2011/11/15/docum
 | [0100](0100-kept-is-a-read-only-integration-and-its-labels-need-an-address-only-to-carry-it.md) | Kept is a read-only integration, and a Kept label needs the web address only when it carries it | Accepted |
 | [0101](0101-asn-numbers-come-from-four-sets-and-a-read-is-never-stored-on-disk.md) | ASN numbers come from four sets, are unique by connection and integer, and a read of Paperless is never stored on disk | Accepted |
 | [0102](0102-kept-deliveries-are-routed-by-a-kept-rule-source-with-kept-style-layouts.md) | Kept deliveries are routed by a Kept rule source with Kept style layouts | Accepted |
+| [0103](0103-the-hub-stops-in-a-fixed-order-within-dockers-stop-time.md) | The hub stops in a fixed order within Docker's stop time | Accepted |
+| [0104](0104-an-asn-job-prints-only-with-a-matching-or-confirmed-barcode-prefix.md) | An ASN job prints only with a matching or confirmed barcode prefix | Accepted |
+| [0105](0105-an-asn-page-prints-exactly-the-labels-a-person-saw.md) | An ASN page prints exactly the labels a person saw | Accepted |
 
 The [decision register](register.md) lists the short `D<n>` labels cited in code.
 
