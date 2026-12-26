@@ -102,6 +102,10 @@ class SecretRequiredForNewUrlError(SettingsError):
     code = "secret_required_for_new_url"
 
 
+class SecretAddressRequiredError(SettingsError):
+    code = "secret_address_required"
+
+
 def _norm_url(url: str) -> str:
     return url.strip().rstrip("/")
 
@@ -493,6 +497,34 @@ class SettingsStore:
             raise SecretRequiredForNewUrlError(
                 "the URL changed; enter the secret again so it is only sent to the new URL",
                 keys=[secret_key],
+            )
+
+    def require_secret_addresses(self, values: dict[str, Any]) -> None:
+        """A secret from outside names, in the same request, the address it belongs to.
+
+        For the settings API only; services that write settings themselves are not senders that
+        saw an address. Without the address the secret would be bound to whatever is stored now,
+        which another admin may have changed since the sender saw it. Not asked for: a cleared
+        secret, an address the container sets (it cannot be sent) and an integration that has no
+        address yet (``url_required_for_secret`` says that).
+
+        Raises:
+            SecretAddressRequiredError: ``keys`` names the secrets sent without their address.
+        """
+        missing = []
+        for key, value in values.items():
+            url_key = self._url_key_for(key)
+            if url_key is None or url_key in values or value in ("", None):
+                continue
+            if self.is_locked(key) or self.is_locked(url_key):
+                continue
+            if _norm_url(str(self.get(url_key) or "")):
+                missing.append(key)
+        if missing:
+            raise SecretAddressRequiredError(
+                "send the address of the integration in the same request as its secret; "
+                "in the web app, reload the page",
+                keys=sorted(missing),
             )
 
     # -- writing ------------------------------------------------------------

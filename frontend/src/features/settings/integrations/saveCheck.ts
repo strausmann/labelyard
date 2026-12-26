@@ -3,7 +3,7 @@
 
 import { ApiError, apiFetch } from "../../../api/client";
 import type { SeriesRow } from "../../asn/api";
-import type { ConnectionDetail } from "../api";
+import type { ConnectionDetail, SettingView } from "../api";
 
 /**
  * Two things a form of the connections must know that its own answer cannot tell it:
@@ -62,3 +62,36 @@ export function changedMeanwhile(fields: readonly { field: string; was: string; 
 
 /** A stable text of what was found, so a second press on Save over the same conflict is recognised as "I have seen it". */
 export const conflictKey = (found: readonly Meanwhile[]): string => JSON.stringify(found.map((f) => [f.field, f.now]));
+
+/*
+ * A secret and its address. The hub binds a secret to the address of the integration, so a typed secret must go with the
+ * address the person saw: the page sends it in the same request (the settings API refuses a secret alone) and compares it with
+ * a fresh read before. An address the container sets cannot be sent, and the comparison is all there is.
+ */
+
+/** An address without the space and the closing slash a person may type: two spellings of one place compare equal. */
+export const bareAddress = (address: string): string => address.trim().replace(/\/+$/, "");
+
+/** The settings as the hub holds them now, beside the query cache: the open form keeps what it shows. */
+export const readSettingsNow = () => apiFetch<SettingView[]>("/api/v1/settings");
+
+export const settingText = (views: readonly SettingView[], key: string): string => String(views.find((v) => v.key === key)?.value ?? "");
+
+/** Whether `values` carries a typed secret; an empty one clears the saved secret and goes nowhere. */
+export const typesSecret = (values: Record<string, unknown>, secretKey: string | null): boolean => {
+  const value = secretKey === null ? undefined : values[secretKey];
+  return typeof value === "string" && value !== "";
+};
+
+/** What a request with a typed secret sends: the values and the address shown with them, unless the container sets it. */
+export function withShownAddress(values: Record<string, unknown>, secretTyped: boolean, urlView: SettingView | undefined, shown: string): Record<string, unknown> {
+  return secretTyped && urlView !== undefined && !urlView.locked && shown.trim() !== "" ? { ...values, [urlView.key]: shown.trim() } : values;
+}
+
+/** The row of the comparison for the address a secret goes with: compared also when the person did not move it. */
+export const addressRow = (field: string, opened: unknown, now: string, shown: string) => ({
+  field,
+  was: bareAddress(String(opened ?? "")),
+  now: bareAddress(now),
+  typed: bareAddress(shown),
+});

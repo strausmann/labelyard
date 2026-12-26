@@ -2,7 +2,7 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 
 import { Trans, useLingui } from "@lingui/react/macro";
-import { useState } from "react";
+import { useRef, useState } from "react";
 import { Button } from "react-aria-components";
 import { ApiError } from "../../../api/client";
 import { useInfo } from "../../../app/session";
@@ -20,7 +20,10 @@ import { webUrlHost, webUrlProblem } from "../webUrl";
 import { EXAMPLE_HOST, INTEGRATION_NAMES, SECRET_SUFFIX, type IntegrationApp } from "./apps";
 import { SPOOLMAN_AUTH_KEYS, SPOOLMAN_AUTH_KEY_LIST, SpoolmanAuthFields, activeSecretKey, authMode } from "./SpoolmanAuthFields";
 import { ItemDetailsPanel } from "./ItemDetailsPanel";
+import { ConflictNote } from "./ConnectionEditor";
+import { NOTE_BOX, useAddressSavedText, useShowNote } from "./editorKit";
 import { PaperlessConnections } from "./PaperlessConnections";
+import { addressRow, changedMeanwhile, conflictKey, readSettingsNow, settingText, typesSecret, withShownAddress, type Meanwhile } from "./saveCheck";
 import { ACTION_BAR, ACTION_BAR_LOOSE } from "./styles";
 import { useCheckNow } from "./useIntegrationStatus";
 import { useUnsavedGuard } from "./useUnsavedGuard";
@@ -42,12 +45,25 @@ function ConnectionForm({ app, views }: { app: IntegrationApp; views: SettingVie
   // The probe's detail in words, unless it only repeats the status shown next to it ("HTTP 302 HTTP 302").
   const distinctDetail = (result: IntegrationTestResult) => probeDetailText(result, (d) => i18n._(d));
   const errorText = useErrorText();
-  const draft = useSettingsDraft(views);
+  const addressSavedText = useAddressSavedText();
+  // Once something is typed the form stays on the values it was typed into: the settings are read again in the background
+  // (focus, an event) and would move an untouched address under the person, and a secret typed beside it would go to an address
+  // never seen. With nothing typed it follows them again.
+  const [held, setHeld] = useState<SettingView[] | null>(null);
+  const draft = useSettingsDraft(held ?? views);
+  if (held !== null && !draft.hasEdits) setHeld(null);
   const save = useSaveSettings();
   const test = useTestIntegration(app);
   const checkNow = useCheckNow();
   const info = useInfo().data?.integrations.find((i) => i.name === app);
   const [saved, setSaved] = useState(false);
+  // The address said after a save that could not read the hub first.
+  const [savedAddress, setSavedAddress] = useState<string | null>(null);
+  const [checking, setChecking] = useState(false);
+  // What someone else changed meanwhile; `seen` makes a second press on the same button the decision to go on.
+  const [conflict, setConflict] = useState<{ found: Meanwhile[]; action: "save" | "test" } | null>(null);
+  const seen = useRef<string | null>(null);
+  const notes = useShowNote(conflict);
   // What the last test ran against: a result only describes the configuration it tested.
   const [testedSignature, setTestedSignature] = useState<string | null>(null);
   // When the last test answered; the hub's answer carries no time of its own.
@@ -90,21 +106,67 @@ function ConnectionForm({ app, views }: { app: IntegrationApp; views: SettingVie
   const webUrlNow = String(draft.valueOf(webUrlKey) ?? "");
   const webUrlRefusal = webUrlView && !webUrlView.locked ? webUrlProblem(webUrlNow) : null;
   const canSave = dirty && invalid.length === 0 && webUrlRefusal === null && !secretRequired && !secretRefused;
+  // A typed secret travels with the address the form shows (see `saveCheck.ts`).
+  const secretTyped = typesSecret(values, secretKey);
+  const shownUrl = String(draft.valueOf(urlKey));
 
-  const doSave = () =>
-    new Promise<boolean>((resolve) => {
-      setSaved(false);
-      // What this save carries: an edit typed while it is in flight is not in it and must outlive it.
-      const sent = draft.snapshot([...keys, ...SPOOLMAN_AUTH_KEY_LIST]);
-      save.mutate(values, {
-        onSuccess: () => {
-          draft.clearSettled(sent);
-          setSaved(true);
-          resolve(true);
-        },
-        onError: () => resolve(false),
-      });
-    });
+  /** Whether someone else changed what is about to be sent, and it is said now: nothing goes until the next press. */
+  const heldBack = (found: Meanwhile[], action: "save" | "test"): boolean => {
+    if (found.length === 0 || seen.current === conflictKey(found)) return false;
+    seen.current = conflictKey(found);
+    setConflict({ found, action });
+    return true;
+  };
+
+  const doSave = async (): Promise<boolean> => {
+    setSaved(false);
+    setSavedAddress(null);
+    // What this save carries: an edit typed while it is in flight is not in it and must outlive it.
+    const sent = draft.snapshot([...keys, ...SPOOLMAN_AUTH_KEY_LIST]);
+    const opened = held ?? views;
+    const labelOf: Record<string, string> = {
+      [urlKey]: label("url"),
+      [webUrlKey]: t`Public web address`,
+      [timeoutKey]: label("timeout"),
+      [SPOOLMAN_AUTH_KEYS.mode]: t`Authentication`,
+      [SPOOLMAN_AUTH_KEYS.username]: t`Username`,
+      [SPOOLMAN_AUTH_KEYS.headerName]: t`Header name`,
+    };
+    const overwritten = Object.keys(values).filter((key) => key in labelOf);
+    let readFailed = false;
+    if (overwritten.length > 0 || secretTyped) {
+      setChecking(true);
+      try {
+        const fresh = await readSettingsNow();
+        const compared = overwritten.map((key) => {
+          const now = settingText(fresh, key);
+          const typed = String(values[key] ?? "");
+          return draft.view(key)?.kind === "url" ? addressRow(labelOf[key]!, settingText(opened, key), now, typed) : { field: labelOf[key]!, was: settingText(opened, key), now, typed };
+        });
+        // The address is compared whenever a secret goes with it, changed by this person or not.
+        if (secretTyped && !(urlKey in values)) compared.push(addressRow(labelOf[urlKey]!, settingText(opened, urlKey), settingText(fresh, urlKey), shownUrl));
+        if (heldBack(changedMeanwhile(compared), "save")) return false;
+      } catch {
+        /* the read failed: the save goes on, and the address in the request binds the secret */
+        readFailed = true;
+      } finally {
+        setChecking(false);
+      }
+    }
+    try {
+      const fresh = await save.mutateAsync(withShownAddress(values, secretTyped, urlView, shownUrl));
+      draft.clearSettled(sent);
+      // What was typed meanwhile is now typed into the saved values.
+      setHeld(fresh);
+      setSaved(true);
+      setConflict(null);
+      seen.current = null;
+      if (readFailed && secretTyped && !urlView!.locked && !(urlKey in values)) setSavedAddress(shownUrl.trim());
+      return true;
+    } catch {
+      return false;
+    }
+  };
   const guard = useUnsavedGuard(dirty, { save: doSave, canSave });
   if (!urlView) return null;
 
@@ -177,8 +239,36 @@ function ConnectionForm({ app, views }: { app: IntegrationApp; views: SettingVie
   const refusedKeys = shownErrorKeys.filter((key) => fieldRefusal(key) !== null);
   const authErrors = Object.fromEntries(SPOOLMAN_AUTH_KEY_LIST.map((key) => [key, fieldRefusal(key)]));
 
+  const runTest = async () => {
+    // An address the container sets cannot travel with the secret, so it goes to whatever the container says now: that is
+    // compared first, as Save does it, and the form may have been open for a long time.
+    if (secretTyped && urlView.locked) {
+      setChecking(true);
+      try {
+        const now = settingText(await readSettingsNow(), urlKey);
+        if (heldBack(changedMeanwhile([addressRow(label("url"), settingText(held ?? views, urlKey), now, shownUrl)]), "test")) return;
+      } catch {
+        /* the read failed: the test goes on */
+      } finally {
+        setChecking(false);
+      }
+    }
+    setTestedSignature(signature);
+    // A working connection is news for the header and the overview: the hub probes again and they follow.
+    test.mutate(withShownAddress(probe.values, secretTyped, urlView, shownUrl), {
+      onSuccess: (result) => {
+        setCheckedAt(new Date().toISOString());
+        if (result.ok) checkNow.mutate();
+      },
+    });
+  };
+
   const change = (key: string) => (value: string | boolean | null) => {
     setSaved(false);
+    // The person edited: what the next press would overwrite is a new question, so the note comes again.
+    setConflict(null);
+    seen.current = null;
+    if (held === null) setHeld(views);
     // A refusal belongs to the value it refused; typing again takes it away.
     if (save.isError) save.reset();
     // The web address is not part of the connection: editing it leaves the test result as it is.
@@ -252,23 +342,10 @@ function ConnectionForm({ app, views }: { app: IntegrationApp; views: SettingVie
       </div>
       {showDetails && personView ? <ItemDetailsPanel app={app} value={Boolean(draft.valueOf(personKey))} onChange={change(personKey)} /> : null}
       <div className={showDetails ? ACTION_BAR_LOOSE : ACTION_BAR}>
-        <Button
-          onPress={() => {
-            setTestedSignature(signature);
-            // A working connection is news for the header and the overview: the hub probes again and they follow.
-            test.mutate(probe.values, {
-              onSuccess: (result) => {
-                setCheckedAt(new Date().toISOString());
-                if (result.ok) checkNow.mutate();
-              },
-            });
-          }}
-          isDisabled={testing || probe.invalid.length > 0}
-          className={SECONDARY_BUTTON}
-        >
+        <Button onPress={() => void runTest()} isDisabled={testing || checking || probe.invalid.length > 0} className={SECONDARY_BUTTON}>
           {testing ? t`Testing…` : t`Test connection`}
         </Button>
-        <Button isDisabled={!canSave || save.isPending} onPress={() => void doSave()} className={PRIMARY_BUTTON}>
+        <Button isDisabled={!canSave || checking || save.isPending} onPress={() => void doSave()} className={PRIMARY_BUTTON}>
           {t`Save`}
         </Button>
         {dirty ? <StatusBadge state="warn" label={t`Unsaved`} /> : null}
@@ -295,7 +372,10 @@ function ConnectionForm({ app, views }: { app: IntegrationApp; views: SettingVie
       ) : test.isError ? (
         <p role="alert">{errorText(test.error, t`The test could not be run.`)}</p>
       ) : null}
-      <SaveFeedback error={save.isError && refusedKeys.length === 0 && !secretRefused ? errorText(save.error) : null} saved={saved} />
+      <div ref={notes} className={`flex flex-col gap-5 empty:hidden ${NOTE_BOX}`}>
+        {conflict ? <ConflictNote found={conflict.found} kind="connection" action={conflict.action} /> : null}
+      </div>
+      <SaveFeedback error={save.isError && refusedKeys.length === 0 && !secretRefused ? errorText(save.error) : null} saved={saved} savedText={savedAddress === null ? undefined : addressSavedText(savedAddress)} />
       {guard}
     </div>
   );
