@@ -7821,6 +7821,13 @@ msgstr "Numbers"
 #. placeholder {0}: i18n.number(range.range_from)
 #. placeholder {1}: i18n.number(highest)
 #. placeholder {2}: i18n.number(openFrom)
+#: src/features/asn/AsnNumbersPage.tsx
+msgid "Numbers {0} to {1}, highest number so far. {2} is still free."
+msgstr "Numbers {0} to {1}, highest number so far. {2} is still free."
+
+#. placeholder {0}: i18n.number(range.range_from)
+#. placeholder {1}: i18n.number(highest)
+#. placeholder {2}: i18n.number(openFrom)
 #. placeholder {3}: i18n.number(range.range_to)
 #: src/features/asn/AsnNumbersPage.tsx
 msgid "Numbers {0} to {1}, highest number so far. Everything from {2} to {3} is free."
@@ -8659,11 +8666,15 @@ msgstr "Pitch down"
 msgid "place"
 msgstr "place"
 
-#: src/features/archive/MarginPlacement.tsx
 #: src/features/integrations/SearchHitRow.tsx
 #: src/features/lookup/ItemView.tsx
 #: src/features/settings/integrations/KeptLabelFormat.tsx
 #: src/features/settings/rules/useRuleWords.ts
+msgid "Place"
+msgstr "Place"
+
+#: src/features/archive/MarginPlacement.tsx
+msgctxt "position in the margin"
 msgid "Place"
 msgstr "Place"
 

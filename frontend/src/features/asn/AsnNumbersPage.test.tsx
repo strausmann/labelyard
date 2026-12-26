@@ -146,6 +146,12 @@ describe("the numbers page", () => {
     expect(page().getByRole("img", { name: /^Number line 20,001 to 20,460:/ })).toBeVisible();
   });
 
+  it("names the one number left at the end of the range, not a span from it to itself", async () => {
+    await openNumbers({ numbers: numbers({ highest: 9998, free: free([], 9999) }) });
+    expect(await page().findByText("Numbers 1 to 9,998, highest number so far. 9,999 is still free.")).toBeVisible();
+    expect(page().queryByText(/Everything from/)).toBeNull();
+  });
+
   it("the number line of an empty series says it is empty instead of counting from 1 to 0", async () => {
     await openNumbers({
       numbers: numbers({ counts: { assigned: 0, printed: 0, printed_sheets: 0, lost: 0, free: 9999, gaps: 0 }, free: free([], 1), highest: null, lost_numbers: [], stale: [], stale_total: 0 }),

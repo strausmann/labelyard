@@ -105,6 +105,16 @@ const cellRow = (n: number) => document.querySelector<HTMLElement>(`[data-cell-r
 const gridCell = (n: number) => document.querySelector<SVGElement>(`[data-cell="${n}"]`)!;
 
 describe("the sheet section of the print inbox", () => {
+  it("never shows a Kept database id as the name of a line without a title", async () => {
+    const bare = inboxLine("5", { title: null, snapshot: null, source_app: "kept", item_ref: "place:0199b0a2-6c1e-7a4b-9f00-2b6d8e1c4a31" });
+    await open([bare]);
+    await printButton("Print 1 of 1 label onto L4736-0001");
+    const cells = await screen.findByRole("list", { name: "Cell to item" });
+    expect(cells).toHaveTextContent(/kept · An item/i);
+    expect(cells).not.toHaveTextContent("place:");
+    expect(cells).not.toHaveTextContent("0199b0a2");
+  });
+
   it("one preview request for three quick changes", async () => {
     const lines = [oat(), flour(), petg(), router()];
     const { calls } = await open(lines);

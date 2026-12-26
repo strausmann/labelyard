@@ -1710,7 +1710,7 @@ msgstr "Eine Serie hält Nummern auseinander, zum Beispiel deine, gemeinsame und
 
 #: src/features/lookup/ItemView.tsx
 msgid "A sheet label follows the default of its kind. Choose a style per line in the print inbox."
-msgstr "Ein Etikett auf dem Bogen folgt dem Standard seiner Art. Den Stil wählst du je Zeile im Druckeingang."
+msgstr "Ein Etikett auf dem Bogen folgt dem Standard seiner Art. Den Stil wählst du je Zeile im Druck-Eingang."
 
 #: src/features/sheets/errors.ts
 msgid "A sheet of this type has no free cell for a label. Choose a sheet type with more cells."
@@ -7821,6 +7821,13 @@ msgstr "Nummern"
 #. placeholder {0}: i18n.number(range.range_from)
 #. placeholder {1}: i18n.number(highest)
 #. placeholder {2}: i18n.number(openFrom)
+#: src/features/asn/AsnNumbersPage.tsx
+msgid "Numbers {0} to {1}, highest number so far. {2} is still free."
+msgstr "Nummern von {0} bis {1}, der bisher höchsten Nummer. {2} ist noch frei."
+
+#. placeholder {0}: i18n.number(range.range_from)
+#. placeholder {1}: i18n.number(highest)
+#. placeholder {2}: i18n.number(openFrom)
 #. placeholder {3}: i18n.number(range.range_to)
 #: src/features/asn/AsnNumbersPage.tsx
 msgid "Numbers {0} to {1}, highest number so far. Everything from {2} to {3} is free."
@@ -8657,13 +8664,17 @@ msgstr "Rastermaß abwärts"
 
 #: src/features/settings/rules/useRuleWords.ts
 msgid "place"
-msgstr "Stelle"
+msgstr "Ort"
 
-#: src/features/archive/MarginPlacement.tsx
 #: src/features/integrations/SearchHitRow.tsx
 #: src/features/lookup/ItemView.tsx
 #: src/features/settings/integrations/KeptLabelFormat.tsx
 #: src/features/settings/rules/useRuleWords.ts
+msgid "Place"
+msgstr "Ort"
+
+#: src/features/archive/MarginPlacement.tsx
+msgctxt "position in the margin"
 msgid "Place"
 msgstr "Stelle"
 
@@ -12902,7 +12913,7 @@ msgstr "Der Druck-Eingang ist voll."
 
 #: src/features/settings/webhooklog/words.ts
 msgid "The print inbox is full. Make room and send the label again from Kept."
-msgstr "Der Druckeingang ist voll. Schaff Platz und schick das Etikett noch einmal aus Kept."
+msgstr "Der Druck-Eingang ist voll. Schaff Platz und schick das Etikett noch einmal aus Kept."
 
 #: src/features/inbox/errors.ts
 msgid "The print inbox is full. Remove labels or print some first."
