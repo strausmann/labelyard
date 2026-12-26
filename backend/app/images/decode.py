@@ -43,7 +43,14 @@ class DecodeQueue:
         self.waiting = 0
         self.waiting_bytes = 0
 
-    async def run[S: str, T](self, work: Callable[[bytes, S], T], data: bytes, size: S) -> T:
+    async def run[S: str, T](
+        self,
+        work: Callable[[bytes, S], T],
+        data: bytes,
+        size: S,
+        done: Callable[[asyncio.Future[T]], None] | None = None,
+    ) -> T:
+        """``done`` sees the finished work also when the caller has stopped waiting."""
         await self._enter(len(data))
         try:
             running = asyncio.get_running_loop().run_in_executor(self._executor, work, data, size)
@@ -51,6 +58,8 @@ class DecodeQueue:
             self._slot.release()
             raise
         running.add_done_callback(self._finished)
+        if done is not None:
+            running.add_done_callback(done)
         # shield: cancelling the caller must not mark the thread's future done while it runs,
         # or the slot would be free with the thread still decoding.
         return await asyncio.shield(running)

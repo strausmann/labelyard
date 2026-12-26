@@ -23,7 +23,7 @@ from typing import Final, Literal
 
 from app.images.cache import MISSING, CachedImage, ImageCache, PurgeResult
 from app.images.decode import DecodeQueue
-from app.images.encode import reencode
+from app.images.encode import EncodedImage, reencode
 from app.images.errors import (
     ImageBusy,
     ImageError,
@@ -358,7 +358,15 @@ class ImageService:
         plugin: object,
         base_key: str,
     ) -> ServedImage:
-        encoded = await self.decoder.run(reencode, fetched.data, size)
+
+        def remember_refusal(done: asyncio.Future[EncodedImage]) -> None:
+            # Here and not only in ``_produce``: the decode may end after every waiter's
+            # deadline, and the picture must not be fetched and decoded again on every view.
+            exc = None if done.cancelled() else done.exception()
+            if isinstance(exc, ImageRefused) and self._current(plugin, base_key):
+                self.cache.note_refused(app, identifier, exc.reason.value)
+
+        encoded = await self.decoder.run(reencode, fetched.data, size, remember_refusal)
         if not self._current(plugin, base_key):
             # Fetched under an address or token that has since changed: served, never kept.
             return ServedImage.of(encoded.data, encoded.content_type)
