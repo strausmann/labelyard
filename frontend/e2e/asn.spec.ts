@@ -174,30 +174,29 @@ test.describe("Paperless ASN pages", () => {
           right: box.right - Math.max(...rects.map((r) => r.right)),
         };
       });
+    // The text fits by CSS alone, so one loaded page is resized: a reload per width would wait for the app and its
+    // reads from Paperless six times over, which on a loaded host comes close to the test's time limit.
+    const fitsAtEveryWidth = async (button: Locator, what: string) => {
+      for (const width of [1280, 1024, 390]) {
+        await page.setViewportSize({ width, height: 900 });
+        const measured = await fit(button);
+        expect(measured.lines, `${what} ${width}: lines`).toBeLessThanOrEqual(width >= 1280 ? 1 : 2);
+        expect(measured.left, `${what} ${width}: room left`).toBeGreaterThanOrEqual(12);
+        expect(measured.right, `${what} ${width}: room right`).toBeGreaterThanOrEqual(12);
+      }
+    };
     try {
       for (const language of ["en", "de"] as const) {
         await page.evaluate((l) => localStorage.setItem("lph.lang", l), language);
-        for (const width of [1280, 1024, 390]) {
-          await page.setViewportSize({ width, height: 900 });
-          await page.goto("/asn/print");
-          const start = main(page).getByRole("button", { name: /^(Print|\d+ Etikett)/ });
-          await main(page).getByText(language === "en" ? "Complete sheet (188)" : "Ganzer Bogen (188)").click();
-          await expect(start).toHaveAccessibleName(language === "en" ? "Print 188 labels onto a new sheet" : "188 Etiketten auf einen neuen Bogen drucken");
-          for (const [what, locator] of [["a new sheet", start]] as const) {
-            const measured = await fit(locator);
-            const where = `${language} ${width} ${what}`;
-            expect(measured.lines, `${where}: lines`).toBeLessThanOrEqual(width >= 1280 ? 1 : 2);
-            expect(measured.left, `${where}: room left`).toBeGreaterThanOrEqual(12);
-            expect(measured.right, `${where}: room right`).toBeGreaterThanOrEqual(12);
-          }
-          // The longest use-up text: a sheet code instead of "a new sheet".
-          await main(page).getByText(language === "en" ? "Use up a started sheet" : "Angebrochenen Bogen aufbrauchen").click();
-          const useUp = main(page).getByRole("button", { name: /L4731-\d{4}/ });
-          const measured = await fit(useUp);
-          expect(measured.lines, `${language} ${width} use up: lines`).toBeLessThanOrEqual(width >= 1280 ? 1 : 2);
-          expect(measured.left, `${language} ${width} use up: room left`).toBeGreaterThanOrEqual(12);
-          expect(measured.right, `${language} ${width} use up: room right`).toBeGreaterThanOrEqual(12);
-        }
+        await page.setViewportSize({ width: 1280, height: 900 });
+        await page.goto("/asn/print");
+        const start = main(page).getByRole("button", { name: /^(Print|\d+ Etikett)/ });
+        await main(page).getByText(language === "en" ? "Complete sheet (188)" : "Ganzer Bogen (188)").click();
+        await expect(start).toHaveAccessibleName(language === "en" ? "Print 188 labels onto a new sheet" : "188 Etiketten auf einen neuen Bogen drucken");
+        await fitsAtEveryWidth(start, `${language} a new sheet`);
+        // The longest use-up text: a sheet code instead of "a new sheet".
+        await main(page).getByText(language === "en" ? "Use up a started sheet" : "Angebrochenen Bogen aufbrauchen").click();
+        await fitsAtEveryWidth(main(page).getByRole("button", { name: /L4731-\d{4}/ }), `${language} use up`);
       }
     } finally {
       await page.evaluate(() => localStorage.setItem("lph.lang", "en"));

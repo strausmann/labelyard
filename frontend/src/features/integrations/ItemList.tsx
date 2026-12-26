@@ -14,6 +14,8 @@ import { usePrinters, usePrinterStatus, usePrinterStatuses } from "../printers/a
 import { tapeWidthOf } from "../printers/model";
 import { contentTypesFor, defaultContentTypeFor, isSpoolLabel, safeHref, useAppName, useContentTypeLabel, useUsesServerDefaults } from "../lookup/apps";
 import { useInboxErrorText } from "../inbox/errors";
+import { shownId } from "../lookup/shownId";
+import { useKindWord } from "./SearchHitRow";
 import { clampCopies, MAX_COPIES, useCart, type ContentType, type LookupApp } from "../lookup/cart";
 import { ItemPreview } from "../lookup/ItemPreview";
 import { PrinterPicker, usePrinterChoice } from "../lookup/PrinterPicker";
@@ -310,7 +312,8 @@ export function ItemList({ app, q, onQuery, exact = false, jump }: ItemListProps
             placeholder={serverDefaults ? t`Default` : undefined}
             onChange={(event) => setCopiesText(event.target.value)}
             onBlur={() => !(serverDefaults && copiesText.trim() === "") && setCopiesText(String(copies))}
-            className={`${FIELD} code w-20`}
+            // Wide enough for the word an empty field shows: a minimum, because the field's own `w-full` beats a width.
+            className={`${FIELD} code w-20 ${serverDefaults ? "min-w-36" : ""}`}
           />
         </label>
         {count > 0 ? (
@@ -413,6 +416,8 @@ export function ItemList({ app, q, onQuery, exact = false, jump }: ItemListProps
 
 function ItemRow({ app, appName, item, checked, onToggle }: { app: LookupApp; appName: string; item: LookupHit; checked: boolean; onToggle: (on: boolean) => void }) {
   const { t } = useMacroLingui();
+  const kindWord = useKindWord();
+  const id = shownId(app, item.id);
   const swatch = swatchBackground(item.colors ?? []);
   // The same http(s) check as every other outward link: a stored or hostile address never becomes a `javascript:` href.
   const href = safeHref(item.url);
@@ -425,16 +430,23 @@ function ItemRow({ app, appName, item, checked, onToggle }: { app: LookupApp; ap
   return (
     <li className="flex items-center gap-3 border-t border-line py-2 first:border-t-0">
       <label className="flex min-h-11 min-w-11 items-center justify-center">
-        <input type="checkbox" checked={checked} onChange={(event) => onToggle(event.target.checked)} aria-label={t`Select ${item.name} (#${item.id})`} className={CHECKBOX} />
+        <input type="checkbox" checked={checked} onChange={(event) => onToggle(event.target.checked)} aria-label={id === null ? t`Select ${item.name}` : t`Select ${item.name} (#${item.id})`} className={CHECKBOX} />
       </label>
       <span
         aria-hidden="true"
         className={`size-6 shrink-0 rounded-full border border-line-strong ${swatch ? "" : "bg-sunken"}`}
         style={swatch ? { background: swatch } : undefined}
       />
-      <code className="w-12 shrink-0 text-code tabular-nums" title={item.id}>
-        #{item.id}
-      </code>
+      {/* The column keeps its width, so the names stand in one line; a long id without a break wraps inside it. */}
+      {id === null ? (
+        <span data-item-id className="w-16 shrink-0 text-small text-ink-2 [overflow-wrap:anywhere] sm:w-28">
+          {kindWord(item.kind)}
+        </span>
+      ) : (
+        <code data-item-id className="w-16 shrink-0 text-code tabular-nums [overflow-wrap:anywhere] sm:w-28" title={item.id}>
+          #{item.id}
+        </code>
+      )}
       <span className="flex min-w-0 flex-1 flex-col">
         <Link to="/lookup/$app/$id" params={{ app, id: item.id }} className="truncate font-bold text-ink hover:underline">
           {item.name}
