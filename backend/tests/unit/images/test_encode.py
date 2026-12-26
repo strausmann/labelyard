@@ -136,7 +136,8 @@ def test_other_modes_are_converted_before_scaling(mode: str) -> None:
 
 def test_pixel_cap_is_checked_from_the_header() -> None:
     at_cap = _samples.png((8000, 5000), mode="1")
-    assert check_dimensions(at_cap) == (8000, 5000)
+    header = check_dimensions(at_cap)
+    assert (header.width, header.height) == (8000, 5000)
     assert MAX_PIXELS == 8000 * 5000
     over = _samples.png((40_001, 1000), mode="1")
     with pytest.raises(ImageRefused) as caught:
@@ -150,10 +151,11 @@ def test_reencode_refuses_garbage_with_its_own_reason() -> None:
     assert caught.value.reason is ImageRefusedReason.DECODE_FAILED
 
 
-def test_truncated_picture_fails_at_decode_not_at_the_header() -> None:
+def test_damaged_picture_data_fails_at_decode_not_at_the_header() -> None:
     source = _samples.png((300, 300))
-    broken = source[: len(source) // 2]
-    assert check_dimensions(broken) == (300, 300)  # the header is intact
+    start = source.index(b"IDAT") + 4
+    broken = source[:start] + b"\xff" * 8 + source[start + 8 :]  # same chunks, damaged data
+    assert check_dimensions(broken).width == 300  # the header is intact
     with pytest.raises(ImageRefused) as caught:
         reencode(broken, "thumb")
     assert caught.value.reason is ImageRefusedReason.DECODE_FAILED

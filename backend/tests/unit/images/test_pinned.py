@@ -113,6 +113,18 @@ def test_any_other_local_nat64_address_is_refused_for_every_caller(address: str)
     assert routable_targets([address]) == []
 
 
+@pytest.mark.parametrize("v4", ["127.0.0.1", "169.254.169.254", "0.0.0.0", "224.0.0.1"])
+def test_the_translated_form_of_a_forbidden_ipv4_is_refused(v4: str) -> None:
+    """``::ffff:0:a.b.c.d`` (RFC 2765) reaches its IPv4 behind a translator."""
+    assert is_forbidden_target(f"::ffff:0:{v4}")
+
+
+@pytest.mark.parametrize("v4", [_private(10, 1, 515), _private(192, 168, 276), "8.8.8.8"])
+def test_the_translated_form_is_judged_by_its_ipv4(v4: str) -> None:
+    assert not is_forbidden_target(f"::ffff:0:{v4}")
+    assert not is_unroutable_target(f"::ffff:0:{v4}")
+
+
 def test_the_well_known_nat64_prefix_is_judged_by_its_ipv4_as_before() -> None:
     assert not is_forbidden_target("64:ff9b::808:808")
     assert is_forbidden_target("64:ff9b::a9fe:a9fe")

@@ -27,6 +27,8 @@ class ImageRefusedReason(StrEnum):
     TOO_LARGE = "too_large"
     TOO_MANY_PIXELS = "too_many_pixels"
     DECODE_FAILED = "decode_failed"
+    CROWDED_HEADER = "crowded_header"
+    TOO_MANY_SCANS = "too_many_scans"
 
 
 class ImageError(Exception):

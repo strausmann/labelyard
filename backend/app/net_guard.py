@@ -43,12 +43,14 @@ def parse_address(text: str) -> Address | None:
 
 
 def _embedded_v4(address: ipaddress.IPv6Address) -> ipaddress.IPv4Address | None:
-    """The IPv4 address an IPv6 address carries (mapped, compatible, NAT64 or 6to4)."""
+    """The IPv4 address an IPv6 address carries (mapped, translated, compatible, NAT64 or 6to4)."""
     if address.ipv4_mapped is not None:
         return address.ipv4_mapped
     if address.sixtofour is not None:
         return address.sixtofour
     value = int(address)
+    if value >> 32 == 0xFFFF_0000:  # ::ffff:0:a.b.c.d (IPv4-translated, RFC 2765)
+        return ipaddress.IPv4Address(value & 0xFFFFFFFF)
     if value >> 32 == 0 and value > 1:  # ::a.b.c.d (IPv4-compatible); :: and ::1 stay IPv6
         return ipaddress.IPv4Address(value & 0xFFFFFFFF)
     # 64:ff9b::/96 (NAT64), and the plain /96 form of the local-use prefix (bits 48 to 95 zero).

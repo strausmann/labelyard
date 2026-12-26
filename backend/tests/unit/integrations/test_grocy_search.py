@@ -656,7 +656,7 @@ async def test_canonical_id_digits_and_product_link() -> None:
     for text, canonical in {
         "12": "12",
         " 12 ": "12",
-        "007": "7",
+        "007": "007",  # it may be a barcode: see the image spellings test
         f"{WEB}/product/12": "12",
         f"{WEB}/product/12/": "12",
     }.items():

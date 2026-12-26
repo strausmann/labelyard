@@ -13,15 +13,18 @@ upright.
 from __future__ import annotations
 
 import io
-import warnings
 from dataclasses import dataclass
 from typing import Literal
 
 from PIL import Image, ImageOps, UnidentifiedImageError
 
 from app.images.errors import ImageRefused, ImageRefusedReason
+from app.images.headers import PictureHeader, read_header
 
 MAX_PIXELS = 40_000_000
+MAX_WEBP_PIXELS = 24_000_000
+"""libwebp keeps two full canvases beside Pillow's own copies, 16 bytes for every pixel: at 40
+megapixels that peaked at 650 MiB, at 24 it stays near the other formats. 6000 x 4000 passes."""
 SIZES: dict[str, int] = {"thumb": 160, "detail": 640}
 WEBP_QUALITY = 80
 
@@ -32,33 +35,28 @@ class EncodedImage:
     content_type: str
 
 
-def check_dimensions(data: bytes) -> tuple[int, int]:
-    """The declared size of ``data``, refused above the pixel cap, without decoding it.
+def check_dimensions(data: bytes) -> PictureHeader:
+    """The declared type and size of ``data``, refused above the pixel cap, without Pillow.
 
-    ``Image.open`` reads the header only. Pillow's own ``MAX_IMAGE_PIXELS`` merely warns at
-    its value and raises at twice of it, so the cap is compared here, before ``load()``.
+    Pillow's own ``MAX_IMAGE_PIXELS`` merely warns at its value and raises at twice of it, so
+    the cap is compared here, before Pillow sees the file.
     """
-    try:
-        with warnings.catch_warnings():
-            # Pillow warns above its own limit, which is higher than ours; we refuse below.
-            warnings.simplefilter("ignore", Image.DecompressionBombWarning)
-            with Image.open(io.BytesIO(data)) as image:
-                width, height = image.size
-    except Image.DecompressionBombError:
-        raise ImageRefused(ImageRefusedReason.TOO_MANY_PIXELS) from None
-    except (UnidentifiedImageError, OSError, ValueError, SyntaxError):
-        raise ImageRefused(ImageRefusedReason.DECODE_FAILED) from None
-    if width * height > MAX_PIXELS:
+    header = read_header(data)
+    cap = MAX_WEBP_PIXELS if header.kind == "WEBP" else MAX_PIXELS
+    if header.width * header.height > cap:
         raise ImageRefused(ImageRefusedReason.TOO_MANY_PIXELS)
-    return width, height
+    return header
 
 
 def reencode(data: bytes, size: Literal["thumb", "detail"]) -> EncodedImage:
     """Decode ``data`` and produce the hub's own bounded picture (see the module text)."""
-    check_dimensions(data)
+    header = check_dimensions(data)
     edge = SIZES[size]
     try:
-        with Image.open(io.BytesIO(data)) as source:
+        # ``formats``: only the reader of the type that was checked may touch the file.
+        with Image.open(io.BytesIO(data), formats=(header.kind,)) as source:
+            if source.width * source.height > MAX_PIXELS:
+                raise ImageRefused(ImageRefusedReason.TOO_MANY_PIXELS)
             has_alpha = source.mode in ("RGBA", "LA", "PA") or "transparency" in source.info
             target = "RGBA" if has_alpha else "RGB"
             # Memory: scale first, turn and convert the small picture. A full-size copy of a

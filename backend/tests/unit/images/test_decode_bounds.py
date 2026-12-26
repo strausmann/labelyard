@@ -21,7 +21,7 @@ import app.images.service as service_module
 import pytest
 from app.images.cache import ImageCache
 from app.images.encode import EncodedImage
-from app.images.errors import ImageBusy
+from app.images.errors import ImageBusy, ImageRefused, ImageRefusedReason, ImageUpstreamFailed
 from app.images.fetch import FetchedImage
 from app.images.service import ImageService
 from app.images.source import ImageSource, ImageTarget, UpstreamImage
@@ -216,3 +216,36 @@ async def test_close_ends_the_decoder(tmp_path: Path, slow: SlowEncode) -> None:
     assert (service.decoder.waiting, service.decoder.waiting_bytes) == (0, 0)
     with pytest.raises(RuntimeError):
         service.decoder._executor.submit(int)
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("purged", [False, True], ids=["kept", "purged"])
+async def test_a_refusal_that_comes_after_the_deadline_is_still_remembered(
+    tmp_path: Path, slow: SlowEncode, monkeypatch: pytest.MonkeyPatch, purged: bool
+) -> None:
+    """Else a slow picture that is refused is fetched and decoded again on every view."""
+    calls: list[int] = []
+    release = threading.Event()
+
+    def refusing(data: bytes, size: str) -> EncodedImage:
+        calls.append(1)
+        release.wait(10)
+        raise ImageRefused(ImageRefusedReason.DECODE_FAILED)
+
+    monkeypatch.setattr(service_module, "reencode", refusing)
+    monkeypatch.setattr(service_module, "IMAGE_DEADLINE_S", 0.1)
+    plugin = Plugin()
+    service = make_service(tmp_path, plugin)
+    with pytest.raises(ImageUpstreamFailed):
+        await service.image("fakeapp", "1", "thumb")
+    if purged:  # the operator changed something meanwhile: nothing old is kept
+        plugin.image_target = lambda: ImageTarget("http://up.test", "new", lambda: {})  # type: ignore[method-assign]
+        await service.purge("fakeapp")
+    release.set()
+    await settle(lambda: not service.decoder._slot.locked())
+    monkeypatch.setattr(service_module, "IMAGE_DEADLINE_S", 15.0)
+
+    with pytest.raises(ImageRefused):
+        await service.image("fakeapp", "1", "thumb")
+
+    assert len(calls) == (2 if purged else 1)

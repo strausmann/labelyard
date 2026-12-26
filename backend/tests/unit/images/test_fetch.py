@@ -48,7 +48,7 @@ from cryptography.x509.oid import NameOID
 from PIL import Image
 
 from tests.helpers.loopback_http import Handler, LoopbackHTTP, ServedRequest, ServedResponse
-from tests.unit.images import _samples
+from tests.unit.images import _crafted, _samples
 
 JPEG = _samples.jpeg()
 
@@ -538,6 +538,34 @@ async def test_pixel_cap_refused_before_decode(monkeypatch: pytest.MonkeyPatch) 
         exc = await refused(fetch_image(target(f"http://127.0.0.1:{s.port}"), "a.jpg"))
     assert exc.reason is ImageRefusedReason.TOO_MANY_PIXELS
     assert decoded == []
+
+
+@pytest.mark.parametrize(
+    ("data", "content_type"),
+    [
+        (_crafted.png(*[_crafted.inflating_chunk(b"iCCP")] * 40), "image/png"),
+        (_crafted.png(*[_crafted.inflating_chunk(b"zTXt")] * 40), "image/png"),
+        (b"\xff\xd8" + _crafted.jpeg_segment(0xE3, b"") * 2000 + JPEG[2:], "image/jpeg"),
+        (_crafted.webp_with_chunks(_samples.webp(), 10_000), "image/webp"),
+    ],
+    ids=["png-profiles", "png-texts", "jpeg-segments", "webp-chunks"],
+)
+async def test_a_fetched_picture_is_judged_without_pillow(
+    data: bytes, content_type: str, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """The fetch runs on the event loop: Pillow, which inflates header chunks, never does."""
+    opened: list[int] = []
+    real = Image.open
+
+    def counting(*args: object, **kwargs: object) -> object:
+        opened.append(1)
+        return real(*args, **kwargs)  # type: ignore[arg-type]
+
+    monkeypatch.setattr(Image, "open", counting)
+    async with LoopbackHTTP(lambda _: image_response(data, content_type)) as s:
+        exc = await refused(fetch_image(target(f"http://127.0.0.1:{s.port}"), "a.jpg"))
+    assert exc.reason.value == "crowded_header"
+    assert opened == []
 
 
 async def test_decode_failure_refused() -> None:
