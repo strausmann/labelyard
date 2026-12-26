@@ -165,7 +165,9 @@ async def test_list_sheets_filters_and_order(ready, printer, reader, admin):
     assert set(rows[0]) == {
         "code", "type_key", "type_label", "version", "label_w", "label_h", "total", "used",
         "reserved", "unconfirmed", "free", "state", "last_used_at", "back_side_missing",
+        "created_by",
     }  # fmt: skip
+    assert rows[0]["created_by"] is None  # #473: named to admins only
     assert "cells" not in rows[0]
 
     def codes(resp) -> list[str]:

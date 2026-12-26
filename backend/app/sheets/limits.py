@@ -18,9 +18,11 @@ DEFAULT_MAX_ACTIVE: Final = 1000
 """Default of ``sheets.max_active``: active sheets per hub."""
 DEFAULT_MAX_ACTIVE_PER_TYPE: Final = 200
 """Default of ``sheets.max_active_per_type``: active sheets per sheet type."""
-KEY_SHARE_PERCENT = 40
+KEY_SHARE_PERCENT = 80
 """The most of either cap that one API key below admin scope holds as active sheets it created
-(#473): two such keys still leave a fifth of each cap for people signed in on the page."""
+(#473): one key always leaves a fifth of each cap for people and other keys. Nothing clears a
+used-up sheet, so the share fills over months of ordinary use: a smaller one would stop a home
+with one Grocy key long before the hub is full. Two keys together can fill a cap."""
 
 
 def key_share(cap: int) -> int:

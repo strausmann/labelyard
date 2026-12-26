@@ -70,8 +70,8 @@ async def test_a_grocy_label_cannot_open_a_sheet_beyond_the_keys_share(
     _tape_backend: MockPrinterBackend,
 ) -> None:
     async with running(_tape_backend) as rig:
-        await _caps(rig, hub=5)  # share: 2
-        for _ in range(2):
+        await _caps(rig, hub=5)  # share: 4
+        for _ in range(4):
             assert await _new_sheet(rig) == 201
         # Fill the two open sheets out of the way: the label then needs a new one.
         async with _factory()() as s:
@@ -85,8 +85,9 @@ async def test_a_grocy_label_cannot_open_a_sheet_beyond_the_keys_share(
 
         assert resp.status_code == 202, resp.text
         row = await page_ends(resp.json()["job_id"], "failed")
-        assert (row.error or "").startswith("sheet_limit_reached:"), row.error
-        assert await _sheets() == 2
+        assert (row.error or "").startswith("sheet_key_limit_reached:"), row.error
+        assert (row.result or {}).get("error_detail") == {"held": 4, "cap": 4, "scope": "key"}
+        assert await _sheets() == 4
         assert await _grocy_cells() == []
         assert rig.print_jobs() == 0
 
@@ -108,7 +109,7 @@ async def test_sheets_a_grocy_label_opens_count_for_its_key(
     _tape_backend: MockPrinterBackend,
 ) -> None:
     async with running(_tape_backend) as rig:
-        await _caps(rig, hub=3)  # share: 1
+        await _caps(rig, hub=2)  # share: 1
 
         first = await rig.post()
         assert first.status_code == 202, first.text
@@ -126,7 +127,7 @@ async def test_the_key_is_judged_when_the_sheet_is_created(
 ) -> None:
     """A key deleted between the request and the sheet stays held; one made admin is not."""
     async with running(_tape_backend) as rig:
-        await _caps(rig, hub=3)  # share: 1
+        await _caps(rig, hub=2)  # share: 1
         assert await _new_sheet(rig) == 201
         await _fill_all(rig)
         key_id: UUID = (await _key_row(rig)).id
@@ -149,7 +150,7 @@ async def test_the_key_is_judged_when_the_sheet_is_created(
             assert await _sheets() == 2
         else:
             row = await page_ends(resp.json()["job_id"], "failed")
-            assert (row.error or "").startswith("sheet_limit_reached:"), row.error
+            assert (row.error or "").startswith("sheet_key_limit_reached:"), row.error
             assert await _sheets() == 1
 
 

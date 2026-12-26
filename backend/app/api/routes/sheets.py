@@ -11,6 +11,7 @@ to the existing error shape. ``GET /sheets/next-code`` is declared before ``/{co
 
 from __future__ import annotations
 
+from collections.abc import Sequence
 from typing import Annotated, Any, Literal
 from uuid import UUID
 
@@ -27,7 +28,7 @@ from app.db import engine as db_engine
 from app.db.session import get_session
 from app.integrations.links import cell_link_for, preview_label_data, redact_label_data
 from app.models.printer import is_page_printer
-from app.models.sheet import SheetCell, SheetType
+from app.models.sheet import Sheet, SheetCell, SheetType
 from app.printer_backends.exceptions import ContentTypeDataMismatchError
 from app.schemas.sheets import (
     CellHitRead,
@@ -49,6 +50,8 @@ from app.schemas.sheets import (
     SheetBackPrint,
     SheetCreate,
     SheetCreated,
+    SheetCreator,
+    SheetCreatorCount,
     SheetRead,
     SheetSummary,
 )
@@ -184,8 +187,39 @@ def _read(detail: ss.SheetDetail) -> SheetRead:
     )
 
 
-def _created(detail: ss.SheetDetail, job_id: UUID | None) -> SheetCreated:
-    return SheetCreated(**dict(_read(detail)), job_id=job_id)
+async def _creators(
+    session: AsyncSession, auth: AuthContext, sheets: Sequence[Sheet]
+) -> dict[str, SheetCreator]:
+    """Who created ``sheets``, by stored author; empty below admin scope (#473)."""
+    if auth.scope != "admin":
+        return {}
+    found = await ss.creators_of(session, [s.created_by for s in sheets])
+    return {a: SheetCreator(id=c.id, kind=c.kind, name=c.name) for a, c in found.items()}
+
+
+async def _answer(session: AsyncSession, auth: AuthContext, detail: ss.SheetDetail) -> SheetRead:
+    """One sheet as ``auth`` may see it."""
+    read = _read(detail)
+    creators = await _creators(session, auth, [detail.sheet])
+    read.created_by = creators.get(detail.sheet.created_by or "")
+    return read
+
+
+async def _created(
+    session: AsyncSession, auth: AuthContext, detail: ss.SheetDetail, job_id: UUID | None
+) -> SheetCreated:
+    return SheetCreated(**dict(await _answer(session, auth, detail)), job_id=job_id)
+
+
+def _need_admin(auth: AuthContext) -> None:
+    if auth.scope != "admin":
+        raise HTTPException(
+            status_code=status.HTTP_403_FORBIDDEN,
+            detail={
+                "error_code": "insufficient_scope",
+                "error_message": "Who created a sheet is for the 'admin' scope.",
+            },
+        )
 
 
 _LIST_HEADERS: dict[str, Any] = {
@@ -219,15 +253,18 @@ _LIST_HEADERS: dict[str, Any] = {
         "active sheets whose code on the back is not confirmed yet. Each page is a snapshot at its "
         "own request: a sheet that changes between two requests can move to another page, so a "
         "client that reads every page de-duplicates by `code`. Sheets carry no printer "
-        "restriction (OC-37)."
+        "restriction (OC-37). `created_by` needs the admin scope."
     ),
-    responses={200: {"headers": _LIST_HEADERS}},
+    responses={
+        200: {"headers": _LIST_HEADERS},
+        403: {"description": "`created_by` without the admin scope (`insufficient_scope`)."},
+    },
 )
 async def list_sheets(
     request: Request,
     response: Response,
     session: SessionDep,
-    _auth: ReadDep,
+    auth: ReadDep,
     type_key: Annotated[
         str | None, Query(alias="type", max_length=64, description="Sheet type key.")
     ] = None,
@@ -240,9 +277,15 @@ async def list_sheets(
     hide_used_up: Annotated[
         bool, Query(description="Leave out active sheets without a free cell.")
     ] = False,
+    created_by: Annotated[
+        str | None,
+        Query(max_length=400, description="Only one creator's sheets (`created_by.id`); admin."),
+    ] = None,
     limit: Annotated[int, Query(ge=1, le=LIST_PAGE_MAX)] = LIST_PAGE_MAX,
     offset: Annotated[int, Query(ge=0, le=1_000_000)] = 0,
 ) -> list[SheetSummary]:
+    if created_by is not None:
+        _need_admin(auth)
     with mapped():
         page = await ss.list_sheets(
             session,
@@ -252,13 +295,35 @@ async def list_sheets(
             q=q,
             back_missing=back_missing,
             hide_used_up=hide_used_up,
+            created_by=created_by,
             limit=limit,
             offset=offset,
         )
     response.headers.update(next_link(request, limit=limit, offset=offset, has_more=page.has_more))
     if page.used_up_hidden is not None:
         response.headers["X-Used-Up-Hidden"] = str(page.used_up_hidden)
-    return [_summary(r) for r in page.rows]
+    creators = await _creators(session, auth, [r.sheet for r in page.rows])
+    rows: list[SheetSummary] = []
+    for r in page.rows:
+        summary = _summary(r)
+        summary.created_by = creators.get(r.sheet.created_by or "")
+        rows.append(summary)
+    return rows
+
+
+@router.get(
+    "/api/v1/sheets/creators",
+    response_model=list[SheetCreatorCount],
+    summary="Who holds active sheets",
+    description=(
+        "Each creator of an active sheet with how many it holds, the most first: the options of "
+        "the list's `created_by` filter. An API key is named by its name. Needs admin scope."
+    ),
+    responses={403: {"description": "Not an admin key."}},
+)
+async def sheet_creators(session: SessionDep, _auth: AdminDep) -> list[SheetCreatorCount]:
+    found = await ss.list_creators(session)
+    return [SheetCreatorCount(id=c.id, kind=c.kind, name=c.name, active=n) for c, n in found]
 
 
 @router.post(
@@ -367,9 +432,9 @@ async def margin_check(
     summary="One sheet with all cells that are not free (discarded sheets too)",
     responses=_NOT_FOUND,
 )
-async def get_sheet(code: CodePath, session: SessionDep, _auth: ReadDep) -> SheetRead:
+async def get_sheet(code: CodePath, session: SessionDep, auth: ReadDep) -> SheetRead:
     with mapped():
-        return _read(await ss.get_sheet(session, code))
+        return await _answer(session, auth, await ss.get_sheet(session, code))
 
 
 CellPath = Annotated[int, Path(ge=1, le=10_000, description="Cell number, 1-based.")]
@@ -581,7 +646,7 @@ async def create_sheet(
             bus=_bus(request),
             api_key_id=auth.api_key_id,
         )
-        return _created(await ss.get_sheet(session, sheet.code), None)
+        return await _created(session, auth, await ss.get_sheet(session, sheet.code), None)
 
 
 async def _check_paperless_printer(
@@ -650,7 +715,7 @@ async def _create_with_back_side(
             source_ip=auth.ip,
             bus=_bus(request),
         )
-        return _created(await ss.get_sheet(session, code), job_id)
+        return await _created(session, auth, await ss.get_sheet(session, code), job_id)
 
 
 async def _create_with_id_cell(
@@ -684,7 +749,7 @@ async def _create_with_id_cell(
             language=_language(request),
             bus=_bus(request),
         )
-        return _created(await ss.get_sheet(session, code), job_id)
+        return await _created(session, auth, await ss.get_sheet(session, code), job_id)
 
 
 @router.post(
@@ -766,7 +831,7 @@ async def confirm_back_side(
 ) -> SheetRead:
     with mapped():
         detail = await ss.confirm_back_side(session, code, actor=actor(auth), bus=_bus(request))
-    return _read(detail)
+    return await _answer(session, auth, detail)
 
 
 @router.post(
@@ -839,7 +904,7 @@ async def discard_sheet(
 ) -> SheetRead:
     with mapped():
         await ss.discard_sheet(session, code, actor=actor(auth), bus=_bus(request))
-        return _read(await ss.get_sheet(session, code))
+        return await _answer(session, auth, await ss.get_sheet(session, code))
 
 
 @router.post(
@@ -859,7 +924,7 @@ async def mark_cells(
             actor=actor(auth),
             bus=_bus(request),
         )
-    return _read(detail)
+    return await _answer(session, auth, detail)
 
 
 @router.post(
@@ -875,7 +940,7 @@ async def unmark_cells(
         detail = await ss.unmark_cells(
             session, code, body.cells, actor=actor(auth), bus=_bus(request)
         )
-    return _read(detail)
+    return await _answer(session, auth, detail)
 
 
 @router.post(
@@ -891,7 +956,7 @@ async def resolve_cells(
         detail = await ss.resolve_cells(
             session, code, body.cells, body.outcome, actor=actor(auth), bus=_bus(request)
         )
-    return _read(detail)
+    return await _answer(session, auth, detail)
 
 
 @router.post(
@@ -924,7 +989,7 @@ async def resolve_all_cells(
             actor=actor(auth),
             bus=_bus(request),
         )
-    return _read(detail)
+    return await _answer(session, auth, detail)
 
 
 @router.get(

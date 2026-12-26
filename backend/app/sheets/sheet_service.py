@@ -16,7 +16,7 @@ version (D14), never of the type's current one.
 from __future__ import annotations
 
 import logging
-from collections.abc import Sequence
+from collections.abc import Iterable, Sequence
 from dataclasses import dataclass, field
 from datetime import UTC, datetime, timedelta
 from typing import Literal
@@ -44,6 +44,7 @@ from app.sheets.errors import (
     NoUnconfirmedCellsError,
     SheetBusyError,
     SheetDiscardedError,
+    SheetKeyLimitReachedError,
     SheetLimitReachedError,
     SheetNotFoundError,
     SheetTypeArchivedError,
@@ -116,6 +117,39 @@ class CellHit:
     state: str
     purpose: str | None
     updated_at: datetime
+
+
+@dataclass(frozen=True)
+class Creator:
+    """Who created a sheet, for an admin who looks for what fills a key's share (#473)."""
+
+    id: str  # the stored author: what the list's ``created_by`` filter takes
+    kind: Literal["key", "other"]
+    name: str | None  # the key's name (``None``: deleted), else the person or part of the hub
+
+
+async def creators_of(session: AsyncSession, authors: Iterable[str | None]) -> dict[str, Creator]:
+    """``authors`` (stored values) as creators, by stored value; a key only ever by its name."""
+    stored = sorted({a for a in authors if a is not None})
+    keys: dict[str, UUID] = {}
+    for author in stored:
+        key_id = owner_key_of(author) if author.startswith(KEY_ACTOR_PREFIX) else None
+        if key_id is not None:
+            keys[author] = UUID(key_id)
+    names = await repo.key_names(session, sorted(set(keys.values())))
+    return {
+        a: Creator(a, "key", names.get(keys[a]))
+        if a in keys
+        else Creator(a, "other", a.removeprefix("user:"))
+        for a in stored
+    }
+
+
+async def list_creators(session: AsyncSession) -> list[tuple[Creator, int]]:
+    """Who holds active sheets, with how many, the most first."""
+    counts = await repo.active_by_creator(session)
+    creators = await creators_of(session, [a for a, _ in counts])
+    return [(creators[a], n) for a, n in counts]
 
 
 def _now() -> datetime:
@@ -282,9 +316,11 @@ class NewSheetBatch:
         self._active_hub: int | None = None
         self._active_by_type: dict[UUID, int] = {}
         # The same counts for the sheets one key created, when the author is held to a share
-        # (#473); ``None`` for the key id means the whole hub.
+        # (#473); ``None`` for the type means the whole hub. ``_added_by_key`` is what this
+        # batch added on top of them: a refusal rolls those back.
         self._held: dict[str, bool] = {}
         self._active_by_key: dict[tuple[str, UUID | None], int] = {}
+        self._added_by_key: dict[tuple[str, UUID | None], int] = {}
 
     async def _type(self, type_key: str) -> SheetType:
         t = self._types.get(type_key)
@@ -355,10 +391,11 @@ class NewSheetBatch:
                 have = await repo.count_active(self._session, type_id, created_by=actor)
                 self._active_by_key[(actor, type_id)] = have
             share = limits.key_share(total)
-            if have >= share:
-                raise SheetLimitReachedError(share, scope)
+            if have + self._added_by_key.get((actor, type_id), 0) >= share:
+                raise SheetKeyLimitReachedError(have, share, scope)
         for type_id in (None, t.id):
-            self._active_by_key[(actor, type_id)] += 1
+            added = self._added_by_key.get((actor, type_id), 0)
+            self._added_by_key[(actor, type_id)] = added + 1
 
     async def _check_caps(self, t: SheetType, actor: str) -> None:
         """Refuse a sheet over ``sheets.max_active`` or ``sheets.max_active_per_type`` (#204),
@@ -727,6 +764,7 @@ async def list_sheets(
     q: str | None = None,
     back_missing: bool = False,
     hide_used_up: bool = False,
+    created_by: str | None = None,
     limit: int = limits.LIST_PAGE_MAX,
     offset: int = 0,
 ) -> SheetListPage:
@@ -750,6 +788,7 @@ async def list_sheets(
         q=q or None,
         back_missing=back_missing,
         hide_used_up=hide_used_up,
+        created_by=created_by,
     )
     raw, has_more = await repo.list_page(
         session, f, free_at_least=free_at_least or 0, limit=limit, offset=offset

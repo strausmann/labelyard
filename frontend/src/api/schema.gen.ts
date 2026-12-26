@@ -2429,7 +2429,7 @@ export interface paths {
         };
         /**
          * List sheets
-         * @description At most `limit` sheets (default and largest 500) in the order: sheets with at least `free_at_least` free cells first, then the most free, then by code. When more match, the `Link` header names the next page (`rel="next"`); the body stays a list. Every filter is applied before the page is cut, so a page is never thinned out. `state=full` and `hide_used_up` look at active sheets without a free cell; `back_missing` keeps active sheets whose code on the back is not confirmed yet. Each page is a snapshot at its own request: a sheet that changes between two requests can move to another page, so a client that reads every page de-duplicates by `code`. Sheets carry no printer restriction (OC-37).
+         * @description At most `limit` sheets (default and largest 500) in the order: sheets with at least `free_at_least` free cells first, then the most free, then by code. When more match, the `Link` header names the next page (`rel="next"`); the body stays a list. Every filter is applied before the page is cut, so a page is never thinned out. `state=full` and `hide_used_up` look at active sheets without a free cell; `back_missing` keeps active sheets whose code on the back is not confirmed yet. Each page is a snapshot at its own request: a sheet that changes between two requests can move to another page, so a client that reads every page de-duplicates by `code`. Sheets carry no printer restriction (OC-37). `created_by` needs the admin scope.
          */
         get: operations["list_sheets_api_v1_sheets_get"];
         put?: never;
@@ -2438,6 +2438,26 @@ export interface paths {
          * @description `id_placement` `margin` (the default) and `manual` only store the sheet. `cell` also reserves a cell for the sheet ID label (`id_cell` or the type's while it is free, else the first free one) and queues an ID-only job on the named page printer; `job_id` names it. If the job cannot be queued, the sheet stays without a reservation and the ID goes onto the next job; the error names the sheet in `error_detail.sheet_code`. `back_side` creates the sheet and queues the job that prints its code on the back of the liner (`job_id`); the code counts as printed only after `POST /api/v1/sheets/{code}/back-side/confirm`. If that job cannot be queued, the sheet stays and the error names it the same way.
          */
         post: operations["create_sheet_api_v1_sheets_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/sheets/creators": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Who holds active sheets
+         * @description Each creator of an active sheet with how many it holds, the most first: the options of the list's `created_by` filter. An API key is named by its name. Needs admin scope.
+         */
+        get: operations["sheet_creators_api_v1_sheets_creators_get"];
+        put?: never;
+        post?: never;
         delete?: never;
         options?: never;
         head?: never;
@@ -8031,6 +8051,8 @@ export interface components {
             cells: components["schemas"]["CellRead"][];
             /** Code */
             code: string;
+            /** @description Who created the sheet. For admin callers only; `null` for everyone else and for a sheet without a recorded creator. */
+            created_by?: components["schemas"]["SheetCreator"] | null;
             /** Discarded At */
             discarded_at: string | null;
             /**
@@ -8081,6 +8103,52 @@ export interface components {
             used: number;
             /** Version */
             version: number;
+        };
+        /**
+         * SheetCreator
+         * @description Who created a sheet; told to admins only (#473).
+         */
+        SheetCreator: {
+            /**
+             * Id
+             * @description The value the `created_by` filter of the sheet list takes.
+             */
+            id: string;
+            /**
+             * Kind
+             * @description `key`: an API key; `other`: a signed-in person or a part of the hub.
+             * @enum {string}
+             */
+            kind: "key" | "other";
+            /**
+             * Name
+             * @description The key's name (`null`: the key was deleted), else the person or source.
+             */
+            name: string | null;
+        };
+        /** SheetCreatorCount */
+        SheetCreatorCount: {
+            /**
+             * Active
+             * @description Active sheets this creator holds, used-up ones included.
+             */
+            active: number;
+            /**
+             * Id
+             * @description The value the `created_by` filter of the sheet list takes.
+             */
+            id: string;
+            /**
+             * Kind
+             * @description `key`: an API key; `other`: a signed-in person or a part of the hub.
+             * @enum {string}
+             */
+            kind: "key" | "other";
+            /**
+             * Name
+             * @description The key's name (`null`: the key was deleted), else the person or source.
+             */
+            name: string | null;
         };
         /**
          * SheetItem
@@ -8219,6 +8287,8 @@ export interface components {
             cells: components["schemas"]["CellRead"][];
             /** Code */
             code: string;
+            /** @description Who created the sheet. For admin callers only; `null` for everyone else and for a sheet without a recorded creator. */
+            created_by?: components["schemas"]["SheetCreator"] | null;
             /** Discarded At */
             discarded_at: string | null;
             /**
@@ -8274,6 +8344,8 @@ export interface components {
             back_side_missing: boolean;
             /** Code */
             code: string;
+            /** @description Who created the sheet. For admin callers only; `null` for everyone else and for a sheet without a recorded creator. */
+            created_by?: components["schemas"]["SheetCreator"] | null;
             /** Free */
             free: number;
             /** Label H */
@@ -16291,6 +16363,8 @@ export interface operations {
                 back_missing?: boolean;
                 /** @description Leave out active sheets without a free cell. */
                 hide_used_up?: boolean;
+                /** @description Only one creator's sheets (`created_by.id`); admin. */
+                created_by?: string | null;
                 limit?: number;
                 offset?: number;
             };
@@ -16311,6 +16385,15 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["SheetSummary"][];
+                };
+            };
+            /** @description `created_by` without the admin scope (`insufficient_scope`). */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SheetApiErrorResponse"];
                 };
             };
             /** @description Validation Error */
@@ -16384,6 +16467,35 @@ export interface operations {
             };
             /** @description The ID-only job was queued only partly (`print_interrupted`). */
             502: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SheetApiErrorResponse"];
+                };
+            };
+        };
+    };
+    sheet_creators_api_v1_sheets_creators_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SheetCreatorCount"][];
+                };
+            };
+            /** @description Not an admin key. */
+            403: {
                 headers: {
                     [name: string]: unknown;
                 };

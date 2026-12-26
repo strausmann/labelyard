@@ -48,6 +48,8 @@ export type NextCode = Schemas["NextCode"];
 export type MarginCheck = Schemas["MarginCheckRead"];
 export type MarkedCellIn = Schemas["MarkedCellIn"];
 export type CellLabelRead = Schemas["CellLabelRead"];
+export type SheetCreator = Schemas["SheetCreator"];
+export type SheetCreatorCount = Schemas["SheetCreatorCount"];
 
 export interface SheetFilters {
   type?: string;
@@ -56,6 +58,7 @@ export interface SheetFilters {
   q?: string;
   back_missing?: boolean;
   hide_used_up?: boolean;
+  created_by?: string | undefined;
 }
 
 /** `GET /api/v1/sheets` answers at most this many sheets per request, with `Link` to the next page (D31). */
@@ -104,6 +107,14 @@ export const useSheetsPage = (filters: SheetFilters = {}) =>
       const hidden = Number(headers.get("X-Used-Up-Hidden") ?? "0");
       return { rows: data ?? [], more: nextLink(headers) !== null, usedUpHidden: Number.isFinite(hidden) ? hidden : 0 };
     },
+  });
+
+/** Who holds active sheets (admin only, #473). Under the list's key: a write that changes the list changes this. */
+export const useSheetCreators = (enabled: boolean) =>
+  useQuery({
+    queryKey: sheetsKey({ creators: true }),
+    queryFn: () => apiFetch<SheetCreatorCount[]>("/api/v1/sheets/creators"),
+    enabled,
   });
 
 export type PurgeRequest = Schemas["PurgeRequest"];

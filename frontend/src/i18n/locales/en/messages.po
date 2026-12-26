@@ -1765,6 +1765,10 @@ msgstr "Any tray"
 msgid "Any vendor"
 msgstr "Any vendor"
 
+#: src/features/sheets/SheetsPage.tsx
+msgid "Anyone"
+msgstr "Anyone"
+
 #: src/features/settings/System.tsx
 msgid "API documentation"
 msgstr "API documentation"
@@ -3027,6 +3031,22 @@ msgstr "Create the key under <0>Access and keys</0>."
 msgid "Create type"
 msgstr "Create type"
 
+#: src/features/sheets/SheetsPage.tsx
+msgid "Created by"
+msgstr "Created by"
+
+#: src/features/sheets/creator.ts
+msgid "Created by {name}"
+msgstr "Created by {name}"
+
+#: src/features/sheets/creator.ts
+msgid "Created by a deleted key"
+msgstr "Created by a deleted key"
+
+#: src/features/sheets/creator.ts
+msgid "Created by key “{name}”"
+msgstr "Created by key “{name}”"
+
 #. placeholder {0}: result.key
 #: src/features/archive/ImportDialog.tsx
 msgid "Created the type {0} as a new key."
@@ -3148,6 +3168,10 @@ msgstr "Delete type"
 #: src/features/inbox/InboxLine.tsx
 msgid "Deleted at source"
 msgstr "Deleted at source"
+
+#: src/features/sheets/creator.ts
+msgid "Deleted key"
+msgstr "Deleted key"
 
 #: src/features/sheets/PurgeDialog.tsx
 msgid "Deletes discarded sheets with their cells for good. Their codes are never given out again; jobs that printed on them stay in the history."
@@ -4671,6 +4695,10 @@ msgstr "Kept, as they no longer match: {keptCodes}"
 #: src/features/settings/webhooklog/WebhookCallDetail.tsx
 msgid "Key"
 msgstr "Key"
+
+#: src/features/sheets/creator.ts
+msgid "Key “{name}”"
+msgstr "Key “{name}”"
 
 #: src/features/settings/integrations/SpoolmanAuthFields.tsx
 msgid "Key header"
@@ -10229,6 +10257,10 @@ msgstr "The hub got no answer from {0} on port {1}. Check the address in the pri
 msgid "The hub has no printer yet. These steps take a few minutes; the panel goes away once a printer is added."
 msgstr "The hub has no printer yet. These steps take a few minutes; the panel goes away once a printer is added."
 
+#: src/features/sheets/limitText.ts
+msgid "The hub is at its limit of {cap} active sheets. Used-up sheets count too. An admin can discard sheets or raise the limit."
+msgstr "The hub is at its limit of {cap} active sheets. Used-up sheets count too. An admin can discard sheets or raise the limit."
+
 #: src/features/sheets/CellPanel.tsx
 msgid "The hub is busy drawing other labels."
 msgstr "The hub is busy drawing other labels."
@@ -10524,6 +10556,10 @@ msgstr "The licence list of the server is not included in this build."
 #: src/features/about/DependencyLicences.tsx
 msgid "The licence list of the web app is not included in this build."
 msgstr "The licence list of the web app is not included in this build."
+
+#: src/features/sheets/limitText.ts
+msgid "The limit of active sheets is reached. Used-up sheets count too. An admin can discard sheets or raise the limit."
+msgstr "The limit of active sheets is reached. Used-up sheets count too. An admin can discard sheets or raise the limit."
 
 #: src/features/lookup/LabelSources.tsx
 msgid "The link {appName} opens"
@@ -11596,6 +11632,18 @@ msgstr "Third-party software"
 msgid "This address points to the hub's own machine (localhost), which Grocy's server cannot reach. Replace the part before /api/v1/ with an address Grocy reaches: the hub's address in your network, or its container name when both run in the same Docker network."
 msgstr "This address points to the hub's own machine (localhost), which Grocy's server cannot reach. Replace the part before /api/v1/ with an address Grocy reaches: the hub's address in your network, or its container name when both run in the same Docker network."
 
+#: src/features/sheets/limitText.ts
+msgid "This API key holds {held} active sheets and may hold {cap}. Used-up sheets count too. An admin can discard some of them or raise the limit."
+msgstr "This API key holds {held} active sheets and may hold {cap}. Used-up sheets count too. An admin can discard some of them or raise the limit."
+
+#: src/features/sheets/limitText.ts
+msgid "This API key holds {held} active sheets of this sheet type and may hold {cap}. Used-up sheets count too. An admin can discard some of them or raise the limit."
+msgstr "This API key holds {held} active sheets of this sheet type and may hold {cap}. Used-up sheets count too. An admin can discard some of them or raise the limit."
+
+#: src/features/sheets/limitText.ts
+msgid "This API key holds as many active sheets as it may. Used-up sheets count too. An admin can discard some of them or raise the limit."
+msgstr "This API key holds as many active sheets as it may. Used-up sheets count too. An admin can discard some of them or raise the limit."
+
 #: src/features/inbox/errors.ts
 msgid "This app is not set up in the hub."
 msgstr "This app is not set up in the hub."
@@ -11975,6 +12023,10 @@ msgstr "This sheet type is archived. Choose another one."
 #: src/features/sheets/print/SheetChoice.tsx
 msgid "This sheet type is archived. It offers no new sheets, but the sheets you have keep printing."
 msgstr "This sheet type is archived. It offers no new sheets, but the sheets you have keep printing."
+
+#: src/features/sheets/limitText.ts
+msgid "This sheet type is at its limit of {cap} active sheets. Used-up sheets count too. An admin can discard sheets or raise the limit."
+msgstr "This sheet type is at its limit of {cap} active sheets. Used-up sheets count too. An admin can discard sheets or raise the limit."
 
 #: src/features/calibration/CheckPrintDialog.tsx
 msgid "This sheet type leaves no room for the page codes on this printer; the margin text names the run."

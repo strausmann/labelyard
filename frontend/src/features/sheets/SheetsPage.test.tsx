@@ -56,6 +56,47 @@ function setup(rows = ALL, extra: Record<string, unknown> = {}, link?: string) {
 const sheetCalls = (calls: Call[]) => calls.filter((c) => c.method === "GET" && c.path === "/api/v1/sheets");
 const rowOf = (code: string) => screen.getByRole("link", { name: code }).closest("[role=row]") as HTMLElement;
 
+describe("who created a sheet (#473)", () => {
+  const ADMIN_SESSION = { ...SIGNED_IN, scope: "admin" as const };
+  const GROCY = { id: "key:00000000-0000-4000-8000-000000000001", kind: "key" as const, name: "grocy" };
+  const CREATORS = [
+    { ...GROCY, active: 160 },
+    { id: "key:00000000-0000-4000-8000-000000000002", kind: "key" as const, name: null, active: 3 },
+    { id: "person@example.invalid", kind: "other" as const, name: "person@example.invalid", active: 1 },
+  ];
+  const rows = [sheetSummary("L4736-0001", { created_by: GROCY }), sheetSummary("L4736-0002", { used: 48, free: 0, created_by: GROCY })];
+  const creatorCalls = (calls: Call[]) => calls.filter((c) => c.path === "/api/v1/sheets/creators");
+
+  it("an admin sees each sheet's creator and filters by it, used-up sheets included", async () => {
+    const { calls } = setup(rows, { "GET /api/v1/sheets/creators": CREATORS });
+    const { router } = await renderApp({ path: "/sheets", session: ADMIN_SESSION });
+    await screen.findByRole("link", { name: "L4736-0001" });
+    expect(within(rowOf("L4736-0001")).getByText("Created by key “grocy”")).toBeVisible();
+
+    await userEvent.click(screen.getByRole("button", { name: /Created by/ }));
+    expect(screen.getByRole("option", { name: "Deleted key (3)" })).toBeVisible();
+    expect(screen.getByRole("option", { name: "person@example.invalid (1)" })).toBeVisible();
+    await userEvent.click(screen.getByRole("option", { name: "Key “grocy” (160)" }));
+
+    // The sheets that fill a share are mostly used up: the filter shows them.
+    await screen.findByRole("link", { name: "L4736-0002" });
+    const params = new URLSearchParams(sheetCalls(calls).at(-1)!.search);
+    expect(params.get("created_by")).toBe(GROCY.id);
+    expect(params.has("hide_used_up")).toBe(false);
+    expect(router.state.location.search.creator).toBe(GROCY.id);
+  });
+
+  it("below admin there is no creator filter and none is asked or sent", async () => {
+    const { calls } = setup(ALL);
+    await renderApp({ path: `/sheets?creator=${encodeURIComponent(GROCY.id)}`, session: PRINT_SESSION });
+    await screen.findByRole("link", { name: "L4736-0001" });
+    expect(screen.queryByRole("button", { name: /Created by/ })).toBeNull();
+    expect(screen.queryByText(/^Created by/)).toBeNull();
+    expect(creatorCalls(calls)).toHaveLength(0);
+    for (const call of sheetCalls(calls)) expect(new URLSearchParams(call.search).has("created_by")).toBe(false);
+  });
+});
+
 describe("the type filter in the address", () => {
   it("unknown type is dropped from the address", async () => {
     setup();

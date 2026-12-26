@@ -72,6 +72,19 @@ Einen Bogen zu verwerfen braucht seit 1.5.x `admin`; vorher konnte das ein `prin
 
 Eine fehlgeschlagene Bogenseite noch einmal zu versuchen (`POST /api/v1/jobs/{id}/retry`) druckt die gespeicherten Zellen so, wie sie sind; nur der Code eines abgefragten Eintrags geht auf die Webadresse der Integration, wenn sie nach dem ersten Druck gesetzt wurde. Enthält eine Zelle einen Code, der eine Adresse nennt, die der Hub deinem Schlüssel nicht zeigt – derselbe Code, den dein Schlüssel auf der Zelle als `null` liest –, kann nur ein `admin`-Schlüssel ihn noch einmal drucken: Ein `print`-Schlüssel bekommt `403` mit `insufficient_scope` und `error_detail.reason` `qr_withheld`, und nichts wird eingereiht. Eine Seite ohne einen solchen Code kann jeder `print`-Schlüssel wiederholen. Jede Route, die ein Bandetikett druckt, antwortet mit `409` und `media_kind_mismatch`, wenn der Drucker ein Seitendrucker (IPP) ist; dazu gehören `POST /api/v1/print`, die Stapel-Routen und der Wiederholungsversuch eines Bandauftrags.
 
+### Bögen je Schlüssel
+
+Der Hub begrenzt aktive Bögen: `sheets.max_active` (Vorgabe 1000) und je Bogentyp `sheets.max_active_per_type` (Vorgabe 200). Ein Schlüssel ohne `admin` darf von beidem höchstens 80 % als selbst angelegte aktive Bögen halten, mindestens 1 (bei den Vorgaben 800 und 160), damit ein abgeflossener oder außer Kontrolle geratener Schlüssel den Hub nicht füllen kann. Eine mit so einem Schlüssel angemeldete Browser-Sitzung zählt als dieser Schlüssel. Admin-Schlüssel, SSO-Benutzer und der signierte Kept-Webhook, der keinen API-Schlüssel benutzt, sind nur durch die Grenzen des Hubs gehalten. Ein Bogen, den ein Grocy-Etikett anfängt, zählt für den Schlüssel, der das Etikett geschickt hat.
+
+**Aufgebrauchte Bögen zählen mit, und nichts räumt sie von selbst weg.** Ein voller Bogen bleibt aktiv, bis ein Admin ihn verwirft, Bogen für Bogen; **Verworfene Bögen löschen** entfernt nur Bögen, die schon verworfen sind. Ein Schlüssel, der jahrelang druckt, erreicht seinen Anteil also irgendwann.
+
+Über seinem Anteil wird ein neuer Bogen mit `409 sheet_key_limit_reached` und den Angaben `held`, `cap` und `scope` (`key` oder `key_type`) in `error_detail` abgelehnt; der Auftrag eines Grocy-Etiketts scheitert mit demselben Code. Ein voller Hub oder Bogentyp antwortet weiter mit `sheet_limit_reached`. Um Platz zu schaffen, kann ein Admin:
+
+- **Bögen** öffnen, den Schlüssel unter **Angelegt von** wählen (das sehen nur Admins; aufgebrauchte Bögen werden dann mit angezeigt) und nicht mehr gebrauchte Bögen verwerfen, oder
+- die Grenzen über die Einstellungs-API (`PUT /api/v1/settings`) oder einen Einstellungsimport erhöhen; der Anteil eines Schlüssels wächst mit.
+
+`GET /api/v1/sheets?created_by=…` und `GET /api/v1/sheets/creators` (wer wie viele aktive Bögen hält) brauchen `admin`. Der Hub zeigt den Namen eines Schlüssels, nie den Schlüssel selbst.
+
 ## Stapel, Vorschauen und Zeichnen
 
 Bandstapel (`POST /api/v1/print/{printer}/batch`) sind je Drucker und je Schlüssel begrenzt:

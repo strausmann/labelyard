@@ -72,6 +72,19 @@ Discarding a sheet needs `admin` since 1.5.x; before, a `print` key could do it.
 
 Retrying a failed sheet page (`POST /api/v1/jobs/{id}/retry`) prints the stored cells as they are, except that the code of a looked-up item goes onto the integration's web address when one was set after the first print. When a cell holds a code that names an address the hub keeps from your key, the same code your key reads as `null` on the cell, only an `admin` key can print it again: a `print` key gets `403` with `insufficient_scope` and `error_detail.reason` `qr_withheld`, and nothing is queued. A page without such a code is retried by any `print` key. Every route that prints a tape label answers `409` with `media_kind_mismatch` when the printer is a page printer (IPP); this includes `POST /api/v1/print`, the batch routes and the retry of a tape job.
 
+### Sheets per key
+
+The hub caps active sheets: `sheets.max_active` (default 1000) and, per sheet type, `sheets.max_active_per_type` (default 200). A key below `admin` scope may hold at most 80 % of each as active sheets it created, at least 1 (800 and 160 with the defaults), so one key that leaks or runs wild cannot fill the hub. A browser session signed in with such a key counts as that key. Admin keys, SSO users and the signed Kept webhook, which uses no API key, are held by the hub caps only. A sheet that a Grocy label starts counts for the key that sent the label.
+
+**Used-up sheets count too, and nothing clears them by itself.** A full sheet stays active until an admin discards it, one sheet at a time; **Purge discarded sheets** only deletes sheets that are already discarded. A key that prints for years therefore reaches its share one day.
+
+Over its share a new sheet is refused with `409 sheet_key_limit_reached` and `error_detail` `held`, `cap` and `scope` (`key` or `key_type`); the job of a Grocy label fails with the same code. A full hub or sheet type still answers `sheet_limit_reached`. To make room, an admin either:
+
+- opens **Sheets**, chooses the key under **Created by** (only admins see it; used-up sheets are shown then) and discards sheets that are no longer needed, or
+- raises the caps through the settings API (`PUT /api/v1/settings`) or a settings import; the share of a key grows with them.
+
+`GET /api/v1/sheets?created_by=…` and `GET /api/v1/sheets/creators` (who holds how many active sheets) need `admin`. The hub shows the name of a key, never the key itself.
+
 ## Batches, previews and drawing
 
 Tape batches (`POST /api/v1/print/{printer}/batch`) are limited per printer and per key:
