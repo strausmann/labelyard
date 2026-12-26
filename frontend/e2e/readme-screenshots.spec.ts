@@ -174,10 +174,10 @@ async function fillInbox(page: Page) {
 }
 
 /**
- * The attention lists sort by the moment this browser first saw a condition. The printers' status answers arrive in a
- * different order every run, so that moment is pinned: by printer name, then the sheets. The pinned instant is ahead of
- * the frozen clock, so these rows read "just now" however long the run takes. Entries that appear later
- * (the print inbox) keep their own moment.
+ * The attention lists sort by the moment this browser first saw a condition, in steps of ten seconds, then severity, then
+ * id. The hub gives the seeded printers new random ids on every run, so that moment is pinned one step apart: by printer
+ * name, then the sheets. The pinned instants are ahead of the frozen clock, so these rows read "just now" however long
+ * the run takes. Entries that appear later (the print inbox) keep their own moment.
  */
 async function pinFirstSeen(page: Page, text: Text) {
   await page.goto("/");
@@ -190,7 +190,7 @@ async function pinFirstSeen(page: Page, text: Text) {
       if (!state) throw new Error("no notification state to pin");
       for (const entry of Object.keys(state.firstSeen)) {
         const rank = ranked.findIndex((prefix) => entry.startsWith(prefix));
-        state.firstSeen[entry] = new Date(base + 600_000 - (rank < 0 ? ranked.length : rank)).toISOString();
+        state.firstSeen[entry] = new Date(base + 600_000 - (rank < 0 ? ranked.length : rank) * 10_000).toISOString();
       }
       localStorage.setItem("lph.notifications", JSON.stringify(state));
     },

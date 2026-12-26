@@ -7,7 +7,7 @@ import { job, PAGE_PRINTER, pageStatus, PRINTER_A, PRINTER_B, status } from "../
 import type { Job, Printer, PrinterStatus } from "../printers/api";
 import type { SheetSummary } from "../sheets/api";
 import { EMPTY_STATE, trackFirstSeen } from "./store";
-import { deriveNotices, deriveNotifications, deriveUpdate, mergeFeed, type InboxInput, type SheetTypeNotice } from "./derive";
+import { deriveNotices, deriveNotifications, deriveUpdate, mergeFeed, newestFirst, type InboxInput, type Notification, type SheetTypeNotice } from "./derive";
 
 const NOW = Date.parse("2026-11-14T12:00:00Z");
 const minutesAgo = (m: number) => new Date(NOW - m * 60_000).toISOString();
@@ -616,5 +616,30 @@ describe("deriveNotifications: the print inbox (P3-11, M9, M14)", () => {
   it("an expired notice without a count leaves the number out", () => {
     const [entry] = deriveNotices([{ id: "x", kind: "inbox_expired", key: "", code: "", at: minutesAgo(1) }]);
     expect(entry?.values).toEqual({ count: "" });
+  });
+});
+
+describe("newestFirst: the same order on every screen", () => {
+  const at = (ms: number) => new Date(NOW + ms).toISOString();
+  const entry = (id: string, severity: Notification["severity"], ms: number): Notification =>
+    ({ id, severity, kind: "printer", textKey: "printer.offline", values: {}, at: at(ms), target: { to: "/printers/$printerId", params: {} } }) as Notification;
+  const order = (entries: Notification[]) => [...entries].sort(newestFirst).map((e) => e.id);
+
+  it("within ten seconds the severity decides, then the id, not which answer came first", () => {
+    const entries = [entry("d", "info", 900), entry("c", "success", 700), entry("b", "warning", 500), entry("e", "warning", 100), entry("a", "error", 0)];
+    expect(order(entries)).toEqual(["a", "b", "e", "c", "d"]);
+    expect(order([entry("y", "warning", 0), entry("x", "warning", 9_999)])).toEqual(["x", "y"]);
+  });
+
+  it("a later ten seconds stands first whatever its severity", () => {
+    expect(order([entry("old", "error", 9_999), entry("new", "info", 10_000)])).toEqual(["new", "old"]);
+  });
+
+  it("gives one order for every arrangement of the input", () => {
+    // Times around the step borders: a comparison "closer than ten seconds" would not be transitive here.
+    const entries = [entry("a", "info", 0), entry("b", "warning", 6_000), entry("c", "error", 12_000), entry("d", "error", 18_000), entry("e", "info", 24_000)];
+    const permutations = (list: Notification[]): Notification[][] =>
+      list.length < 2 ? [list] : list.flatMap((head, i) => permutations([...list.slice(0, i), ...list.slice(i + 1)]).map((rest) => [head, ...rest]));
+    expect(new Set(permutations(entries).map((p) => order(p).join()))).toEqual(new Set(["e,c,d,b,a"]));
   });
 });
