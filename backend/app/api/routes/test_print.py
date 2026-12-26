@@ -111,7 +111,7 @@ def _version() -> str:
             ),
             status.HTTP_422_UNPROCESSABLE_CONTENT: (
                 "`tray-invalid`: a tray on a tape printer, or an unknown/disabled tray. "
-                "`printer_target_forbidden`: the printer's host is one the hub does not contact."
+                "`printer-target-forbidden`: the printer's host is one the hub does not contact."
             ),
         },
         overrides={

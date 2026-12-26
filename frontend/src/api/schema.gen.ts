@@ -14832,7 +14832,7 @@ export interface operations {
                 };
                 content?: never;
             };
-            /** @description `tray-invalid`: a tray on a tape printer, or an unknown/disabled tray. `printer_target_forbidden`: the printer's host is one the hub does not contact. Known printer or render errors: `integration-unknown-app`, `app-lookup-too-broad`, `web-address-required`, `printer-target-forbidden`, `content-type-data-mismatch`, `qr-payload-too-long`, `tape-label-too-long`. Body: a problem under `detail` (`type` is the code, `title` the message, structured values in `extensions`). */
+            /** @description `tray-invalid`: a tray on a tape printer, or an unknown/disabled tray. `printer-target-forbidden`: the printer's host is one the hub does not contact. Known printer or render errors: `integration-unknown-app`, `app-lookup-too-broad`, `web-address-required`, `printer-target-forbidden`, `content-type-data-mismatch`, `qr-payload-too-long`, `tape-label-too-long`. Body: a problem under `detail` (`type` is the code, `title` the message, structured values in `extensions`). */
             422: {
                 headers: {
                     [name: string]: unknown;
