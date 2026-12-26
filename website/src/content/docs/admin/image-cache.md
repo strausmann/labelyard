@@ -18,7 +18,9 @@ Search results and item pages show a picture of the item when the app has one. T
 
 - JPEG, PNG and WebP, up to 5 MiB.
 - Up to 40 megapixels; a WebP up to 24 megapixels (6000 × 4000), because decoding it costs much more memory.
-- A progressive JPEG with up to 100 scans, and above 20 megapixels fewer (50 at 40 megapixels). Usual encoders write about 10.
+- Width and height each up to 30,000 pixels. A very long, narrow picture costs far more memory than its area suggests; phone panoramas are about 16,000 wide.
+- A progressive JPEG with up to 100 scans, and above 15 megapixels fewer (37 at 40 megapixels). Usual encoders write about 10.
+- A JPEG with Huffman coding, which is what cameras and editors write. Arithmetic-coded and hierarchical JPEG are refused.
 - A file whose structure is crowded or unusual is refused before it is decoded: hundreds of extra segments or chunks, more than 16 compressed text or profile chunks in a PNG, markers a JPEG does not normally hold. Pictures from phones, cameras and image editors, with their EXIF, colour profile and XMP data, are far from these bounds.
 
 A refused picture shows as a placeholder. Save it again with an image editor, as a smaller JPEG for example, and upload it to the app anew.

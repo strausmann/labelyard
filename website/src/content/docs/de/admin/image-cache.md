@@ -18,7 +18,9 @@ Suchergebnisse und Eintragsseiten zeigen ein Bild des Eintrags, wenn die App ein
 
 - JPEG, PNG und WebP, bis 5 MiB.
 - Bis 40 Megapixel; ein WebP bis 24 Megapixel (6000 × 4000), weil sein Dekodieren viel mehr Speicher kostet.
-- Ein progressives JPEG mit bis zu 100 Scans, über 20 Megapixel weniger (50 bei 40 Megapixeln). Übliche Programme schreiben etwa 10.
+- Breite und Höhe je bis 30.000 Pixel. Ein sehr langes, schmales Bild kostet weit mehr Speicher, als seine Fläche vermuten lässt; Telefon-Panoramen sind etwa 16.000 breit.
+- Ein progressives JPEG mit bis zu 100 Scans, über 15 Megapixel weniger (37 bei 40 Megapixeln). Übliche Programme schreiben etwa 10.
+- Ein JPEG mit Huffman-Kodierung, wie es Kameras und Bildprogramme schreiben. Arithmetisch kodierte und hierarchische JPEG werden abgelehnt.
 - Eine Datei mit überfülltem oder ungewöhnlichem Aufbau wird abgelehnt, bevor sie dekodiert wird: Hunderte zusätzliche Segmente oder Chunks, mehr als 16 komprimierte Text- oder Profil-Chunks in einem PNG, Marker, die ein JPEG normalerweise nicht enthält. Bilder von Telefonen, Kameras und Bildbearbeitungsprogrammen samt EXIF, Farbprofil und XMP liegen weit unter diesen Grenzen.
 
 Ein abgelehntes Bild erscheint als Platzhalter. Speichere es mit einem Bildprogramm neu, zum Beispiel als kleineres JPEG, und lade es wieder in die App hoch.
