@@ -259,7 +259,7 @@ async def test_print_image_wraps_ptouch_exception(
         "app.printer_backends.ptouch_backend._ptouch_print",
         fake_print,
     )
-    backend = PTouchBackend(host="x", model_id="PT-P750W")
+    backend = PTouchBackend(host="192.0.2.10", model_id="PT-P750W")
     with pytest.raises(PrintFailedError) as exc:
         await backend.print_image(img_128, tape_24)
     assert "disk full" not in str(exc.value)  # the library message goes to the log (#234)

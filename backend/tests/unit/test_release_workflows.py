@@ -26,6 +26,8 @@ pytestmark = pytest.mark.repo_guard
 
 REPO_ROOT = Path(__file__).resolve().parents[3]
 WORKFLOWS = REPO_ROOT / ".github" / "workflows"
+# The build context of the published image: a Git URL, where the source lives.
+GIT_CONTEXT = "${{ github.server_url }}/${{ github.repository }}.git#${{ steps.rev.outputs.sha }}"
 
 
 def _load(name: str) -> dict[str, Any]:
@@ -156,10 +158,31 @@ def test_image_ref_is_explicit() -> None:
     # No image address anywhere is derived from the repository name. The one legitimate use is the
     # build step's Git context, which is where the source lives, not an image address (it is
     # pinned by test_build_uses_the_git_context_at_the_resolved_commit).
-    for line in _text("docker-publish.yml").splitlines():
-        if line.lstrip().startswith("#") or line.lstrip().startswith("context: "):
-            continue
-        assert "github.repository" not in line, line
+    _assert_repository_name_only_in_git_context(_text("docker-publish.yml"))
+
+
+def _assert_repository_name_only_in_git_context(workflow: str) -> None:
+    git_context = f"context: {GIT_CONTEXT}"
+    lines = [line.strip() for line in workflow.splitlines() if not line.lstrip().startswith("#")]
+    assert lines.count(git_context) == 1, "exactly one Git context line"
+    for line in lines:
+        if line != git_context:
+            assert "github.repository" not in line, line
+
+
+@pytest.mark.parametrize(
+    "wrong",
+    [
+        pytest.param(
+            f"context: {GIT_CONTEXT}\n  context: ghcr.io/${{{{ github.repository }}}}\n",
+            id="another-context-line",
+        ),
+        pytest.param(f"context: {GIT_CONTEXT}\ncontext: {GIT_CONTEXT}\n", id="second-git-context"),
+    ],
+)
+def test_repository_name_guard_rejects_a_wrong_workflow(wrong: str) -> None:
+    with pytest.raises(AssertionError):
+        _assert_repository_name_only_in_git_context(wrong)
 
 
 def test_preview_passes_docker_hub_secrets() -> None:
@@ -656,7 +679,11 @@ def test_release_tools_steps_gate_on_the_scope_check() -> None:
 
 
 def _publish_build_step() -> dict[str, Any]:
-    steps = _load("docker-publish.yml")["jobs"]["build"]["steps"]
+    return _build_step_of(_load("docker-publish.yml"))
+
+
+def _build_step_of(workflow: dict[str, Any]) -> dict[str, Any]:
+    steps = workflow["jobs"]["build"]["steps"]
     found = [s for s in steps if str(s.get("uses", "")).startswith("docker/build-push-action@")]
     assert len(found) == 1
     return found[0]
@@ -675,22 +702,60 @@ def test_build_uses_the_git_context_at_the_resolved_commit() -> None:
     # A Git context puts `uri` and `digest.sha1` into the provenance `configSource`, which is what
     # Docker Hub's Specifications tab reads for the Git commit and Dockerfile fields. The commit is
     # the one the `rev` step resolved (the tag's commit for a release), not `github.sha`.
-    assert with_["context"] == (
-        "${{ github.server_url }}/${{ github.repository }}.git#${{ steps.rev.outputs.sha }}"
-    )
+    assert with_["context"] == GIT_CONTEXT
     assert with_["file"] == "backend/Dockerfile"
     assert with_["provenance"] == "mode=max"
 
 
 def test_no_secret_reaches_build_args_or_provenance_inputs() -> None:
-    with_ = _publish_build_step()["with"]
+    _assert_no_secret_in_build_inputs(_load("docker-publish.yml"))
+
+
+@pytest.mark.parametrize(
+    ("extra", "env_level"),
+    [
+        pytest.param({"secret-envs": "a=${{ github.token }}"}, None, id="secret-envs"),
+        pytest.param({"secret-files": "a=${{ secrets.NETRC }}"}, None, id="secret-files"),
+        pytest.param({"secret-envs": "npm=NPM_TOKEN"}, "step", id="secret-envs-step-env"),
+        pytest.param({"secret-envs": "a=b\nnpm=NPM_TOKEN"}, "job", id="secret-envs-job-env"),
+        pytest.param({"secret-envs": "a=b,npm=NPM_TOKEN"}, "workflow", id="secret-envs-wf-env"),
+    ],
+)
+def test_secret_guard_rejects_a_wrong_workflow(
+    extra: dict[str, str], env_level: str | None
+) -> None:
+    workflow = _load("docker-publish.yml")
+    step = _build_step_of(workflow)
+    step["with"].update(extra)
+    if env_level is not None:
+        holder = {"step": step, "job": workflow["jobs"]["build"], "workflow": workflow}[env_level]
+        holder["env"] = {**holder.get("env", {}), "NPM_TOKEN": "${{ secrets.NPM_TOKEN }}"}
+    with pytest.raises(AssertionError):
+        _assert_no_secret_in_build_inputs(workflow)
+
+
+def _assert_no_secret_in_build_inputs(workflow: dict[str, Any]) -> None:
+    with_ = _build_step_of(workflow)["with"]
     # The action adds a GIT_AUTH_TOKEN secret for the default Git context unless the token is
     # blanked; the repository is public, so no flavour needs one. The empty string is the point:
     # a missing key would fall back to `github.token`.
     assert "github-token" in with_
     assert with_["github-token"] == ""
-    for key in ("build-args", "secrets", "context"):
-        value = str(with_.get(key, ""))
+    inputs = {
+        key: str(with_.get(key, ""))
+        for key in ("build-args", "secrets", "secret-envs", "secret-files", "context")
+    }
+    # A ``secret-envs`` entry is ``id=NAME``: the value sits in the variable NAME, which the
+    # workflow, the job or the step may set.
+    env = {
+        **workflow.get("env", {}),
+        **workflow["jobs"]["build"].get("env", {}),
+        **_build_step_of(workflow).get("env", {}),
+    }
+    for entry in re.split(r"[\n,]", inputs["secret-envs"]):
+        name = entry.partition("=")[2].strip()
+        inputs[f"secret-envs {name}"] = str(env.get(name, ""))
+    for key, value in inputs.items():
         assert "secrets." not in value, key
         assert "github.token" not in value, key
     names = [

@@ -43,7 +43,7 @@ export function HeldRuns() {
           const name = printerName(run.printer_id);
           const labels = run.job_ids.length;
           return (
-            <li key={run.batch_id} className="rounded-r3 border border-line-strong bg-surface px-4 py-3">
+            <li key={run.batch_id} className="rounded-r3 border border-line-edge bg-surface px-4 py-3">
               <p className="font-bold [overflow-wrap:anywhere]">
                 {plural(labels, { one: `# label on ${name}`, other: `# labels on ${name}` })}
               </p>

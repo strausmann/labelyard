@@ -14,9 +14,9 @@ from app.images.errors import ImageRefused, ImageRefusedReason, ImageUpstreamFai
 from app.images.pinned import (
     PinnedTransport,
     base_host_is_private,
-    is_forbidden_target,
     validated_address,
 )
+from app.net_guard import is_forbidden_target
 
 
 class CountingResolver:

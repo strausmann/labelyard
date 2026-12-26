@@ -11,7 +11,7 @@ measuring work and never allocate an image beyond a documented maximum length.
 from __future__ import annotations
 
 import re
-import time
+import sys
 from collections.abc import Callable, Iterator
 from typing import Any
 
@@ -36,19 +36,24 @@ _METRIC_CALLS = ("getlength", "getbbox", "font_variant")
 _BBOX_BUDGET = 60
 """``getbbox`` calls for one label: once per laid-out line plus one cap height per font
 (at most 52 for the worst label). Without the line-metric cache it is 70-250."""
+_CHARS_BUDGET = 100_000
+"""Characters measured for one label: about 66 000 for the worst schema-allowed one."""
 
 
 @pytest.fixture
 def measured(monkeypatch: pytest.MonkeyPatch) -> Iterator[list[int]]:
     """Counts every font metric call, not only ``getlength`` (review I1).
 
-    ``measured[0]``: all metric calls; ``measured[1]``: ``getbbox`` alone.
+    ``measured[0]``: all metric calls; ``measured[1]``: ``getbbox`` alone; ``measured[2]``:
+    characters handed to them (one call costs as much as its text is long).
     """
-    calls = [0, 0]
+    calls = [0, 0, 0]
 
     def counting(real: Callable[..., Any], name: str) -> Callable[..., Any]:
         def wrapper(self: ImageFont.FreeTypeFont, *args: Any, **kwargs: Any) -> Any:
             calls[0] += 1
+            if args and isinstance(args[0], str):
+                calls[2] += len(args[0])
             if name == "getbbox":
                 calls[1] += 1
             return real(self, *args, **kwargs)
@@ -98,12 +103,33 @@ def test_worst_schema_allowed_label_stays_within_the_metric_budget(
     )
     assert measured[0] < _MEASURE_BUDGET
     assert measured[1] <= _BBOX_BUDGET  # line metrics are measured once per line
+    assert measured[2] < _CHARS_BUDGET
 
 
-def test_worst_schema_allowed_label_costs_at_most_20x_the_reference_label() -> None:
-    """Relative wall-clock sanity bound (never an absolute threshold): best of 5 runs each,
-    after a warm-up, so font loading and scheduler noise do not decide the result. The
-    uncached layout was about 200x the reference."""
+def _calls_made(run: Callable[[], object]) -> int:
+    """Function calls, Python and C, that ``run`` makes: its work, whatever the machine does."""
+    calls = [0]
+
+    def count(_frame: Any, event: str, _arg: Any) -> None:
+        if event in ("call", "c_call"):
+            calls[0] += 1
+
+    previous = sys.getprofile()
+    sys.setprofile(count)
+    try:
+        run()
+    finally:
+        sys.setprofile(previous)
+    return calls[0]
+
+
+def test_worst_schema_allowed_label_costs_at_most_20x_the_reference_label(
+    measured: list[int],
+) -> None:
+    """Relative bound on the work done, after a warm-up so font loading does not decide the
+    result. Work is counted, not timed, so a loaded machine cannot turn it red: one unit per
+    function call and one per character handed to the font (shaping a long string is one call).
+    The uncached layout was about 200x the reference."""
     engine = LayoutEngine()
     reference = LabelData(
         source_app="manual",
@@ -114,18 +140,15 @@ def test_worst_schema_allowed_label_costs_at_most_20x_the_reference_label() -> N
     )
     worst = _worst_schema_label()
 
-    def best(content_type: ContentType, data: LabelData) -> float:
+    def work(content_type: ContentType, data: LabelData) -> int:
         engine.render(62, content_type, data)  # warm-up
-        runs = []
-        for _ in range(5):
-            start = time.perf_counter()
-            engine.render(62, content_type, data)
-            runs.append(time.perf_counter() - start)
-        return min(runs)
+        before = measured[2]
+        calls = _calls_made(lambda: engine.render(62, content_type, data))
+        return calls + measured[2] - before
 
-    base = best(ContentType.QR_THREE_LINES, reference)
+    base = work(ContentType.QR_THREE_LINES, reference)
     for content_type in (ContentType.QR_WITH_LISTING, ContentType.QR_THREE_LINES):
-        assert best(content_type, worst) <= 20 * base
+        assert work(content_type, worst) <= 20 * base
 
 
 def _render(data: LabelData, content_type: ContentType, orientation: LabelOrientation):

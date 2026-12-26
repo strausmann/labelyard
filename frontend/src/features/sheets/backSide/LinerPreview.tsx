@@ -34,10 +34,10 @@ export function LinerPreview({
     >
       <defs>
         <pattern id={pattern} width="6" height="6" patternUnits="userSpaceOnUse" patternTransform="rotate(45)">
-          <line x1="0" y1="0" x2="0" y2="6" className="stroke-line-strong" strokeWidth="1.4" />
+          <line x1="0" y1="0" x2="0" y2="6" className="stroke-line-edge" strokeWidth="1.4" />
         </pattern>
       </defs>
-      <rect x="0" y="0" width={page.w} height={page.h} rx="1.5" className="fill-surface stroke-line-strong" strokeWidth="0.6" />
+      <rect x="0" y="0" width={page.w} height={page.h} rx="1.5" className="fill-surface stroke-line-edge" strokeWidth="0.6" />
       {printed && <rect x="0" y="0" width={page.w} height={page.h} rx="1.5" fill={`url(#${pattern})`} opacity="0.55" data-marker="vendor-print" />}
       {strips.map((s, i) => (
         <rect key={i} x={s.x_mm} y={s.y_mm} width={s.w_mm} height={s.h_mm} className="fill-surface stroke-line" strokeWidth="0.4" strokeDasharray="2 1.5" />

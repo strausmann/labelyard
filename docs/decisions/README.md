@@ -73,7 +73,7 @@ Each ADR follows the [Nygard format](https://cognitect.com/blog/2011/11/15/docum
 | [0050](0050-ipp-page-printers-backend-kind.md) | Page printers are a backend kind (IPP) driven by the hub's own client | Accepted |
 | [0051](0051-api-versioning.md) | Every API route lives under `/api/v1`, and `/api/v1` only grows | Accepted |
 | [0052](0052-design-system-and-app-layout.md) | One design system and one app layout: tokens, shell, wide-screen width, mobile rules | Accepted |
-| [0053](0053-sheet-archive-model.md) | The hub owns the sheet archive: sheet types with versioned geometry, physical sheets, exchange and bounds | Accepted |
+| [0053](0053-sheet-archive-model.md) | The hub owns the sheet archive: sheet types with versioned geometry, physical sheets, exchange and bounds | Superseded by 0095 |
 | [0054](0054-sheet-cell-lifecycle.md) | Sheet cells are reserved at job creation, used on completion, unconfirmed when the outcome is unknown | Accepted |
 | [0055](0055-sheet-code-and-feed-mark-placement.md) | The sheet code goes where the sheet type says, clear of preprinted areas, and before the feed mark | Accepted |
 | [0056](0056-runtime-printer-wiring-and-hardware-identity.md) | Printers are wired at runtime through one code path, identified by hardware, and say why they are not wired | Accepted |
@@ -114,6 +114,8 @@ Each ADR follows the [Nygard format](https://cognitect.com/blog/2011/11/15/docum
 | [0091](0091-a-kept-label-shows-the-full-place-path.md) | A Kept thing label shows the full place path (`UG › Büro`, no location, no "In"); a path that does not fit is cut at the front | Accepted |
 | [0092](0092-dependencies-are-updated-by-self-hosted-renovate.md) | Dependencies are updated by self-hosted Renovate | Accepted |
 | [0093](0093-a-new-secret-names-the-address-it-belongs-to.md) | A new secret names the address it belongs to | Accepted |
+| [0094](0094-the-hub-refuses-addresses-that-are-never-a-printer.md) | The hub refuses addresses that are never a printer | Accepted |
+| [0095](0095-the-hub-owns-the-sheet-archive-and-a-key-holds-a-share.md) | The hub owns the sheet archive, and one API key holds only a share of it | Accepted |
 
 The [decision register](register.md) lists the short `D<n>` labels cited in code.
 

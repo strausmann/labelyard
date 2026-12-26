@@ -33,12 +33,12 @@ from app.images.errors import (
 )
 from app.images.pinned import (
     PinnedTransport,
-    Resolver,
     base_host_is_private,
     system_resolver,
     validated_address,
 )
 from app.images.source import ImageTarget
+from app.net_guard import Resolver
 
 MAX_BYTES = 5 * 1024 * 1024
 MAX_REDIRECTS = 2

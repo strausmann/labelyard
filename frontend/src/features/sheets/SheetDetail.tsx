@@ -21,6 +21,7 @@ import { ModalDialog, TextInput } from "../settings/controls";
 import { PANEL, SECONDARY_BUTTON, SECTION_HEADING } from "../ui";
 import { useMarkCells, useResolveAllCells, useResolveCells, useSheet, useUnmarkCells, type SheetRead } from "./api";
 import { cellStateWord, formatMm, type GridCell, type Translate } from "./cellState";
+import { useCreatedBy } from "./creator";
 import { useSheetErrorText } from "./errors";
 import { sheetKey } from "./keys";
 import { SheetGrid, SheetLegend } from "./SheetGrid";
@@ -193,6 +194,7 @@ function SheetBody({ sheet, canWrite }: { sheet: SheetRead; canWrite: boolean })
   const unconfirmed = sheet.cells.filter((c) => c.state === "unconfirmed");
   const canEdit = canWrite && !discarded;
   const admin = useSession().scope === "admin";
+  const createdBy = useCreatedBy()(sheet.created_by);
   // The sheet can be discarded, or taken away from this key, while a choice is open: then it is only viewed.
   const mode: Mode = canEdit ? chosenMode : "view";
 
@@ -343,6 +345,7 @@ function SheetBody({ sheet, canWrite }: { sheet: SheetRead; canWrite: boolean })
         <p className="text-ink-2 [overflow-wrap:anywhere]">
           {typeName} · {sizeLine}
         </p>
+        {createdBy ? <p className="text-small text-ink-2 [overflow-wrap:anywhere]">{createdBy}</p> : null}
         {discarded && sheet.discarded_at ? (
           <p className="font-bold">{t`Discarded on ${discardedOn}, this code is not used again.`}</p>
         ) : null}
@@ -459,7 +462,7 @@ function SheetBody({ sheet, canWrite }: { sheet: SheetRead; canWrite: boolean })
           {mode === "view" ? (
             // M13: what the grid shows, before the grid. The full legend of the markings stays below it.
             <ul aria-label={t`What the cells show`} className="m-0 flex list-none flex-wrap gap-2 p-0 text-small">
-              <li className="rounded-full border border-line-strong bg-sunken px-3 py-1 font-bold">{t`Used: item and first line`}</li>
+              <li className="rounded-full border border-line-edge bg-sunken px-3 py-1 font-bold">{t`Used: item and first line`}</li>
               <li className="inline-flex items-center gap-1.5 rounded-full bg-accent-soft px-3 py-1 font-bold text-ink">
                 <ClockIcon width={14} height={14} />
                 {t({ message: "Reserved", context: "cell legend" })}

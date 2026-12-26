@@ -821,15 +821,24 @@ def test_http_client_settings(monkeypatch: pytest.MonkeyPatch) -> None:
         seen.append(kwargs)
         return real(**kwargs)
 
+    transports: list[dict[str, Any]] = []
+    real_transport = httpx.AsyncHTTPTransport
+
+    def transport_spy(**kwargs: Any) -> httpx.AsyncHTTPTransport:
+        transports.append(kwargs)
+        return real_transport(**kwargs)
+
     monkeypatch.setattr(httpx, "AsyncClient", spy)
+    monkeypatch.setattr(httpx, "AsyncHTTPTransport", transport_spy)
     IppClient("ipps://printer.example.invalid/ipp/print")
     IppClient("ipps://printer.example.invalid/ipp/print", tls_verify=False)
-    assert [s["verify"] for s in seen] == [True, False]
-    assert all(s["follow_redirects"] is False for s in seen)
-    assert all(s.get("trust_env") is False for s in seen)
+    assert [t["verify"] for t in transports] == [True, False]
+    assert all(t["trust_env"] is False for t in transports)
     # No idle keep-alive connection that the printer may close just as the next
     # request (e.g. Print-Job after the pre-flight read) is written to it.
-    assert all(s["limits"].max_keepalive_connections == 0 for s in seen)
+    assert all(t["limits"].max_keepalive_connections == 0 for t in transports)
+    assert all(s["follow_redirects"] is False for s in seen)
+    assert all(s.get("trust_env") is False for s in seen)
 
 
 async def test_aclose_closes_the_http_client() -> None:

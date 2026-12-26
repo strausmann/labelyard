@@ -29,6 +29,8 @@ export function useErrorText(): (error: unknown, fallback?: string) => string {
           return t`This printer cannot print PDF, which the hub needs for sheets.`;
         case "ipp_unreachable":
           return t`The printer cannot be reached at that address.`;
+        case "printer_target_forbidden":
+          return t`The hub does not contact this address. Use the printer's address in your network.`;
         case "ipp_rejected": {
           const status = ippRejected(error)?.ippStatus;
           return status ? t`The printer refused the request (${status}).` : t`The printer refused the request.`;

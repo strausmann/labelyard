@@ -256,6 +256,7 @@ describe("IPP page printer form", () => {
 
   it.each([
     ["ipp_unreachable", 502, undefined, /cannot be reached at that address/i],
+    ["printer_target_forbidden", 422, undefined, /does not contact this address/i],
     ["ipp_rejected", 502, { ipp_status: "server-error-busy" }, /refused the request \(server-error-busy\)/i],
     ["ipp_bad_response", 502, undefined, /did not answer like an IPP printer/i],
     ["invalid_connection", 422, undefined, /address or the certificate setting is not valid/i],

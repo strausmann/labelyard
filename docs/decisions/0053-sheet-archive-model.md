@@ -5,7 +5,7 @@ SPDX-License-Identifier: AGPL-3.0-or-later
 
 # 0053 — The hub owns the sheet archive: sheet types with versioned geometry, physical sheets, exchange and bounds
 
-- **Status:** Accepted
+- **Status:** Superseded by 0095
 - **Date:** 2026-12-03
 - **Deciders:** maintainer
 - **Decision labels:** D13, D14, D16, D19

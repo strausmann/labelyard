@@ -42,7 +42,7 @@ function resolveVars(decls: Record<string, string>, base: Record<string, string>
 }
 
 const roles: (keyof Semantic)[] = [
-  "bg", "surface", "sunken", "line", "line-strong", "ink", "ink-2", "ink-3",
+  "bg", "surface", "sunken", "line", "line-strong", "line-edge", "ink", "ink-2", "ink-3",
   "accent", "accent-ink", "accent-soft", "cell-number", "reserved-line", "link", "ok", "warn", "bad",
 ];
 

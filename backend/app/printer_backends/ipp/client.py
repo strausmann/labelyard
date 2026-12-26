@@ -17,10 +17,11 @@ bounded:
   from the printer's ``queue_timeout_s``, OC-41). The same value is httpx's read,
   write and pool timeout; the connect phase gets ``CONNECT_SHARE`` of it (at most
   ``MAX_CONNECT_TIMEOUT_S``), so a connect timeout is reported as unreachable
-  before the overall deadline fires. httpx applies the connect timeout twice for
-  ``ipps``/``https`` (TCP connect including DNS, then the TLS handshake), so the
-  share is below one half: both phases together stay under the deadline. The
-  remaining limit is deliberate: a connect that is slow in both phases *and* then
+  before the overall deadline fires. A name with several addresses shares that one
+  budget: the lookup and every address together (``transport.py``). httpx applies the
+  connect timeout twice for ``ipps``/``https`` (TCP connect including DNS, then the TLS
+  handshake), so the share is below one half: both phases together stay under the
+  deadline. The remaining limit is deliberate: a connect that is slow in both phases *and* then
   stalls on writing can still hit the deadline before any request byte left, and
   is then reported as ``IppTransportError`` ("may have reached the printer") —
   the safe side for the queue, which then treats the cells as unconfirmed.
@@ -33,6 +34,8 @@ bounded:
   response, so a printer cannot send the hub to another host. Proxy settings
   from the environment are ignored (``trust_env=False``): the printer is on the
   local network.
+* **Addresses** (#353): loopback, link-local, multicast and unspecified targets are
+  refused, and the connection goes to the address that was judged (``transport.py``).
 * **TLS** verification is on unless the admin switched it off for the printer
   (OC-17).
 
@@ -83,6 +86,7 @@ from app.printer_backends.ipp.errors import (
     IppUnreachableError,
 )
 from app.printer_backends.ipp.job_attrs import USER_NAME
+from app.printer_backends.ipp.transport import GuardedTransport
 
 logger = logging.getLogger(__name__)
 
@@ -281,12 +285,11 @@ class IppClient:
         self._query_timeout_s = query_timeout_s
         self._upload_timeout_s = upload_timeout_s
         self._request_id = 0
+        # #353: without an injected transport (tests), the address rule applies to every request.
         self._http = httpx.AsyncClient(
-            transport=transport,
-            verify=tls_verify,
+            transport=transport if transport is not None else GuardedTransport(verify=tls_verify),
             follow_redirects=False,
             trust_env=False,
-            limits=httpx.Limits(max_keepalive_connections=0),
         )
 
     async def __aenter__(self) -> Self:

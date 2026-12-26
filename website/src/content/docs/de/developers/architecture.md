@@ -70,7 +70,7 @@ backend/app/
 │   ├── snipeit/plugin.py
 │   ├── spoolman/plugin.py
 │   └── grocy/plugin.py
-├── sheets/                       # Bogentypen, Planer, Reservierungen (ADR 0053)
+├── sheets/                       # Bogentypen, Planer, Reservierungen (ADR 0095)
 ├── calibration/                  # Kalibrierung der Seitendrucker (Anpassung, Modell, Dienst)
 ├── page_render/                  # PDF-Seiten für Seitendrucker
 ├── settings_store/               # Einstellungen in der Datenbank; die Umgebung sperrt Felder (ADR 0049)

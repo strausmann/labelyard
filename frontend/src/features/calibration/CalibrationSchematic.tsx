@@ -69,7 +69,7 @@ export function CalibrationSchematic({ geometry: g, typeName }: { geometry: Geom
         viewBox={`-6 -6 ${page.w + 12} ${page.h + 12}`}
         className="block w-full max-w-80 shrink-0 self-center text-ink sm:self-start"
       >
-        <rect width={page.w} height={page.h} className="fill-surface stroke-line-strong" strokeWidth={0.4} />
+        <rect width={page.w} height={page.h} className="fill-surface stroke-line-edge" strokeWidth={0.4} />
         {labels.map((l, i) => (
           <rect key={i} x={l.x} y={l.y} width={l.w} height={l.h} fill="none" stroke="currentColor" strokeOpacity={0.25} strokeWidth={hair} />
         ))}

@@ -64,7 +64,7 @@ export function GeometryDiagram({ geometry: g, hints }: { geometry: GeometryMm; 
   return (
     <div className="flex flex-col gap-4 sm:flex-row sm:items-start">
       <svg viewBox={`-1 -1 ${vbW + 2} ${vbH + 2}`} aria-hidden="true" className="block w-full max-w-72 shrink-0 self-center sm:self-start">
-        <rect width={vbW} height={vbH} className="fill-surface stroke-line-strong" strokeWidth={vbW / 300} />
+        <rect width={vbW} height={vbH} className="fill-surface stroke-line-edge" strokeWidth={vbW / 300} />
         {labels.map((l, i) =>
           round ? (
             <circle key={i} cx={l.x + g.label_w / 2} cy={l.y + g.label_h / 2} r={g.label_w / 2} className="fill-accent-soft stroke-accent" strokeWidth={vbW / 300} />
@@ -139,7 +139,7 @@ export function SheetFrontDiagram({
           <line x1="0" y1="0" x2="0" y2="2.2" className="stroke-ink-3" strokeWidth="0.45" />
         </pattern>
       </defs>
-      <rect width={page.w} height={page.h} className="fill-surface stroke-line-strong" strokeWidth={line * 2} />
+      <rect width={page.w} height={page.h} className="fill-surface stroke-line-edge" strokeWidth={line * 2} />
       {cells.map((c, i) =>
         round ? (
           <circle key={i} data-cell-shape="" cx={c.x + c.w / 2} cy={c.y + c.h / 2} r={c.w / 2} className="fill-accent-soft stroke-accent" strokeWidth={line} />

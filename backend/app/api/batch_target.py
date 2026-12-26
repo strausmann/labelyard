@@ -29,6 +29,7 @@ from app.printer_backends.exceptions import (
     NoTapeLoadedError,
     PrinterCoverOpenError,
     PrinterOfflineError,
+    PrinterTargetRefusedError,
     SnmpQueryError,
     TapeMismatchError,
 )
@@ -49,6 +50,7 @@ NO_LOOKUP_RAN = (
     PrinterCoverOpenError,
     TapeMismatchError,
     PrinterOfflineError,
+    PrinterTargetRefusedError,
     SnmpQueryError,
     NoTapeLoadedError,
     ConflictingOrientationError,

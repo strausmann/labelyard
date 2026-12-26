@@ -4,6 +4,7 @@
 import { useLingui } from "@lingui/react/macro";
 import { ApiError } from "../../api/client";
 import { useArchiveErrorText } from "../archive/errors";
+import { useSheetLimitText } from "./limitText";
 
 /**
  * The words for a failed sheet request. The archive's table covers the type errors and the plain
@@ -12,8 +13,11 @@ import { useArchiveErrorText } from "../archive/errors";
 export function useSheetErrorText(): (error: unknown, fallback?: string) => string {
   const { t } = useLingui();
   const archiveText = useArchiveErrorText();
+  const limitText = useSheetLimitText();
   return (error, fallback) => {
     if (error instanceof ApiError) {
+      const limit = error.code ? limitText(error.code, error.errorDetail) : null;
+      if (limit !== null) return limit;
       switch (error.code) {
         // 1.9.0 P4 (#151): the hub was told to stop and refuses every print from then on. The sheet
         // and ASN routes answer it in the envelope (`hub_stopping`), the retry of a job as a

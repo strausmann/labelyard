@@ -151,7 +151,7 @@ function Badge({ tone, children }: { tone: "ok" | "bad" | "info" | "plain"; chil
     ok: "border-ok text-ink",
     bad: "border-bad bg-bad/10 text-ink",
     info: "border-transparent bg-info-soft text-ink",
-    plain: "border-line-strong text-ink-2",
+    plain: "border-line-edge text-ink-2",
   }[tone];
   return <span className={`inline-flex items-center gap-1 rounded-full border px-2 py-0.5 text-small font-bold whitespace-nowrap ${cls}`}>{children}</span>;
 }

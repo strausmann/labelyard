@@ -110,7 +110,8 @@ def _version() -> str:
                 "carries the loaded width in `extensions.tape_mm`."
             ),
             status.HTTP_422_UNPROCESSABLE_CONTENT: (
-                "`tray-invalid`: a tray on a tape printer, or an unknown/disabled tray."
+                "`tray-invalid`: a tray on a tape printer, or an unknown/disabled tray. "
+                "`printer-target-forbidden`: the printer's host is one the hub does not contact."
             ),
         },
         overrides={

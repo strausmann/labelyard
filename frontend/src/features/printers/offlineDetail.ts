@@ -16,6 +16,8 @@ const SNMP = new Set(["SnmpQueryError", "SnmpDiscoveryError", "StatusQueryFailed
  */
 export function offlineDetailText(detail: string | null, t: Translate): string | null {
   if (!detail) return null;
+  // #353: the hub refused the address when it connected.
+  if (detail === "printer_target_forbidden") return t(msg`The hub does not contact this address. Use the printer's address in your network.`);
   if (SNMP.has(detail)) {
     return t(msg`No answer over SNMP (UDP 161). Check that the printer is on, that the community in its status discovery is right and that SNMP is on in the printer.`);
   }

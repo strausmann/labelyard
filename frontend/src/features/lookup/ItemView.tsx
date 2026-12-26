@@ -316,7 +316,7 @@ function ItemDetail({ item }: { item: LookupResult }) {
           <div className="flex flex-wrap items-center gap-3">
             <h1 className="break-words text-title font-bold">{title}</h1>
             {defaults?.kind && (
-              <span className="inline-flex min-h-6 items-center rounded-full border border-line-strong px-2.5 text-small font-bold text-ink-2">
+              <span className="inline-flex min-h-6 items-center rounded-full border border-line-edge px-2.5 text-small font-bold text-ink-2">
                 {defaults.kind === "container" ? t`Container` : defaults.kind === "place" ? t`Place` : t`Thing`}
               </span>
             )}
@@ -375,7 +375,7 @@ function ItemDetail({ item }: { item: LookupResult }) {
         <section aria-labelledby="print-h" className={`${PANEL} flex flex-col gap-4 ${pagePrinter ? "" : "lg:col-start-2 lg:row-span-4 lg:row-start-1 lg:self-start"}`}>
           <h2 id="print-h" className="text-section font-bold">{t`Print`}</h2>
           {blocked && (
-            <div role="alert" aria-labelledby="blocked-h" className="flex flex-col gap-1 rounded-r2 border border-warn bg-warn-soft p-3">
+            <div role="alert" aria-labelledby="blocked-h" className="flex flex-col gap-1 rounded-r2 border border-warn p-3">
               <p id="blocked-h" className="m-0 font-bold">{t`${appName} has no public web address yet`}</p>
               {admin ? (
                 <p className="m-0 text-small">

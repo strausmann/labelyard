@@ -343,6 +343,8 @@ async def list_printers(
         "An ``ipp`` printer is probed first; nothing is saved when it is unreachable "
         "(409 ``ipp_unreachable``), accepts no PDF (409 ``ipp_pdf_unsupported``) or does "
         "not report a configured tray (422 ``tray_unknown``). "
+        "An address the hub does not contact is refused (422 ``printer_target_forbidden``): "
+        "link-local, multicast and unspecified for every printer, loopback for ``ipp``. "
         "The printer is wired into the running hub before the answer; no restart is needed."
     ),
 )
@@ -387,7 +389,8 @@ async def create_printer(
         "summary (make and model, IPP and PDF versions, resolutions, media, trays, "
         "colour modes, margins, state); never the raw attributes. Errors: 502 "
         "``ipp_unreachable``, ``ipp_rejected`` (IPP status name in ``error_detail``) or "
-        "``ipp_bad_response``. Admin only."
+        "``ipp_bad_response``; 422 ``printer_target_forbidden`` for a loopback, "
+        "link-local, multicast or unspecified address (#353). Admin only."
     ),
 )
 async def probe_ipp_printer(
@@ -447,6 +450,7 @@ async def get_printer(
         "while host and port stay the same; a new host or port without a community, or "
         "discovery without any community, is 422 ``snmp_community_required``. "
         "An ``ipp`` printer is probed again when its URI changes or a tray key is new. "
+        "A new address the hub does not contact is 422 ``printer_target_forbidden``. "
         "A change of the connection, the trays or the IPP queue timeout re-wires the printer "
         "before the answer: a job printing on it finishes first (up to its queue timeout), "
         "waiting jobs stay queued. A rename re-wires nothing."

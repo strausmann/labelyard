@@ -34,6 +34,7 @@ from sqlalchemy import (
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlmodel import col
 
+from app.models.api_key import ApiKey
 from app.models.asn import AsnReservation
 from app.models.job import PAGE_SHEET_EXPR, Job, JobState, json_at
 from app.models.sheet import Sheet, SheetCell, SheetIdCounter, SheetType, SheetTypeVersion
@@ -136,6 +137,7 @@ class SheetListFilter:
     q: str | None = None  # part of the code, case-insensitive
     back_missing: bool = False  # a wanted code on the back is not confirmed yet
     hide_used_up: bool = False  # leave out active sheets without a free cell
+    created_by: str | None = None  # the stored author, exactly (admin only, #473)
     asn: bool | None = None  # ``True`` only ASN sheets, ``False`` only the others, ``None`` all
 
 
@@ -165,6 +167,8 @@ def _listing(f: SheetListFilter) -> tuple[Any, ColumnElement[int], ColumnElement
         stmt = stmt.where(col(Sheet.asn).is_(f.asn))
     if f.q:
         stmt = stmt.where(func.lower(col(Sheet.code)).contains(f.q.lower(), autoescape=True))
+    if f.created_by is not None:
+        stmt = stmt.where(col(Sheet.created_by) == f.created_by)
     if f.back_missing:  # the rule of ``sheet_service.back_side_missing``
         stmt = stmt.where(
             col(Sheet.state) == "active",
@@ -268,12 +272,36 @@ def used_up_count_statement(f: SheetListFilter) -> Any:
     return select(func.count()).select_from(inner)
 
 
-async def count_active(session: AsyncSession, type_id: UUID | None = None) -> int:
-    """Active sheets of the hub, or of one type (the caps, #204)."""
+async def count_active(
+    session: AsyncSession, type_id: UUID | None = None, *, created_by: str | None = None
+) -> int:
+    """Active sheets of the hub, or of one type (the caps, #204), optionally only those
+    ``created_by`` made (one key's share of the caps, #473)."""
     stmt = select(func.count()).select_from(Sheet).where(col(Sheet.state) == "active")
     if type_id is not None:
         stmt = stmt.where(col(Sheet.type_id) == type_id)
+    if created_by is not None:
+        stmt = stmt.where(col(Sheet.created_by) == created_by)
     return int((await session.execute(stmt)).scalar_one())
+
+
+async def active_by_creator(session: AsyncSession) -> list[tuple[str, int]]:
+    """Each stored author of an active sheet with how many it holds, the most first."""
+    stmt = (
+        select(col(Sheet.created_by), func.count())
+        .where(col(Sheet.state) == "active", col(Sheet.created_by).is_not(None))
+        .group_by(col(Sheet.created_by))
+        .order_by(func.count().desc(), col(Sheet.created_by))
+    )
+    return [(str(author), int(n)) for author, n in (await session.execute(stmt)).all()]
+
+
+async def key_names(session: AsyncSession, ids: Sequence[UUID]) -> dict[UUID, str]:
+    """The names of the API keys among ``ids`` that still exist: the name only."""
+    if not ids:
+        return {}
+    stmt = select(col(ApiKey.id), col(ApiKey.name)).where(col(ApiKey.id).in_(list(ids)))
+    return {row[0]: row[1] for row in (await session.execute(stmt)).all()}
 
 
 async def purge_candidates(

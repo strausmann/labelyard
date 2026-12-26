@@ -801,6 +801,22 @@ class PurgeResult(BaseModel):
     )
 
 
+class SheetCreator(BaseModel):
+    """Who created a sheet; told to admins only (#473)."""
+
+    id: str = Field(description="The value the `created_by` filter of the sheet list takes.")
+    kind: Literal["key", "other"] = Field(
+        description="`key`: an API key; `other`: a signed-in person or a part of the hub."
+    )
+    name: str | None = Field(
+        description="The key's name (`null`: the key was deleted), else the person or source."
+    )
+
+
+class SheetCreatorCount(SheetCreator):
+    active: int = Field(description="Active sheets this creator holds, used-up ones included.")
+
+
 class SheetSummary(BaseModel):
     code: str
     type_key: str
@@ -821,6 +837,13 @@ class SheetSummary(BaseModel):
             "`id_placement` `back_side` with `id_printed` false, or an extra code on the back "
             "that is `pending` (`back_side_state`). A sheet that never asked for a code on the "
             "back misses nothing."
+        ),
+    )
+    created_by: SheetCreator | None = Field(
+        default=None,
+        description=(
+            "Who created the sheet. For admin callers only; `null` for everyone else and for a "
+            "sheet without a recorded creator."
         ),
     )
     asn: bool = Field(

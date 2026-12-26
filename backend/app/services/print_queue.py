@@ -55,6 +55,7 @@ from app.printer_backends.exceptions import (
     PrinterError,
     PrinterOfflineError,
     PrinterReportedError,
+    PrinterTargetRefusedError,
     PrintFailedError,
     SnmpQueryError,
     StatusQueryFailedError,
@@ -191,6 +192,7 @@ _ERROR_CODE_MAP: dict[type[PrinterError], str] = {
     TapeEmptyError: "tape_empty",
     PrinterCoverOpenError: "printer_cover_open",
     PrinterOfflineError: "printer_offline",
+    PrinterTargetRefusedError: "printer_target_forbidden",
     StatusQueryFailedError: "printer_status_unavailable",
     PrintFailedError: "print_failed",
     MediaTypeMismatchError: "media_type_mismatch",
@@ -212,6 +214,7 @@ _PRINTER_ERROR_TEXTS: Final[Mapping[str, str]] = MappingProxyType(
         "tape_empty": "The printer has no tape left.",
         "printer_cover_open": "The printer's cover is open.",
         "printer_offline": _UNREACHABLE_TEXT["printer_offline"],
+        "printer_target_forbidden": "The hub does not contact this address.",
         "printer_status_unavailable": _UNREACHABLE_TEXT["printer_status_unavailable"],
         "print_failed": "The label could not be printed.",
         "media_type_mismatch": "The loaded roll is die-cut labels; the hub prints on continuous "
@@ -3123,7 +3126,12 @@ class PrintQueue:
             return
         try:
             await check(printer)
-        except (PrinterOfflineError, SnmpQueryError, StatusQueryFailedError) as exc:
+        except (
+            PrinterOfflineError,
+            PrinterTargetRefusedError,
+            SnmpQueryError,
+            StatusQueryFailedError,
+        ) as exc:
             logger.warning(
                 "Job %s: the status after sending could not be read (%s); counted as printed",
                 job.id,

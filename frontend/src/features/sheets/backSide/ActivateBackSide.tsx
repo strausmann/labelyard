@@ -48,14 +48,14 @@ function Stepper({ step }: { step: Step }) {
             <span
               aria-hidden="true"
               className={`flex size-7 shrink-0 items-center justify-center rounded-full text-small font-bold ${
-                reached ? "bg-accent text-accent-ink" : "border-2 border-line-strong text-ink-2"
+                reached ? "bg-accent text-accent-ink" : "border-2 border-line-edge text-ink-2"
               }`}
             >
               {i + 1}
             </span>
             {/* On a phone only the current step carries its word; the numbers keep the place. */}
             <span className={`text-small font-bold ${current ? "text-ink" : "hidden text-ink-2 sm:inline"}`}>{s.label}</span>
-            {i < steps.length - 1 ? <span aria-hidden="true" className="h-px w-5 bg-line-strong" /> : null}
+            {i < steps.length - 1 ? <span aria-hidden="true" className="h-px w-5 bg-line-edge" /> : null}
           </li>
         );
       })}

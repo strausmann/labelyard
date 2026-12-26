@@ -6,11 +6,16 @@
 Every new sheet goes through ``NewSheetBatch.add`` inside its write transaction, so the cap holds
 for every way a sheet is created: the plain create, the ID-label and back-side creates and the
 sheets a sheet print opens. Only active sheets count; discarding one frees room.
+
+The caller here is an admin key, which only the hub caps hold; the share of a key below admin
+scope is in ``test_sheet_key_share.py`` (#473).
 """
 
 from __future__ import annotations
 
 import asyncio
+from collections.abc import AsyncIterator
+from contextlib import asynccontextmanager
 from typing import Any
 from uuid import uuid4
 
@@ -31,6 +36,13 @@ from tests.integration.api.test_sheet_print_api import (
 from tests.integration.api.test_sheet_types_api import _factory, _insert_key
 
 pytestmark = pytest.mark.asyncio
+
+
+@asynccontextmanager
+async def running_as_admin() -> AsyncIterator[Rig]:
+    async with running() as rig:
+        rig.key = {"X-Label-Hub-Key": await _insert_key(["admin"])}
+        yield rig
 
 
 async def _caps(rig: Rig, *, hub: int | None = None, per_type: int | None = None) -> None:
@@ -64,7 +76,7 @@ async def test_production_engine_has_the_pragmas(production_engine) -> None:
 
 
 async def test_hub_cap_refuses_with_409() -> None:
-    async with running() as rig:
+    async with running_as_admin() as rig:
         await _type("acme-t2", "AT2")
         await _caps(rig, hub=2)
         assert (await _create(rig)).status_code == 201
@@ -76,7 +88,7 @@ async def test_hub_cap_refuses_with_409() -> None:
 
 
 async def test_type_cap_refuses_with_409() -> None:
-    async with running() as rig:
+    async with running_as_admin() as rig:
         await _type("acme-t2", "AT2")
         await _caps(rig, per_type=1)
         assert (await _create(rig)).status_code == 201
@@ -87,7 +99,7 @@ async def test_type_cap_refuses_with_409() -> None:
 
 
 async def test_cap_is_read_live_from_the_setting() -> None:
-    async with running() as rig:
+    async with running_as_admin() as rig:
         await _caps(rig, hub=1)
         assert (await _create(rig)).status_code == 201
         _limit(await _create(rig), 1, "hub")
@@ -96,7 +108,7 @@ async def test_cap_is_read_live_from_the_setting() -> None:
 
 
 async def test_discarding_frees_room() -> None:
-    async with running() as rig:
+    async with running_as_admin() as rig:
         await _caps(rig, per_type=1)
         first = (await _create(rig)).json()["code"]
         _limit(await _create(rig), 1, "type")
@@ -108,7 +120,7 @@ async def test_discarding_frees_room() -> None:
 
 
 async def test_cap_counts_only_active() -> None:
-    async with running() as rig:
+    async with running_as_admin() as rig:
         await _caps(rig, hub=2, per_type=2)
         admin = {"X-Label-Hub-Key": await _insert_key(["admin"])}
         for _ in range(2):
@@ -124,7 +136,7 @@ async def test_cap_counts_only_active() -> None:
 
 async def test_hub_cap_concurrent_creates_respect_the_cap(production_engine) -> None:
     """Two creates at cap - 1: the count is read under the write lock, so one of them loses."""
-    async with running() as rig:
+    async with running_as_admin() as rig:
         await _caps(rig, hub=3)
         for _ in range(2):
             assert (await _create(rig)).status_code == 201
@@ -137,7 +149,7 @@ async def test_hub_cap_concurrent_creates_respect_the_cap(production_engine) -> 
 
 
 async def test_print_onto_new_sheets_over_the_cap_is_409_and_reserves_nothing() -> None:
-    async with running() as rig:
+    async with running_as_admin() as rig:
         await _caps(rig, per_type=1)
         assert (await _create(rig)).status_code == 201
         cells_before = await _count(SheetCell)
@@ -155,7 +167,7 @@ async def test_print_onto_new_sheets_over_the_cap_is_409_and_reserves_nothing() 
 
 
 async def test_back_label_and_id_label_routes_respect_the_cap() -> None:
-    async with running() as rig:
+    async with running_as_admin() as rig:
         await _caps(rig, hub=1)
         assert (await _create(rig)).status_code == 201
 
@@ -189,7 +201,7 @@ async def test_a_printer_restricted_key_creates_sheets_only_through_its_page_pri
     """Audit run 31, R31-3: a key restricted to other printers (here one that does not exist)
     filled the type's cap with paper-less sheets and blocked every other caller. A restricted key
     now names one of its printers, an enabled page printer, for every new sheet."""
-    async with running() as rig:
+    async with running_as_admin() as rig:
         await _caps(rig, per_type=2)
         elsewhere = {"X-Label-Hub-Key": await _insert_key(["print"], [str(uuid4())])}
         tape = await _printer("tape-1", backend="mock")

@@ -54,7 +54,7 @@ from datetime import UTC, datetime
 from typing import Any
 from uuid import UUID
 
-from app.printer_backends.exceptions import SnmpQueryError
+from app.printer_backends.exceptions import PrinterTargetRefusedError, SnmpQueryError
 from app.printer_backends.snmp_helper import (
     PreflightStatus,
     parse_media_kind,
@@ -99,6 +99,8 @@ class StatusProbeProducer:
         self._last_online: bool | None = None
         # An SNMP failure in a row logs one WARNING, the rest DEBUG, until the printer answers.
         self._snmp_failing = False
+        # The same for an address the hub does not contact (#353).
+        self._target_refused = False
         self._task: asyncio.Task[None] | None = None
 
     async def start(self) -> None:
@@ -237,7 +239,12 @@ class StatusProbeProducer:
             parsed["online"] = False
             # The class name only: the message names the printer's address, and the status
             # route hands this field to every key. The log holds the full exception.
-            parsed["last_error"] = type(exc).__name__
+            # #353: a refused address is named by its error code, so the app can say why.
+            parsed["last_error"] = (
+                "printer_target_forbidden"
+                if isinstance(exc, PrinterTargetRefusedError)
+                else type(exc).__name__
+            )
             parsed["loaded_tape_mm"] = None
             parsed["media_raw"] = None
             if row is not None:
@@ -269,6 +276,7 @@ class StatusProbeProducer:
             )
             new_online = True
             self._snmp_failing = False
+            self._target_refused = False
 
             # Write to cache first (always)
             await self._upsert_cache(status)
@@ -323,6 +331,14 @@ class StatusProbeProducer:
                     exc,
                 )
                 self._snmp_failing = True
+            elif isinstance(exc, PrinterTargetRefusedError):
+                # #353: an address to correct, not a crash; the printer's page says so too.
+                (_log.debug if self._target_refused else _log.warning)(
+                    "Printer %s is not probed: the hub does not contact its address; "
+                    "enter the printer's address in your network",
+                    self._printer_id,
+                )
+                self._target_refused = True
             else:
                 _log.exception(
                     "StatusProbeProducer: SNMP probe failed for printer=%s",

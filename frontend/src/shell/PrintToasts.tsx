@@ -197,7 +197,7 @@ function Card({ entry, onHold }: { entry: WatchedPrint; onHold: (id: string, hel
     <li
       ref={card}
       data-phase={entry.phase}
-      className="print-toast pointer-events-auto touch-pan-y rounded-r3 border border-line-strong bg-surface p-3 shadow-lg"
+      className="print-toast pointer-events-auto touch-pan-y rounded-r3 border border-line-edge bg-surface p-3 shadow-lg"
       onPointerEnter={() => setHeld(true)}
       onPointerLeave={() => setHeld(false)}
       onFocus={() => setHeld(true)}
@@ -300,7 +300,7 @@ export function PrintToasts() {
           <Card key={entry.id} entry={entry} onHold={hold} />
         ))}
         {hidden > 0 && (
-          <li className="pointer-events-auto rounded-r3 border border-line-strong bg-surface px-3 py-2 text-small font-bold text-ink-2 shadow-lg">
+          <li className="pointer-events-auto rounded-r3 border border-line-edge bg-surface px-3 py-2 text-small font-bold text-ink-2 shadow-lg">
             {plural(hidden, { one: "# more print notification", other: "# more print notifications" })}
           </li>
         )}

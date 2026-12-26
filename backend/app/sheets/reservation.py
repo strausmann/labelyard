@@ -511,7 +511,9 @@ async def load_sheet_view(session: AsyncSession, code: str) -> SheetView:
     return view
 
 
-async def _create_sheet_view(batch: NewSheetBatch, new: NewSheetIn, actor: str) -> SheetView:
+async def _create_sheet_view(
+    batch: NewSheetBatch, new: NewSheetIn, actor: str, api_key_id: UUID | None
+) -> SheetView:
     """Add a sheet (counter step included) to the caller's transaction and view it."""
     marks, note = prepare_new_sheet(new.used_cells, new.note)
     sheet, sheet_type, version = await batch.add(
@@ -522,6 +524,7 @@ async def _create_sheet_view(batch: NewSheetBatch, new: NewSheetIn, actor: str) 
         note=note,
         actor=actor,
         id_cell_no=new.id_cell,
+        api_key_id=api_key_id,
         asn=new.asn,
     )
     return SheetView(
@@ -578,6 +581,7 @@ async def _resolve_views(
     placements: Sequence[PlacementRequest],
     required_type_key: str | None,
     actor: str,
+    api_key_id: UUID | None,
 ) -> tuple[list[PlacementIn], set[int]]:
     """Views for every placement. One sheet is one object (the planner's caller contract)."""
     # All existing sheets are read together, before any is created; a missing one is reported
@@ -603,7 +607,7 @@ async def _resolve_views(
             assert p.new_sheet is not None
             if required_type_key is not None and p.new_sheet.type_key != required_type_key:
                 raise SheetTypeMismatchError(required_type_key, p.new_sheet.type_key)
-            view = await _create_sheet_view(batch, p.new_sheet, actor)
+            view = await _create_sheet_view(batch, p.new_sheet, actor, api_key_id)
             new_views.add(id(view))
         out.append(PlacementIn(sheet=view, cells=p.cells, skip=list(p.skip), count=p.count))
     await batch.flush()
@@ -621,12 +625,15 @@ async def _attempt(
     required_type_key: str | None,
     actor: str,
     job_ids: Sequence[UUID] | None = None,
+    api_key_id: UUID | None = None,
     allow_asn: bool = False,
     on_reserved: OnReserved | None = None,
 ) -> tuple[list[ReservedPage], list[SheetTouched]]:
     explicit = any(isinstance(p.cells, list) for p in placements)
     async with write_transaction(session):
-        views, new_views = await _resolve_views(session, placements, required_type_key, actor)
+        views, new_views = await _resolve_views(
+            session, placements, required_type_key, actor, api_key_id
+        )
         # ADR 0084: under the lock, on the views the plan decides on; a refusal rolls back the
         # new sheets of this run with it.
         check_asn_targets([v.sheet for v in views], allow_asn=allow_asn)
@@ -746,6 +753,7 @@ async def reserve(
     actor: str,
     bus: EventBus | None = None,
     job_ids: Sequence[UUID] | None = None,
+    api_key_id: UUID | None = None,
     allow_asn: bool = False,
     on_reserved: OnReserved | None = None,
 ) -> list[ReservedPage]:
@@ -790,6 +798,7 @@ async def reserve(
         "required_type_key": required_type_key,
         "actor": actor,
         "job_ids": job_ids,
+        "api_key_id": api_key_id,
         "allow_asn": allow_asn,
         "on_reserved": on_reserved,
     }

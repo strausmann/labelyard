@@ -54,6 +54,17 @@ describe("the sheet detail page", () => {
     for (const link of links) expect(link).toHaveAttribute("href", "/sheets/archive?type=L4736REV");
   });
 
+  it("shows the creator the server named (admins only get one)", async () => {
+    const created_by = { id: "key:00000000-0000-4000-8000-000000000001", kind: "key" as const, name: "grocy" };
+    await open({ ...sheetRead(CODE), created_by }, { "GET /api/v1/sheet-types": [SHEET_TYPE] });
+    expect(screen.getByText("Created by key “grocy”")).toBeVisible();
+  });
+
+  it("says nothing about a creator the server did not name", async () => {
+    await open(sheetRead(CODE), { "GET /api/v1/sheet-types": [SHEET_TYPE] });
+    expect(screen.queryByText(/^Created by/)).toBeNull();
+  });
+
   it("falls back to the label of the server for a type the list does not know", async () => {
     await open({ ...sheetRead(CODE), type_key: "gone-type", type_label: "Gone Type 1" }, { "GET /api/v1/sheet-types": [SHEET_TYPE] });
     expect(await screen.findAllByText(/^Gone Type 1/)).toHaveLength(2);

@@ -111,7 +111,7 @@ export function LiveFitPanel({ result, error, updating, complete, readingRows }:
     <section aria-labelledby="live-fit-h" className={`${PANEL} flex min-w-0 flex-col gap-4`}>
       <div className="flex flex-wrap items-center justify-between gap-2">
         <h3 id="live-fit-h" className={`${SECTION_HEADING} m-0`}>{t`Live fit`}</h3>
-        <span className="rounded-full border border-line-strong px-2.5 py-0.5 text-small font-bold text-ink-2">{t`Updates as you type`}</span>
+        <span className="rounded-full border border-line-edge px-2.5 py-0.5 text-small font-bold text-ink-2">{t`Updates as you type`}</span>
       </div>
       <p className={`${HINT} m-0`}>
         {complete < MIN_READINGS

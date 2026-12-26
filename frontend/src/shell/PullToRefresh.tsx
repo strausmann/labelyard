@@ -135,7 +135,7 @@ export function PullToRefresh() {
         <span
           data-icon={pull.reloading ? "reloading" : armed ? "reload" : "arrow"}
           className={`flex size-11 items-center justify-center rounded-full border bg-surface shadow-lg transition-[transform,color,border-color] duration-150 ${
-            armed || pull.reloading ? "scale-110 border-link text-link" : "border-line-strong text-ink-3"
+            armed || pull.reloading ? "scale-110 border-link text-link" : "border-line-edge text-ink-3"
           }`}
         >
           <svg

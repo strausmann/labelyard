@@ -17,6 +17,8 @@ from __future__ import annotations
 import re
 from pathlib import Path
 
+import pytest
+
 DOCKERFILE = Path(__file__).resolve().parents[2] / "Dockerfile"
 TEXT = DOCKERFILE.read_text(encoding="utf-8")
 
@@ -48,6 +50,38 @@ def test_runtime_stage_removes_the_base_image_pip_before_the_user_switch() -> No
     assert runtime.index("pip uninstall") < runtime.index("\nUSER hub")
 
 
+def _run_commands(stage: str) -> list[list[list[str]]]:
+    """The stage's ``RUN`` instructions, each as its shell commands, each as words.
+
+    Comment lines inside a continued instruction are dropped, as Docker does.
+    """
+    code = "\n".join(line for line in stage.splitlines() if not line.lstrip().startswith("#"))
+    joined = re.sub(r"\\[ \t]*\n", " ", code)
+    return [
+        [command.split() for command in re.split(r"&&|\|\||;", line[len("RUN ") :])]
+        for line in joined.splitlines()
+        if line.startswith("RUN ")
+    ]
+
+
+def _assert_runtime_apt_step(dockerfile: str) -> None:
+    runtime = dockerfile.split("AS runtime", 1)[1]
+    steps = [
+        run for run in _run_commands(runtime) if any(command[:1] == ["apt-get"] for command in run)
+    ]
+    assert len(steps) == 1, "the runtime stage must have one apt-get RUN step"
+    commands = steps[0]
+    upgrade = ["apt-get", "upgrade", "-y"]
+    assert upgrade in commands, "the runtime apt step must upgrade installed packages"
+    installs = [i for i, command in enumerate(commands) if command[:2] == ["apt-get", "install"]]
+    assert installs, "the runtime apt step must install the runtime packages"
+    for i in installs:
+        assert "--no-install-recommends" in commands[i], " ".join(commands[i])
+    assert commands.index(["apt-get", "update"]) < commands.index(upgrade) < installs[0]
+    assert installs[-1] < commands.index(["rm", "-rf", "/var/lib/apt/lists/*"])
+    assert installs[-1] < commands.index(["apt-get", "clean"])
+
+
 def test_runtime_stage_applies_debian_security_updates() -> None:
     """The runtime apt step upgrades the base image's packages before installing ours.
 
@@ -55,13 +89,46 @@ def test_runtime_stage_applies_debian_security_updates() -> None:
     reported as fixable). ``apt-get upgrade`` picks the fixes up at build time; the install keeps
     ``--no-install-recommends`` and the apt lists are removed afterwards.
     """
-    runtime = TEXT.split("AS runtime", 1)[1]
-    step = re.search(r"^RUN apt-get update .*?apt-get clean$", runtime, re.MULTILINE | re.DOTALL)
-    assert step, "the runtime stage must have one apt-get RUN step"
-    text = step.group(0)
-    assert "apt-get upgrade -y" in text, "the runtime apt step must upgrade installed packages"
-    assert (
-        text.index("apt-get update") < text.index("apt-get upgrade") < text.index("apt-get install")
-    )
-    assert "--no-install-recommends" in text
-    assert text.index("apt-get install") < text.index("rm -rf /var/lib/apt/lists/*")
+    _assert_runtime_apt_step(TEXT)
+
+
+_STEP = (
+    "FROM x AS runtime\n"
+    "RUN apt-get update \\\n"
+    "    && apt-get upgrade -y \\\n"
+    "    && apt-get install -y --no-install-recommends curl \\\n"
+    "    && rm -rf /var/lib/apt/lists/* \\\n"
+    "    && apt-get clean\n"
+)
+
+
+@pytest.mark.parametrize(
+    "wrong",
+    [
+        pytest.param(
+            _STEP.replace(" \\\n    && apt-get clean\n", "\n")
+            + "RUN echo done \\\n    && apt-get clean\n",
+            id="clean-in-another-run",
+        ),
+        pytest.param(
+            _STEP.replace("install -y --no-install-recommends curl", "install -y curl").replace(
+                "upgrade -y", "upgrade -y --no-install-recommends"
+            ),
+            id="flag-on-another-command",
+        ),
+        pytest.param(
+            _STEP.replace(
+                "    && rm -rf",
+                "    && apt-get install -y git \\\n    && rm -rf",
+            ),
+            id="second-install-without-flag",
+        ),
+    ],
+)
+def test_apt_step_guard_rejects_a_wrong_dockerfile(wrong: str) -> None:
+    with pytest.raises(AssertionError):
+        _assert_runtime_apt_step(wrong)
+
+
+def test_apt_step_guard_accepts_the_minimal_step_with_a_comment_line() -> None:
+    _assert_runtime_apt_step(_STEP.replace("    && rm", "    # tidy up\n    && rm"))

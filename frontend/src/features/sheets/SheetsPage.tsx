@@ -9,7 +9,7 @@ import { Button } from "react-aria-components";
 import { useSession } from "../../app/session";
 import { PRIMARY_BUTTON } from "../../shell/SignIn";
 import { Badge } from "../archive/fields";
-import { ModalDialog, SwitchField, TextInput } from "../settings/controls";
+import { ModalDialog, SelectField, SwitchField, TextInput } from "../settings/controls";
 import { PANEL, SECONDARY_BUTTON } from "../ui";
 import { useSheetTypes, type SheetTypeRead } from "../archive/api";
 import { AddSheetDialog } from "./AddSheetDialog";
@@ -18,7 +18,8 @@ import { useSheetErrorText } from "./errors";
 import { MAX_CODE_SEARCH, parseSheetsSearch, type SheetsSearch } from "./search";
 import { SheetTypeCombobox } from "./SheetTypeCombobox";
 import { typeLabelWithKey, typeTitle } from "./typeLabel";
-import { useDiscardSheet, useSheetsPage, type SheetSummary } from "./api";
+import { useDiscardSheet, useSheetCreators, useSheetsPage, type SheetCreator, type SheetSummary } from "./api";
+import { useCreatedBy, useCreatorName } from "./creator";
 import { PurgeDialog } from "./PurgeDialog";
 
 const ANY = "__any__";
@@ -194,6 +195,7 @@ function SheetRow({ sheet, type, canWrite, onDiscard }: { sheet: SheetSummary; t
   const typeLine = `${typeName} (v${sheet.version}) · ${size}`;
   const inUse = sheet.reserved > 0;
   const dim = sheet.state === "discarded";
+  const createdBy = useCreatedBy()(sheet.created_by);
   return (
     <div
       role="row"
@@ -211,12 +213,15 @@ function SheetRow({ sheet, type, canWrite, onDiscard }: { sheet: SheetSummary; t
         </Link>
         <StateWord sheet={sheet} />
       </div>
-      <div role="cell" title={typeLine} className="line-clamp-2 min-w-0 text-small [overflow-wrap:anywhere] max-md:col-span-2">
-        {/* The type, with the version this sheet was made with, leads to the type in the archive (#335). */}
-        <Link to="/sheets/archive" search={{ type: sheet.type_key }} className="text-link underline underline-offset-2">
-          {typeName} (v{sheet.version})
-        </Link>{" "}
-        · {size}
+      <div role="cell" className="min-w-0 text-small [overflow-wrap:anywhere] max-md:col-span-2">
+        <div title={typeLine} className="line-clamp-2">
+          {/* The type, with the version this sheet was made with, leads to the type in the archive (#335). */}
+          <Link to="/sheets/archive" search={{ type: sheet.type_key }} className="text-link underline underline-offset-2">
+            {typeName} (v{sheet.version})
+          </Link>{" "}
+          · {size}
+        </div>
+        {createdBy ? <p className="text-ink-2">{createdBy}</p> : null}
       </div>
       <div role="cell" className="min-w-0 max-md:col-span-2">
         <Usage sheet={sheet} />
@@ -249,7 +254,17 @@ export function SheetsPage() {
   const [adding, setAdding] = useState(false);
   const [discarding, setDiscarding] = useState<SheetSummary | null>(null);
   // On a phone the filters take the first screen: they start folded unless one is in use.
-  const [filtersOpen, setFiltersOpen] = useState(() => Boolean(search.type || search.q || search.full || search.discarded || search.back_missing));
+  // #473: who created a sheet is an admin's question; for everybody else the address filters nothing.
+  const creator = isAdmin ? search.creator : undefined;
+  const creators = useSheetCreators(isAdmin);
+  const creatorName = useCreatorName();
+  const [filtersOpen, setFiltersOpen] = useState(() => Boolean(search.type || search.q || search.full || search.discarded || search.back_missing || creator));
+  const creatorOptions = [
+    { id: ANY, label: t`Anyone` },
+    ...(creators.data ?? []).map((c) => ({ id: c.id, label: `${creatorName(c)} (${c.active})` })),
+  ];
+  // The name of the chosen creator as last seen: it leaves the creators list with its last active sheet.
+  const [lastCreator, setLastCreator] = useState<SheetCreator | null>(null);
 
   const commit = useCallback(
     (next: Partial<SheetsSearch>) => void navigate({ to: "/sheets", search: (prev) => ({ ...prev, ...next }), replace: true }),
@@ -267,6 +282,7 @@ export function SheetsPage() {
     state: search.discarded ? "all" : "active",
     back_missing: search.back_missing ? true : undefined,
     hide_used_up: hideUsedUp ? true : undefined,
+    created_by: creator,
   });
   // Archived types are listed too: their sheets are still there to be filtered.
   const types = useSheetTypes({ include_archived: true });
@@ -278,9 +294,17 @@ export function SheetsPage() {
   }, [unknownType, commit]);
 
   const rows = list.data?.rows ?? [];
+  if (creator) {
+    const known = creators.data?.find((c) => c.id === creator) ?? rows.find((s) => s.created_by?.id === creator)?.created_by;
+    if (known && (lastCreator?.id !== known.id || lastCreator.name !== known.name)) setLastCreator(known);
+    if (!creatorOptions.some((o) => o.id === creator)) {
+      // Never the id: it says nothing to a person.
+      creatorOptions.push({ id: creator, label: lastCreator?.id === creator ? creatorName(lastCreator) : t`Selected creator` });
+    }
+  }
   const hidden = hideUsedUp ? (list.data?.usedUpHidden ?? 0) : 0;
-  const narrowed = Boolean(search.type || search.q || search.back_missing);
-  const activeFilters = [search.type, search.q, search.full, search.discarded, search.back_missing].filter(Boolean).length;
+  const narrowed = Boolean(search.type || search.q || search.back_missing || creator);
+  const activeFilters = [search.type, search.q, search.full, search.discarded, search.back_missing, creator].filter(Boolean).length;
 
   return (
     <div className="flex min-w-0 flex-col gap-6">
@@ -332,6 +356,15 @@ export function SheetsPage() {
               labelFor={typeLabelWithKey}
               onChange={(id) => commit({ type: id === ANY ? undefined : id })}
             />
+            {isAdmin ? (
+              <SelectField
+                label={t`Created by`}
+                value={creator ?? ANY}
+                options={creatorOptions}
+                // The sheets that fill a key's share are mostly used up: choosing a creator shows those too.
+                onChange={(id) => commit(id === ANY ? { creator: undefined } : { creator: id, full: true })}
+              />
+            ) : null}
           </div>
           <div className="flex flex-wrap gap-x-8 gap-y-2">
             <SwitchField label={t`Hide used-up sheets`} isSelected={hideUsedUp} onChange={(on) => commit({ full: on ? undefined : true })} />
@@ -351,7 +384,7 @@ export function SheetsPage() {
                 {narrowed ? t`No sheet matches.` : hidden > 0 ? t`Every sheet is used up.` : t`No sheets yet.`}
               </p>
               {narrowed ? (
-                <Button onPress={() => commit({ type: undefined, q: undefined, back_missing: undefined })} className={SECONDARY_BUTTON}>
+                <Button onPress={() => commit({ type: undefined, q: undefined, back_missing: undefined, creator: undefined })} className={SECONDARY_BUTTON}>
                   {t`Clear filters`}
                 </Button>
               ) : null}

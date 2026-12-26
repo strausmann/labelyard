@@ -37,6 +37,19 @@ class PrinterOfflineError(PrinterError):
     """Cannot reach the printer's TCP endpoint after retries."""
 
 
+class PrinterTargetRefusedError(PrinterError):
+    """The address rule refused the printer's host at connect time (#353); nothing was sent.
+
+    Not a ``PrinterOfflineError``: the job fails with its own code instead of waiting for a
+    printer that is switched off. The message never names the host.
+    """
+
+    nothing_sent = True
+
+    def __init__(self) -> None:
+        super().__init__("The hub does not contact this address.")
+
+
 class TapeMismatchError(PrinterError):
     """Loaded tape width does not match the requested tape."""
 

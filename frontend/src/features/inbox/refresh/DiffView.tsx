@@ -147,7 +147,7 @@ export function DiffView({ flow, item, name, source, target, onClose }: DiffView
           </div>
 
           {/* The decisions stay in reach at the foot while the content above scrolls. */}
-          <div className="flex flex-wrap items-center gap-2 border-t border-line-strong bg-surface p-3 pb-[max(0.75rem,env(safe-area-inset-bottom,0px))] sm:px-6">
+          <div className="flex flex-wrap items-center gap-2 border-t border-line-edge bg-surface p-3 pb-[max(0.75rem,env(safe-area-inset-bottom,0px))] sm:px-6">
             {stale ? (
               <Button className={PRIMARY_BUTTON} isDisabled={flow.busy} onPress={() => void flow.refresh()}>
                 {t`Refresh data`}

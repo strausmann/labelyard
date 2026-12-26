@@ -17,6 +17,7 @@ SPDX-License-Identifier: AGPL-3.0-or-later
   --color-sunken: var(--sunken);
   --color-line: var(--line);
   --color-line-strong: var(--line-strong);
+  --color-line-edge: var(--line-edge);
   --color-ink: var(--ink);
   --color-ink-2: var(--ink-2);
   --color-ink-3: var(--ink-3);
@@ -152,7 +153,7 @@ SPDX-License-Identifier: AGPL-3.0-or-later
      edge in dark (the inverted ink would be a light box there). The selectors mirror design/tokens.css. */
   .update-toast {
     --toast-ink: var(--surface);
-    --toast-ink-2: var(--line-strong);
+    --toast-ink-2: var(--line-edge);
     background: var(--ink);
     color: var(--toast-ink);
     border: 1px solid transparent;
@@ -161,14 +162,14 @@ SPDX-License-Identifier: AGPL-3.0-or-later
     --toast-ink: var(--ink);
     --toast-ink-2: var(--ink-2);
     background: var(--sunken);
-    border-color: var(--line-strong);
+    border-color: var(--line-edge);
   }
   @media (prefers-color-scheme: dark) {
     :root:not([data-theme="light"]) .update-toast {
       --toast-ink: var(--ink);
       --toast-ink-2: var(--ink-2);
       background: var(--sunken);
-      border-color: var(--line-strong);
+      border-color: var(--line-edge);
     }
   }
   /* The wordmark draws in currentColor; used as a mask it takes the theme's ink colour. */

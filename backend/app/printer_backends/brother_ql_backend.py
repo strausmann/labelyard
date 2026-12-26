@@ -52,6 +52,7 @@ from app.printer_backends.tape_confirmation import (
     TapeSendState,
     check_label_lengths,
 )
+from app.printer_backends.target import printer_address
 from app.printer_models.registry import ModelRegistry
 from app.schemas.label_layout import LabelOrientation
 from app.services.status_block import StatusBlock
@@ -275,7 +276,6 @@ class BrotherQLBackend:
         self._model_id = model_id
         # The stored SNMP community (#296): the preflight asks with it, like discovery does.
         self._community = community
-        self._identifier = f"tcp://{host}:{port}"
         # #389: the status read right before the last send (``None``: none was read for it).
         self.last_send_status: PreflightStatus | None = None
         # #393: IPP or TCP 9100, the labels sent and the IPP jobs to confirm after sending.
@@ -386,12 +386,15 @@ class BrotherQLBackend:
 
     async def _send_raw(self, data: bytes) -> None:
         """Send *data* over TCP 9100 (``brother_ql.backends.helpers.send``), as before #393."""
+        address = await printer_address(self.host)  # #353: judged, once per send
+        host = f"[{address}]" if ":" in address else address  # read as a URL: IPv6 in brackets
+        identifier = f"tcp://{host}:{self._port}"
         # _helpers_send is synchronous and performs blocking I/O.
         # Wrap in to_thread to avoid blocking the event loop.
         result = await asyncio.to_thread(
             _helpers_send,
             data,
-            self._identifier,
+            identifier,
             blocking=True,
         )
         # #389: brother_ql reads nothing back over the network backend (``outcome`` stays

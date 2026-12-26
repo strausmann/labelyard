@@ -175,12 +175,12 @@ function Entry({ entry, current, entries, types, onRestore }: EntryProps) {
           <span data-testid="seq" className="inline-flex size-7 items-center justify-center rounded-full bg-ink font-mono text-small text-surface">
             {entry.seq}
           </span>
-          <span className={`${pill} ${entry.action === "revert" ? "bg-info-soft text-link" : "border border-line-strong text-ink"}`}>
+          <span className={`${pill} ${entry.action === "revert" ? "bg-info-soft text-link" : "border border-line-edge text-ink"}`}>
             {entry.action === "revert" ? <UndoIcon /> : entry.action === "imported" ? <ClockIcon /> : null}
             {badge(entry.action)}
           </span>
           {current ? (
-            <span className={`${pill} bg-info-soft text-ok`}>
+            <span className={`${pill} bg-sunken text-ok`}>
               <svg viewBox="0 0 16 16" width="12" height="12" aria-hidden="true" className="fill-none stroke-current stroke-2">
                 <path d="m3 8.5 3 3 7-7" />
               </svg>

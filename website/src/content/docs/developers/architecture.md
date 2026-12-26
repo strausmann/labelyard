@@ -70,7 +70,7 @@ backend/app/
 │   ├── snipeit/plugin.py
 │   ├── spoolman/plugin.py
 │   └── grocy/plugin.py
-├── sheets/                       # label sheet types, planner, reservations (ADR 0053)
+├── sheets/                       # label sheet types, planner, reservations (ADR 0095)
 ├── calibration/                  # page printer calibration (fit, model, service)
 ├── page_render/                  # PDF pages for page printers
 ├── settings_store/               # settings in the database; environment locks fields (ADR 0049)

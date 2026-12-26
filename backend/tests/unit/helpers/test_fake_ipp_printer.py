@@ -313,7 +313,8 @@ async def test_serve_on_loopback() -> None:
     try:
         assert uri.startswith("ipp://127.0.0.1:")
         assert uri.endswith("/ipp/print")
-        async with IppClient(uri) as client:
+        # #353: the hub's own transport refuses loopback; this test talks to the fake itself.
+        async with IppClient(uri, transport=httpx.AsyncHTTPTransport()) as client:
             attrs = await client.get_printer_attributes(["printer-state"])
             job = await client.print_job(PDF, [], OP)
     finally:

@@ -80,6 +80,17 @@ Good to know:
 
 Office printers that speak IPP print label sheets. Add them as **Page printer (IPP)** with their IPP address, for example `ipp://printer.example.invalid:631/ipp/print`. Read the printer once before saving, so the hub knows its trays; then enable the trays you use and choose a default. See [sheets and layouts](/using/sheets/) for what happens next.
 
+## Addresses the hub does not contact
+
+A printer lives in your network, so private addresses, container names and host names are fine. The hub refuses other targets with `printer_target_forbidden`, judged by what a name resolves to. A name can resolve to several addresses (mDNS or a router often add a link-local `fe80::…`): the hub skips the ones below and connects to another, and refuses only when none is left.
+
+| Address | Page printer (IPP) | Tape printer |
+|---|---|---|
+| Link-local (`169.254.…`, `fe80::…`), multicast, unspecified (`0.0.0.0`) | refused | refused |
+| Loopback (`127.0.0.1`, `::1`, `localhost`) | refused | allowed, for a [USB bridge](#usb-printers-through-a-bridge) on the machine of a hub with host networking |
+
+The rule holds for every connection, printing and status included: the hub looks the name up each time and connects to the very address it checked, so a printer whose address changes is followed. A refused print fails with `printer_target_forbidden` and is not retried, and the printer's page says the hub does not contact the address. A tape printer is also checked when you save it, unless its name does not resolve yet. A print server on the hub's own machine is added with that machine's address in your network, not with `localhost`. The print server then has to listen on that address and allow requests from the hub; many are set up for `localhost` only. Open it like this only in a network you trust.
+
 ## After adding a printer
 
 - **Test print.** Each printer has a test print, so you see at once that the address and the protocol work. The test label shows the printer's name, the tape width, the date and a 50 mm ruler on every tape the printer takes; from 29 mm it also carries a QR code to the printer's page.

@@ -351,6 +351,7 @@ class Result:
     labelled: list[int] = field(default_factory=list)
     planned_comments: list[int] = field(default_factory=list)  # dry run only
     planned_labels: list[int] = field(default_factory=list)  # dry run only
+    planned_removals: list[int] = field(default_factory=list)  # dry run only
     errors: list[tuple[int, str]] = field(default_factory=list)
 
 
@@ -418,8 +419,11 @@ def apply(
                     api.post(f"issues/{number}/labels", {"labels": [RELEASED_LABEL]})
                     result.labelled.append(number)
                     _say("labelled", number)
-            if kind == "issue" and IMPLEMENTED_LABEL in names and not dry_run:
-                api.delete(f"issues/{number}/labels/{label_path(IMPLEMENTED_LABEL)}")
+            if kind == "issue" and IMPLEMENTED_LABEL in names:
+                if dry_run:
+                    result.planned_removals.append(number)
+                else:
+                    api.delete(f"issues/{number}/labels/{label_path(IMPLEMENTED_LABEL)}")
         except (OSError, ValueError, KeyError) as error:
             result.errors.append((number, _reason(error)))
             _say("failed", number)
@@ -429,6 +433,20 @@ def apply(
 # --------------------------------------------------------------------------- CLI
 
 _REPO_RE = re.compile(r"^[\w.-]+/[\w.-]+$")
+
+
+def _planned_changes(number: int, result: Result) -> str:
+    """What a dry run would do to the target; empty when it would change nothing."""
+    changes = []
+    if number in result.planned_comments:
+        changes.append("would comment")
+    if number in result.planned_labels:
+        changes.append(f"would add `{RELEASED_LABEL}`")
+    if number in result.planned_removals:
+        changes.append(f"would remove `{IMPLEMENTED_LABEL}`")
+    if changes:
+        changes[0] += " (dry run)"
+    return "; ".join(changes)
 
 
 def _write_summary(version: str, targets: list[tuple[Kind, int]], result: Result) -> None:
@@ -446,8 +464,8 @@ def _write_summary(version: str, targets: list[tuple[Kind, int]], result: Result
         outcome = (
             "failed"
             if number in failed
-            else "would comment (dry run)"
-            if number in result.planned_comments
+            else planned
+            if (planned := _planned_changes(number, result))
             else "commented"
             if number in result.commented
             else "already released earlier, skipped"

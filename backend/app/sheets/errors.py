@@ -289,6 +289,24 @@ class JobNotFoundError(SheetApiError):
     message = "Job not found."
 
 
+class SheetKeyLimitReachedError(SheetApiError):
+    """A new sheet would exceed the share of ``sheets.max_active`` (``key``) or of
+    ``sheets.max_active_per_type`` (``key_type``) one key below admin scope may hold (#473).
+    ``held`` is what the key holds now, ``cap`` what it may hold; used-up sheets count."""
+
+    status = 409
+    error_code = "sheet_key_limit_reached"
+
+    def __init__(self, held: int, cap: int, scope: str) -> None:
+        of_type = " of this sheet type" if scope == "key_type" else ""
+        sheets = "sheet" if held == 1 else "sheets"
+        super().__init__(
+            f"This API key holds {held} active {sheets}{of_type} and may hold at most {cap}. "
+            "Used-up sheets count too. An admin can discard some of them or raise the limit.",
+            detail={"held": held, "cap": cap, "scope": scope},
+        )
+
+
 class SheetLimitReachedError(SheetApiError):
     """A new sheet would exceed ``sheets.max_active`` (``hub``) or ``sheets.max_active_per_type``
     (``type``); only active sheets count, so discarding one frees room (#204)."""
@@ -489,6 +507,14 @@ class IppUnreachableApiError(SheetApiError):
     def __init__(self, status: int = 409) -> None:
         super().__init__()
         self.status = status
+
+
+class PrinterTargetForbiddenError(SheetApiError):
+    """#353: the address is loopback, link-local, multicast or unspecified."""
+
+    status = 422
+    error_code = "printer_target_forbidden"
+    message = "The hub does not contact this address."
 
 
 class IppPdfUnsupportedError(SheetApiError):

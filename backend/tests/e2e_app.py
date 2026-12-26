@@ -1378,10 +1378,18 @@ class E2EApp:
         await self.inner(scope, receive_with_setup, send_with_teardown)
 
     async def _setup(self) -> None:
+        import httpx
+        from app.printer_backends.ipp.transport import GuardedTransport
+
         from tests.helpers.fake_ipp_printer import serve_on_loopback
 
         self.uri, self._stop = await serve_on_loopback(self.fake)
-        await _seed_page_printer_and_sheets(self.uri)
+        # #353: the hub refuses loopback printers; the fake is the one exception here.
+        app = getattr(self.inner, "_app", self.inner)
+        app.state.ipp_transport_factory = lambda uri: (
+            httpx.AsyncHTTPTransport() if uri == self.uri else GuardedTransport()
+        )
+        await _seed_page_printer_and_sheets(self.uri, app.state.ipp_transport_factory)
         await _seed_asn()
         await _pin_fixture_time()
 
@@ -1534,7 +1542,7 @@ class E2EApp:
         await response(scope, receive, send)
 
 
-async def _seed_page_printer_and_sheets(uri: str) -> None:
+async def _seed_page_printer_and_sheets(uri: str, transport_factory: Any) -> None:
     """Create the page printer row and the seed sheets; the order of the sheets is fixed."""
     from app.db.engine import async_session
     from app.models.sheet import SheetCell
@@ -1549,7 +1557,7 @@ async def _seed_page_printer_and_sheets(uri: str) -> None:
 
     async with async_session() as session:
         # After the two tape printers (created_at order): ``usable[0]`` stays Workshop PT-P750W.
-        service = PrinterAdminService(session, "e2e")
+        service = PrinterAdminService(session, "e2e", ipp_transport_factory=transport_factory)
         await service.create_printer(
             PrinterCreatePayload.model_validate(
                 {

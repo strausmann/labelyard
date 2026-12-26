@@ -42,6 +42,7 @@ from app.printer_backends.exceptions import (
     PrinterError,
     PrinterOfflineError,
     PrinterReportedError,
+    PrinterTargetRefusedError,
     SnmpQueryError,
     TapeEmptyError,
 )
@@ -57,6 +58,10 @@ from app.printer_backends.tape_confirmation import (
 )
 
 _logger = logging.getLogger(__name__)
+
+# A status read that fails after the send says nothing about the labels, also when the name
+# moved to a refused address meanwhile (#353).
+_UNREADABLE: Final = (PrinterOfflineError, SnmpQueryError, PrinterTargetRefusedError)
 
 POST_SEND_SETTLE_S: Final = 1.0
 """Seconds between sending a job and reading the status (the printer needs a moment)."""
@@ -246,7 +251,7 @@ async def check_after_send(
     while True:
         try:
             status = await _read(backend)
-        except (PrinterOfflineError, SnmpQueryError):
+        except _UNREADABLE:
             unanswered += 1
             if ipp_completed:
                 _logger.warning("Status after a confirmed IPP job not readable")
@@ -377,7 +382,7 @@ async def _ipp_not_completed(
 async def _read_or_none(backend: Any) -> PreflightStatus | None:
     try:
         return await _read(backend)
-    except (PrinterOfflineError, SnmpQueryError):
+    except _UNREADABLE:
         _logger.warning("Status after an IPP job that did not complete not readable")
         return None
 

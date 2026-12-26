@@ -71,6 +71,7 @@ from app.printer_backends.ipp.errors import (
     IppDecodeError,
     IppEncodeError,
     IppError,
+    IppForbiddenTargetError,
     IppNotFoundError,
     IppResponseTooLargeError,
     IppStatusError,
@@ -129,7 +130,11 @@ _UNUSABLE: tuple[type[IppError], ...] = (
     IppResponseTooLargeError,
 )
 
+TARGET_REFUSED = "printer_target_forbidden"
+"""The address rule refused the printer at connect time (#353)."""
+
 _MESSAGES = {
+    TARGET_REFUSED: "The hub does not contact this address.",
     "render_failed": "The page could not be drawn.",
     "render_timeout": "The page took too long to draw.",
     "render_unavailable": "No render slot became free in time; the page was not drawn.",
@@ -262,7 +267,11 @@ class PageJobRunner:
         """
         job = page_job.job
         job_id = UUID(job.id)
-        summary = await self._preflight(printer)
+        summary: ProbeSummary | None
+        try:
+            summary = await self._preflight(printer)
+        except IppForbiddenTargetError:
+            summary = None  # #353: the job fails below; waiting for the printer would not help
         # No await between this check and the transition: a concurrent queue cancel either ran
         # before (the job is no longer QUEUED; the queue persisted it) or sees PRINTING.
         if job.state != JobState.QUEUED:
@@ -297,6 +306,9 @@ class PageJobRunner:
             # is released by hand, a freed one that was on paper is printed twice).
             result: dict[str, Any] = {"phase": "rendering", "started": False}
             active.phase = "rendering"
+            if summary is None:
+                await self._fail(page_job, result, TARGET_REFUSED, started=False)
+                return
             await self._store.set_result(job_id, result)
             await self._upload_and_track(page_job, active, summary, result)
         finally:
@@ -361,6 +373,9 @@ class PageJobRunner:
     async def _preflight(self, printer: PagePrinter) -> ProbeSummary:
         try:
             attrs = await printer.client.get_printer_attributes(PRINTER_ATTRS)
+        except IppForbiddenTargetError:
+            _log.warning("Page job refused: the printer's address is not one the hub contacts")
+            raise
         except IppError as exc:
             _log.info("Page job deferred: printer not usable (%s)", type(exc).__name__)
             raise Deferred("ipp_unreachable") from None
@@ -419,6 +434,9 @@ class PageJobRunner:
         )
         try:
             accepted: PrintAccepted = await active.printer.client.print_job(pdf, job_attrs, ops)
+        except IppForbiddenTargetError:
+            await self._fail(page_job, result, TARGET_REFUSED, started=False)
+            return
         except IppUnreachableError:
             await self._fail(page_job, result, "ipp_unreachable", started=False)
             return

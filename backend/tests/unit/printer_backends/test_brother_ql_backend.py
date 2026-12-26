@@ -72,7 +72,7 @@ async def test_half_cut_ignored_on_ql_with_warning(
         "app.printer_backends.brother_ql_backend._helpers_send",
         lambda *a, **k: None,
     )
-    backend = BrotherQLBackend(host="x", port=9100, model_id="QL-820NWB")
+    backend = BrotherQLBackend(host="192.0.2.10", port=9100, model_id="QL-820NWB")
     with caplog.at_level(logging.WARNING, logger="app.printer_backends.brother_ql_backend"):
         await backend.print_image(dummy_image, tape_spec_62, half_cut=True)
     assert any("half_cut" in rec.message.lower() for rec in caplog.records)

@@ -4,6 +4,7 @@
 import { useLingui } from "@lingui/react/macro";
 import { usePrintErrorWords } from "../printers/printErrorText";
 import { useFlagText } from "../printers/flags";
+import { useSheetLimitText } from "../sheets/limitText";
 import { errorCodeFromMessage } from "./printWatch";
 
 type Detail = Record<string, unknown> | null | undefined;
@@ -12,7 +13,11 @@ type Detail = Record<string, unknown> | null | undefined;
 export function useKnownJobErrorText(): (code: string, detail?: Detail) => string | null {
   const { t } = useLingui();
   const flagWords = useFlagText();
+  const limitText = useSheetLimitText();
   return (code, detail) => {
+    // #473: a Grocy label that would open a sheet over a limit fails with the request's own words.
+    const limit = limitText(code, detail);
+    if (limit !== null) return limit;
     switch (code) {
       case "tape_mismatch":
         return t`The loaded tape does not match the label. Put in the right tape and retry.`;
@@ -32,6 +37,8 @@ export function useKnownJobErrorText(): (code: string, detail?: Detail) => strin
       case "printer_offline":
       case "ipp_unreachable":
         return t`The printer could not be reached. Check that it is switched on and connected, then retry.`;
+      case "printer_target_forbidden":
+        return t`The hub does not contact this address. Use the printer's address in your network.`;
       case "printer_status_unavailable":
         return t`The printer did not answer its status request.`;
       case "ipp_busy":
