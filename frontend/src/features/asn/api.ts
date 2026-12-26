@@ -5,6 +5,7 @@ import { useMutation, useQueries, useQuery, useQueryClient, type QueryClient } f
 import { ApiError, apiFetch, apiFetchWithHeaders } from "../../api/client";
 import { queryString } from "../../api/queryString";
 import type { components } from "../../api/schema.gen";
+import { markUnsettled, settleStarts, type Unsettled } from "./unsettled";
 
 type Schemas = components["schemas"];
 export type Connection = Schemas["ConnectionView"];
@@ -307,7 +308,19 @@ export function useStartJob() {
   const client = useQueryClient();
   return useMutation({
     retry: false,
-    mutationFn: (body: AsnJobIn) => apiFetch<AsnJobOut>("/api/v1/asn/jobs", { method: "POST", json: body }),
+    // The marker belongs to the request, not to the page: it stands before the request goes out and ends with a clear answer,
+    // also when the person has reloaded or left the page by then. A lost answer leaves it for the person to settle.
+    mutationFn: async ({ body, marker }: { body: AsnJobIn; marker: Unsettled }) => {
+      markUnsettled(marker);
+      try {
+        const out = await apiFetch<AsnJobOut>("/api/v1/asn/jobs", { method: "POST", json: body });
+        settleStarts([marker]);
+        return out;
+      } catch (failure) {
+        if (!startOutcomeUnknown(failure)) settleStarts([marker]);
+        throw failure;
+      }
+    },
     onSuccess: () => refreshAfterJob(client),
   });
 }
