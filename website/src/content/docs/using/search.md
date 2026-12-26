@@ -55,5 +55,5 @@ Each hit shows its picture, its name, what kind of item it is and what helps you
 - **Keyboard:** the first hit is active. **Arrow up** and **down** move, **Enter** opens the active hit, **Escape** closes the list and a second **Escape** empties the field.
 - **Open or collect:** a click on the row opens the item. **Add to print inbox** on the right puts the item into the [print inbox](/using/print-inbox/) without opening it.
 - **Closing:** the list closes when you leave the field and comes back when you return. The **×** button in the field empties it and keeps the cursor there.
-- **Nothing found** is a normal answer and says so. If the app cannot be reached the page says that, without repeating your text, and **Search again** asks once more. If the app could not read every item of a very large collection, the page says so; enter the ID to open the one you miss.
+- **No results for “…”** is a normal answer and says so. If the app cannot be reached the page says that, without repeating your text, and **Search again** asks once more. If the app could not read every item of a very large collection, the page says so; enter the ID to open the one you miss.
 - **On a phone** the field and the first hits stay in view with the on-screen keyboard open.

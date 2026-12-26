@@ -56,7 +56,7 @@ class SearchHits:
     hits: tuple[LookupHit, ...]
     #: How many items match in all, not only in this slice.
     total: int
-    #: Only the newest items were read (a very large collection); older ones can match too.
+    #: Only a part of the items was read (a read bound was hit); others can match too.
     truncated: bool = False
     #: ``total`` is a lower bound, not an upstream count (Kept pages by cursor and does not count).
     more: bool = False

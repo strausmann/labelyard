@@ -226,7 +226,9 @@ function Ready({ numbers, entry, live, readAt }: { numbers: AsnNumbers; entry: S
       <p className="m-0 -mt-3 text-small text-ink-2">
         {range && highest !== null
           ? openFrom !== null
-            ? t`Numbers ${i18n.number(range.range_from)} to ${i18n.number(highest)}, highest number so far. Everything from ${i18n.number(openFrom)} to ${i18n.number(range.range_to)} is free.`
+            ? openFrom === range.range_to
+              ? t`Numbers ${i18n.number(range.range_from)} to ${i18n.number(highest)}, highest number so far. ${i18n.number(openFrom)} is still free.`
+              :t`Numbers ${i18n.number(range.range_from)} to ${i18n.number(highest)}, highest number so far. Everything from ${i18n.number(openFrom)} to ${i18n.number(range.range_to)} is free.`
             : t`Numbers ${i18n.number(range.range_from)} to ${i18n.number(highest)}, highest number so far. Nothing above it is left in this range.`
           : range
             ? t`No number of ${i18n.number(range.range_from)} to ${i18n.number(range.range_to)} is in use yet. Everything in this range is free.`

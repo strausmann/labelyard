@@ -142,10 +142,7 @@ class LookupPage(BaseModel):
     total: int = Field(ge=0, description="How many items match, over all pages")
     truncated: bool = Field(
         default=False,
-        description=(
-            "The search read only the newest items of a very large collection: older ones "
-            "can match without being counted"
-        ),
+        description="Only a part of the items was read: others can match without being counted",
     )
 
 

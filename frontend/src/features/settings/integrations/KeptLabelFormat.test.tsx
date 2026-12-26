@@ -174,7 +174,7 @@ describe("the Kept Label format tab (P5b-2)", () => {
     const { card } = await open({}, "de");
     const styles = within(card).getByRole("radiogroup", { name: "Stil" });
     expect(within(styles).getAllByRole("radio").map((r) => r.getAttribute("aria-label"))).toEqual(["Kept-Stil", "Name zuerst", "Überschrift", "Art-Balken", "Turm", "Klassisch"]);
-    expect(within(card).getByText("Gespeichert: Ding: Klassisch · Behälter: Kept-Stil · Stelle: Klassisch")).toBeVisible();
+    expect(within(card).getByText("Gespeichert: Ding: Klassisch · Behälter: Kept-Stil · Ort: Klassisch")).toBeVisible();
     const direction = within(card).getByRole("radiogroup", { name: "Richtung" });
     expect(within(direction).getByText("Quer setzt den QR-Code über den Inhalt, längs setzt ihn nach links. Automatisch überlässt es dem Medium.")).toBeVisible();
     expect(within(card).getByRole("button", { name: "Weniger Kopien" })).toBeVisible();

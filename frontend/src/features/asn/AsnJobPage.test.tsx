@@ -407,9 +407,14 @@ describe("Paperless down", () => {
 
 describe("the prefix", () => {
   it("shows the badge of a prefix that matches, with its age", async () => {
-    await openJob({ prefix: match({ checked_at: new Date(Math.floor(Date.now() / 60_000) * 60_000 - 120_000).toISOString() }) });
+    // The clock stands still, so no minute can pass between the setup and the assertion.
+    // The age is counted from the start of the current minute, so the clock stands exactly there.
+    const now = Math.floor(Date.now() / 60_000) * 60_000;
+    const clock = vi.spyOn(Date, "now").mockReturnValue(now);
+    await openJob({ prefix: match({ checked_at: new Date(now - 120_000).toISOString() }) });
     expect(await screen.findByText("Matches Paperless")).toBeVisible();
     expect(screen.getByText(/checked 2 min ago/)).toBeVisible();
+    clock.mockRestore();
   });
 
   it("prefix badge states cannot be checked and the confirmation dialog stores the confirmation", async () => {

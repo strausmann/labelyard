@@ -107,7 +107,7 @@ Aus einem Skript listet und sucht `GET /api/v1/lookup/grocy?q=…`. Siehe die [A
 
 ## Details zum Eintrag
 
-`GET /api/v1/lookup/grocy/{id}/details` liefert die Angaben eines Produkts für die Eintragsseite: Name, Produktgruppe, Lagerort, den Bestand mit Einheit (zum Beispiel „2 Packungen“), die Standard-Haltbarkeit (zum Beispiel „30 days“ oder „Does not spoil“) und die Barcodes (höchstens 20). Eine Angabe, zu der Grocy keinen Wert hat, entfällt, und `image` sagt, ob das Produkt ein Bild hat. `{id}` ist eine Produktnummer oder ein Barcode.
+`GET /api/v1/lookup/grocy/{id}/details` liefert die Angaben eines Produkts für die Eintragsseite: Name, Produktgruppe, Lagerort, den Bestand mit Einheit (zum Beispiel „2 Packungen“), die Standard-Haltbarkeit (die Zahl der Tage als Text, zum Beispiel `"30"`, und `"-1"` für ein Produkt, das nicht verdirbt; die Eintragsseite formuliert das in deiner Sprache) und die Barcodes (höchstens 20). Eine Angabe, zu der Grocy keinen Wert hat, entfällt, und `image` sagt, ob das Produkt ein Bild hat. `{id}` ist eine Produktnummer oder ein Barcode.
 
 Ein Produkt nennt keine Person, deshalb hängt hier nichts an **Personennamen anzeigen**: Der Hub liest kein Benutzerfeld, keine Beschreibung und keine Barcode-Notiz des Produkts. Batterien und Hausarbeiten behalten ihre eigenen kleinen Seiten und gehören nicht zu den Details zum Eintrag. Der Hub sendet nur `GET`-Anfragen, und ein Fehler von Grocy erreicht dich als fester Text ohne Grocys eigene Meldung.
 

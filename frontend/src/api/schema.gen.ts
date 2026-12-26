@@ -6935,7 +6935,7 @@ export interface components {
             total: number;
             /**
              * Truncated
-             * @description The search read only the newest items of a very large collection: older ones can match without being counted
+             * @description Only a part of the items was read: others can match without being counted
              * @default false
              */
             truncated: boolean;
