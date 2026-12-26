@@ -11,6 +11,7 @@ from __future__ import annotations
 
 import asyncio
 from typing import Any
+from urllib.parse import urlparse
 
 import pytest
 from app import net_guard
@@ -249,6 +250,23 @@ async def test_brother_ql_sends_to_the_judged_address(monkeypatch: pytest.Monkey
     with pytest.raises(PrinterTargetRefusedError):
         await backend._send_raw(b"x")
     assert sent == ["tcp://192.0.2.50:9100"]
+
+
+async def test_brother_ql_brackets_an_ipv6_address(monkeypatch: pytest.MonkeyPatch) -> None:
+    """brother_ql reads the identifier as a URL, where an IPv6 address needs brackets."""
+    _answers(monkeypatch, ["2001:db8::50"])
+    sent: list[str] = []
+
+    def send(data: bytes, identifier: str, **_: Any) -> dict[str, Any]:
+        sent.append(identifier)
+        return {"outcome": "sent"}
+
+    monkeypatch.setattr("app.printer_backends.brother_ql_backend._helpers_send", send)
+    await BrotherQLBackend(host=NAME, port=9100, model_id="QL-820NWB")._send_raw(b"x")
+    (identifier,) = sent
+    assert identifier == "tcp://[2001:db8::50]:9100"
+    parsed = urlparse(identifier)  # as brother_ql's network backend reads it
+    assert (parsed.hostname, parsed.port) == ("2001:db8::50", 9100)
 
 
 async def test_ptouch_prints_to_the_judged_address(monkeypatch: pytest.MonkeyPatch) -> None:

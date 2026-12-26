@@ -20,6 +20,9 @@ import httpx
 from app import net_guard
 from app.printer_backends.ipp.errors import IppForbiddenTargetError
 
+MIN_ATTEMPT_S = 0.01
+"""What an address still gets when the lookup or the addresses before it used the budget up."""
+
 
 class GuardedTransport(httpx.AsyncBaseTransport):
     """Send each request to an address that passed the rule."""
@@ -45,14 +48,21 @@ class GuardedTransport(httpx.AsyncBaseTransport):
     async def handle_async_request(self, request: httpx.Request) -> httpx.Response:
         url = request.url
         name = url.raw_host.decode("ascii")
+        timeouts: dict[str, float | None] = dict(request.extensions.get("timeout", {}))
+        budget = timeouts.get("connect")
+        clock = asyncio.get_running_loop().time
+        deadline = None if budget is None else clock() + budget
         addresses = await self._judged(name, request)
         request.extensions = {**request.extensions, "sni_hostname": name}
-        for position, address in enumerate(addresses, start=1):
+        for position, address in enumerate(addresses):
             request.url = url.copy_with(host=address)
+            if deadline is not None:  # the lookup and all addresses share one connect budget
+                share = max((deadline - clock()) / (len(addresses) - position), MIN_ATTEMPT_S)
+                request.extensions["timeout"] = {**timeouts, "connect": share}
             try:
                 return await self._inner.handle_async_request(request)
             except (httpx.ConnectError, httpx.ConnectTimeout):
-                if position == len(addresses):  # nothing was sent: the next one is safe to try
+                if position == len(addresses) - 1:  # nothing was sent: the next is safe to try
                     raise
         raise AssertionError("unreachable: _judged answers at least one address")
 

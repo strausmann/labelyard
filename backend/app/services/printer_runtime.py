@@ -164,7 +164,10 @@ _DISCOVERY_ERRORS = (
 _WIRING_REASONS: tuple[tuple[tuple[type[BaseException], ...], WiringReason], ...] = (
     ((UndecryptableSecret,), "secret_undecryptable"),  # D36: the sealed community (#412)
     ((ModelNotFoundError,), "model_unknown"),
-    ((SnmpDiscoveryError, PySnmpError, PyAsn1Error, OSError), "discovery_failed"),
+    (
+        (SnmpDiscoveryError, PySnmpError, PyAsn1Error, OSError, PrinterTargetRefusedError),  # #353
+        "discovery_failed",
+    ),
     ((ValueError,), "invalid_config"),
 )
 

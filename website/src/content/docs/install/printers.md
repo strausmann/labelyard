@@ -89,7 +89,7 @@ A printer lives in your network, so private addresses such as `192.168.1.40`, co
 | Link-local (`169.254.…`, `fe80::…`), multicast, unspecified (`0.0.0.0`) | refused | refused |
 | Loopback (`127.0.0.1`, `::1`, `localhost`) | refused | allowed, for a [USB bridge](#usb-printers-through-a-bridge) on the machine of a hub with host networking |
 
-The rule holds for every connection, printing and status included: the hub looks the name up each time and connects to the very address it checked, so a printer whose address changes is followed. A refused print fails with `printer_target_forbidden` and is not retried, and the printer's page says the hub does not contact the address. A tape printer is also checked when you save it, unless its name does not resolve yet. A print server on the hub's own machine is added with that machine's address in your network, not with `localhost`.
+The rule holds for every connection, printing and status included: the hub looks the name up each time and connects to the very address it checked, so a printer whose address changes is followed. A refused print fails with `printer_target_forbidden` and is not retried, and the printer's page says the hub does not contact the address. A tape printer is also checked when you save it, unless its name does not resolve yet. A print server on the hub's own machine is added with that machine's address in your network, not with `localhost`. The print server then has to listen on that address and allow requests from the hub; many are set up for `localhost` only. Open it like this only in a network you trust.
 
 ## After adding a printer
 

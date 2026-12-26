@@ -448,6 +448,47 @@ async def test_snmp_warning_comes_back_after_the_printer_answered_again(
 
 
 @pytest.mark.asyncio
+async def test_a_refused_host_logs_one_warning_without_traceback_until_it_answers_again(
+    caplog: pytest.LogCaptureFixture,
+) -> None:
+    """#353: an address the hub does not contact is a setting to correct, not a crash."""
+    from app.printer_backends.exceptions import PrinterTargetRefusedError
+
+    producer = _offline_producer()
+    producer._observe_identity = AsyncMock()  # type: ignore[method-assign]
+    producer._upsert_cache = AsyncMock()  # type: ignore[method-assign]
+    producer._observe_roll = AsyncMock()  # type: ignore[method-assign]
+    answers: list[object] = [
+        PrinterTargetRefusedError(),
+        PrinterTargetRefusedError(),
+        _status("idle"),
+        PrinterTargetRefusedError(),
+    ]
+
+    async def _next(*args: object, **kwargs: object) -> PreflightStatus:
+        answer = answers.pop(0)
+        if isinstance(answer, Exception):
+            raise answer
+        return answer  # type: ignore[return-value]
+
+    with (
+        patch("app.services.producers.status_probe_producer.query_preflight", side_effect=_next),
+        caplog.at_level("DEBUG", logger="app.services.producers.status_probe_producer"),
+    ):
+        for _ in range(4):
+            await producer._probe_once()
+
+    records = [r for r in caplog.records if r.name.endswith("status_probe_producer")]
+    loud = [r for r in records if r.levelno >= 30]
+    assert [r.levelname for r in loud] == ["WARNING", "WARNING"]
+    assert all(r.exc_info is None for r in records)
+    assert "p1" in loud[0].getMessage()
+    assert "192.0.2.20" not in caplog.text
+    # The queue's offline state is still written for each failed probe.
+    assert cast(AsyncMock, producer._mark_offline).await_count == 3
+
+
+@pytest.mark.asyncio
 async def test_an_unexpected_probe_error_still_logs_its_traceback(
     caplog: pytest.LogCaptureFixture,
 ) -> None:

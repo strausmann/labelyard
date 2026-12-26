@@ -17,7 +17,7 @@ from unittest.mock import AsyncMock, patch
 
 import pytest
 import pytest_asyncio
-from app.printer_backends.exceptions import SnmpDiscoveryError
+from app.printer_backends.exceptions import PrinterTargetRefusedError, SnmpDiscoveryError
 from app.printer_models.registry import ModelNotFoundError
 from app.services.printer_runtime import wiring_reason_of
 from pyasn1.error import PyAsn1Error
@@ -47,6 +47,7 @@ async def env(async_session_factory: async_sessionmaker[AsyncSession]) -> AsyncI
         (PyAsn1Error("malformed"), "discovery_failed"),
         (OSError("unreachable"), "discovery_failed"),
         (TimeoutError("slow"), "discovery_failed"),
+        (PrinterTargetRefusedError(), "discovery_failed"),  # #353
         (ValueError("bad port"), "invalid_config"),
         (TypeError("bug"), "unexpected"),
     ],

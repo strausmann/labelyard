@@ -180,6 +180,35 @@ async def test_no_reachable_address_is_unreachable() -> None:
         await _ask(_client("ipp://192.0.2.9/p", inner, _Resolver(["192.0.2.9"])))
 
 
+class _Silent(httpx.AsyncBaseTransport):
+    """No address answers: each attempt takes the whole connect timeout it was given."""
+
+    def __init__(self) -> None:
+        self.given: list[float] = []
+
+    async def handle_async_request(self, request: httpx.Request) -> httpx.Response:
+        connect = request.extensions["timeout"]["connect"]
+        self.given.append(connect)
+        await asyncio.sleep(connect)
+        raise httpx.ConnectTimeout("no answer", request=request)
+
+
+async def test_several_dead_addresses_share_one_connect_budget() -> None:
+    """Nothing was sent, so the answer is "unreachable", not "may have reached the printer"."""
+    inner = _Silent()
+    client = IppClient(
+        "ipp://printer.example.invalid/p",
+        query_timeout_s=1.0,
+        transport=GuardedTransport(
+            inner=inner, resolver=_Resolver(["192.0.2.9", "192.0.2.10", "192.0.2.11"])
+        ),
+    )
+    with pytest.raises(IppUnreachableError):
+        await _ask(client)
+    assert len(inner.given) == 3  # every address is still tried
+    assert sum(inner.given) <= 0.45  # CONNECT_SHARE of the timeout, over all of them
+
+
 @pytest.mark.parametrize("error", [OSError("no such host"), UnicodeError("label too long")])
 async def test_a_failed_lookup_is_unreachable(error: Exception) -> None:
     async def resolver(host: str) -> list[str]:

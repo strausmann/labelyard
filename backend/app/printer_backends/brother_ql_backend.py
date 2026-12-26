@@ -386,7 +386,8 @@ class BrotherQLBackend:
     async def _send_raw(self, data: bytes) -> None:
         """Send *data* over TCP 9100 (``brother_ql.backends.helpers.send``), as before #393."""
         address = await printer_address(self.host)  # #353: judged, once per send
-        identifier = f"tcp://{address}:{self._port}"
+        host = f"[{address}]" if ":" in address else address  # read as a URL: IPv6 in brackets
+        identifier = f"tcp://{host}:{self._port}"
         # _helpers_send is synchronous and performs blocking I/O.
         # Wrap in to_thread to avoid blocking the event loop.
         result = await asyncio.to_thread(

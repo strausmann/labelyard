@@ -17,10 +17,11 @@ bounded:
   from the printer's ``queue_timeout_s``, OC-41). The same value is httpx's read,
   write and pool timeout; the connect phase gets ``CONNECT_SHARE`` of it (at most
   ``MAX_CONNECT_TIMEOUT_S``), so a connect timeout is reported as unreachable
-  before the overall deadline fires. httpx applies the connect timeout twice for
-  ``ipps``/``https`` (TCP connect including DNS, then the TLS handshake), so the
-  share is below one half: both phases together stay under the deadline. The
-  remaining limit is deliberate: a connect that is slow in both phases *and* then
+  before the overall deadline fires. A name with several addresses shares that one
+  budget: the lookup and every address together (``transport.py``). httpx applies the
+  connect timeout twice for ``ipps``/``https`` (TCP connect including DNS, then the TLS
+  handshake), so the share is below one half: both phases together stay under the
+  deadline. The remaining limit is deliberate: a connect that is slow in both phases *and* then
   stalls on writing can still hit the deadline before any request byte left, and
   is then reported as ``IppTransportError`` ("may have reached the printer") —
   the safe side for the queue, which then treats the cells as unconfirmed.
