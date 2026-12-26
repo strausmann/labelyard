@@ -85,6 +85,10 @@ Over its share a new sheet is refused with `409 sheet_key_limit_reached` and `er
 
 `GET /api/v1/sheets?created_by=…` and `GET /api/v1/sheets/creators` (who holds how many active sheets) need `admin`. The hub shows the name of a key, never the key itself.
 
+## Print inbox
+
+A key below admin scope also holds only a share of the print inbox, and it has its own lines there. See [one API key holds only a share](/using/print-inbox/#one-api-key-holds-only-a-share).
+
 ## Batches, previews and drawing
 
 Tape batches (`POST /api/v1/print/{printer}/batch`) are limited per printer and per key:

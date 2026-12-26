@@ -14,6 +14,12 @@ Suchergebnisse und Eintragsseiten zeigen ein Bild des Eintrags, wenn die App ein
 - „Dieser Artikel hat kein Bild“ und „der Hub hat dieses Bild abgelehnt“ (falscher Typ, zu groß, kein Bild) merkt sich der Hub 10 Minuten, damit eine lange Liste die App nicht immer wieder fragt.
 - Eine Kopie, die jünger als eine Stunde ist, kommt unverändert; bei einer älteren fragt der Hub zuerst die App (mit `ETag` oder `Last-Modified` der App, was sie sendet) und behält die Kopie, wenn sich nichts geändert hat. Antwortet die App bei dieser Prüfung nicht, zeigt der Hub die Kopie, die er schon hat. Ist die App gar nicht erreichbar (ihr Name lässt sich nicht auflösen, oder es kommt keine Verbindung zustande), fragt der Hub sie eine Minute lang nicht erneut; Bilder ohne Kopie schlagen in dieser Minute sofort fehl. Ein Bild, das zu langsam kommt oder unterwegs abbricht, startet diese Pause nicht allein: Erst wenn drei verschiedene Bilder nacheinander so scheitern, ohne dass dazwischen ein Bild ankommt, gilt die App als nicht erreichbar. Eine Fehlerantwort zu einem einzelnen Bild und die eigene Arbeit des Hubs (Bild verkleinern, Cache schreiben) starten sie nie.
 
+## Im Browser
+
+Der Browser darf ein Bild behalten, fragt den Hub aber vor jeder Verwendung (`Cache-Control: private, no-cache`); solange das Bild gleich ist, kommt ein kurzes `304` zurück. Nach dem Abmelden werden Bilder also nicht mehr aus dem Browser-Cache gezeigt. In einem Browser, der mit einem API-Schlüssel angemeldet ist, zählt jede dieser Nachfragen zum Minutenlimit des Schlüssels; ein deswegen abgewiesenes Bild erscheint als Platzhalter, bis die Seite neu geöffnet wird.
+
+Müssen viele große Bilder gleichzeitig verkleinert werden, macht der Hub eines nach dem anderen und lässt höchstens 64 (und 64 MiB Daten) warten. Darüber hinaus wird ein Bild, von dem er keine Kopie hat, mit `429 rate_limit_exceeded` und `Retry-After` beantwortet.
+
 ## Grenzen
 
 Du stellst sie in den Einstellungen ein (oder über die API unter `images.*`):

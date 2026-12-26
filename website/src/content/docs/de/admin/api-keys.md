@@ -85,6 +85,10 @@ Der Hub begrenzt aktive Bögen: `sheets.max_active` (Vorgabe 1000) und je Bogent
 
 `GET /api/v1/sheets?created_by=…` und `GET /api/v1/sheets/creators` (wer wie viele aktive Bögen hält) brauchen `admin`. Der Hub zeigt den Namen eines Schlüssels, nie den Schlüssel selbst.
 
+## Druck-Eingang
+
+Ein Schlüssel ohne Admin-Recht hält auch vom Druck-Eingang nur einen Anteil und hat dort seine eigenen Zeilen. Siehe [Ein API-Schlüssel hält nur einen Anteil](/de/using/print-inbox/#ein-api-schlüssel-hält-nur-einen-anteil).
+
 ## Stapel, Vorschauen und Zeichnen
 
 Bandstapel (`POST /api/v1/print/{printer}/batch`) sind je Drucker und je Schlüssel begrenzt:
