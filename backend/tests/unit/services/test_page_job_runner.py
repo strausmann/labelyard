@@ -20,6 +20,7 @@ import pytest
 from app.models.job import Job as DbJob
 from app.models.job import JobState as DbJobState
 from app.printer_backends.ipp.client import IppClient
+from app.printer_backends.ipp.errors import IppForbiddenTargetError
 from app.printer_backends.ipp.job_attrs import wire_job_name
 from app.services.job_lifecycle import Job, JobState
 from app.services.job_store import MemoryJobStore
@@ -1032,3 +1033,33 @@ async def test_successful_poll_resets_the_error_count(handler: RecordingHandler)
     fake._get_job = mostly_bad  # type: ignore[method-assign]
     await env.run(pj)
     assert (await env.row(pj)).state == DbJobState.DONE.value
+
+
+class _RefusingTransport(httpx.AsyncBaseTransport):
+    """The guard's refusal (#353), from the request with number ``after`` on."""
+
+    def __init__(self, fake: FakeIppPrinter, after: int) -> None:
+        self._inner = httpx.ASGITransport(app=fake)
+        self._left = after
+
+    async def handle_async_request(self, request: httpx.Request) -> httpx.Response:
+        if self._left <= 0:
+            raise IppForbiddenTargetError("refused")
+        self._left -= 1
+        return await self._inner.handle_async_request(request)
+
+
+@pytest.mark.parametrize("after", [0, 1])  # refused at the pre-flight, or at the upload
+async def test_a_refused_target_fails_the_job_and_is_not_deferred(
+    handler: RecordingHandler, after: int
+) -> None:
+    fake = FakeIppPrinter()
+    env = _Env(fake, transport=_RefusingTransport(fake, after))
+    pj = await env.job()
+    await env.run(pj)
+
+    row = await env.row(pj)
+    assert row.state == DbJobState.FAILED.value
+    assert (row.error or "").startswith("printer_target_forbidden"), row.error
+    assert present(row.result)["started"] is False
+    assert env.ops("Print-Job") == 0

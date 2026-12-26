@@ -33,6 +33,8 @@ bounded:
   response, so a printer cannot send the hub to another host. Proxy settings
   from the environment are ignored (``trust_env=False``): the printer is on the
   local network.
+* **Addresses** (#353): loopback, link-local, multicast and unspecified targets are
+  refused, and the connection goes to the address that was judged (``transport.py``).
 * **TLS** verification is on unless the admin switched it off for the printer
   (OC-17).
 
@@ -83,6 +85,7 @@ from app.printer_backends.ipp.errors import (
     IppUnreachableError,
 )
 from app.printer_backends.ipp.job_attrs import USER_NAME
+from app.printer_backends.ipp.transport import GuardedTransport
 
 logger = logging.getLogger(__name__)
 
@@ -281,12 +284,11 @@ class IppClient:
         self._query_timeout_s = query_timeout_s
         self._upload_timeout_s = upload_timeout_s
         self._request_id = 0
+        # #353: without an injected transport (tests), the address rule applies to every request.
         self._http = httpx.AsyncClient(
-            transport=transport,
-            verify=tls_verify,
+            transport=transport if transport is not None else GuardedTransport(verify=tls_verify),
             follow_redirects=False,
             trust_env=False,
-            limits=httpx.Limits(max_keepalive_connections=0),
         )
 
     async def __aenter__(self) -> Self:

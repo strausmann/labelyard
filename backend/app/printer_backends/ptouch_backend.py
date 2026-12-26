@@ -45,6 +45,7 @@ from app.printer_backends.tape_confirmation import (
     check_label_lengths,
     label_length_mm,
 )
+from app.printer_backends.target import printer_address
 from app.printer_models.registry import ModelNotFoundError, ModelRegistry
 from app.schemas.tape_geometry import GEOMETRY_DPI
 from app.services.status_block import StatusBlock
@@ -273,10 +274,11 @@ class PTouchBackend:
         self.send_state.begin(detect=detect_confirmation)
 
         async def raw() -> None:
+            address = await printer_address(self.host)  # #353: judged, once per send
             with _ptouch_errors():
                 await asyncio.to_thread(
                     _ptouch_print,
-                    self.host,
+                    address,
                     self._port,
                     image,
                     tape_spec.width_mm,
@@ -358,10 +360,11 @@ class PTouchBackend:
         self.send_state.begin()
 
         async def raw() -> None:
+            address = await printer_address(self.host)  # #353: judged, once per send
             with _ptouch_errors():
                 await asyncio.to_thread(
                     _ptouch_print_multi,
-                    self.host,
+                    address,
                     self._port,
                     images,
                     tape_spec.width_mm,

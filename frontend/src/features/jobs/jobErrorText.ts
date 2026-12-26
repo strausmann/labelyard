@@ -32,6 +32,8 @@ export function useKnownJobErrorText(): (code: string, detail?: Detail) => strin
       case "printer_offline":
       case "ipp_unreachable":
         return t`The printer could not be reached. Check that it is switched on and connected, then retry.`;
+      case "printer_target_forbidden":
+        return t`The hub does not contact this address. Use the printer's address in your network.`;
       case "printer_status_unavailable":
         return t`The printer did not answer its status request.`;
       case "ipp_busy":

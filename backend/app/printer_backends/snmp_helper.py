@@ -47,6 +47,7 @@ from pysnmp.hlapi.v3arch.asyncio import (
 from pysnmp.proto import rfc1902, rfc1905
 
 from app.printer_backends.exceptions import SnmpDiscoveryError, SnmpQueryError
+from app.printer_backends.target import resolve_printer_host
 
 _logger = logging.getLogger(__name__)
 
@@ -272,6 +273,17 @@ def _octets(value: object) -> bytes | None:
     return None
 
 
+async def _udp_target(
+    host: str, timeout_s: float, failure: type[Exception] = SnmpQueryError
+) -> UdpTransportTarget:
+    """The SNMP target at the judged address of ``host`` (#353); a failed lookup is ``failure``."""
+    try:
+        address = await resolve_printer_host(host, timeout_s=timeout_s)
+    except (OSError, TimeoutError) as exc:
+        raise failure("the printer's host name could not be looked up") from exc
+    return await UdpTransportTarget.create((address, 161), timeout=timeout_s, retries=0)
+
+
 async def query_identity(
     host: str, *, community: str = "public", timeout_s: float = 3.0
 ) -> ObservedIdentity:
@@ -284,7 +296,7 @@ async def query_identity(
         error_indication, error_status, _, var_binds = await get_cmd(
             _get_engine(),
             CommunityData(community, mpModel=1),
-            await UdpTransportTarget.create((host, 161), timeout=timeout_s, retries=0),
+            await _udp_target(host, timeout_s),
             ContextData(),
             ObjectType(ObjectIdentity(PRT_GENERAL_SERIAL_NUMBER_OID)),
             ObjectType(ObjectIdentity(IF_PHYS_ADDRESS_OID)),
@@ -311,7 +323,7 @@ async def query_loaded_tape_mm(
     error_indication, error_status, _, var_binds = await get_cmd(
         _get_engine(),
         CommunityData(community, mpModel=1),
-        await UdpTransportTarget.create((host, 161), timeout=timeout_s, retries=0),
+        await _udp_target(host, timeout_s),
         ContextData(),
         ObjectType(ObjectIdentity(PRT_INPUT_MEDIA_TYPE_OID)),
     )
@@ -377,7 +389,7 @@ async def _preflight_request(
     error_indication, error_status, _, var_binds = await get_cmd(
         _get_engine(),
         CommunityData(community, mpModel=1),
-        await UdpTransportTarget.create((host, 161), timeout=timeout_s, retries=0),
+        await _udp_target(host, timeout_s),
         ContextData(),
         *(ObjectType(ObjectIdentity(oid)) for oid in oids),
     )
@@ -443,11 +455,7 @@ async def query_model_pjl(host: str, *, community: str = "public", timeout_s: fl
     pysnmp 7.x requires ``await UdpTransportTarget.create(...)`` for address
     resolution; the monkeypatched get_cmd in tests bypasses this entirely.
     """
-    transport = await UdpTransportTarget.create(
-        (host, 161),
-        timeout=timeout_s,
-        retries=0,
-    )
+    transport = await _udp_target(host, timeout_s, SnmpDiscoveryError)
     error_indication, error_status, _, var_binds = await get_cmd(
         _get_engine(),
         CommunityData(community, mpModel=1),

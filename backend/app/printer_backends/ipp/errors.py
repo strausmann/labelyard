@@ -58,6 +58,10 @@ class IppUnreachableError(IppError):
     """The printer could not be reached; nothing of the request was sent."""
 
 
+class IppForbiddenTargetError(IppUnreachableError):
+    """The address rule refused the target (#353, ``app.net_guard``); nothing was sent."""
+
+
 class IppTransportError(IppError):
     """The exchange failed after the request had started; bytes may have reached the printer."""
 

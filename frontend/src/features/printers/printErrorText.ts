@@ -85,6 +85,8 @@ export function printErrorText(code: string | null | undefined, detail: Record<s
     case "printer_disabled":
       // The server's text names the printer's id: the app says it in its own words.
       return t(msg`The printer is switched off in the hub. Switch it on in the printer settings.`);
+    case "printer_target_forbidden":
+      return t(msg`The hub does not contact this address. Use the printer's address in your network.`);
     case "printer_offline":
     case "snmp_query_failed":
       return t(msg`The printer is not reachable. Check that it is switched on and connected, then try again.`);

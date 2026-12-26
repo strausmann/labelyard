@@ -19,6 +19,7 @@ Flattening-Helpers (top-level Funktionen fuer einfaches Unit-Testing):
 
 from __future__ import annotations
 
+import asyncio
 import contextlib
 import ipaddress
 import logging
@@ -34,6 +35,7 @@ from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlmodel import col
 
+from app import net_guard
 from app.calibration import history as calibration_history
 from app.models.printer import IPP_BACKEND as IPP_BACKEND  # re-export
 from app.models.printer import Printer, PrinterAudit, is_page_backend, is_page_printer
@@ -45,6 +47,7 @@ from app.printer_backends.ipp.attributes import PRINTER_ATTRS, ProbeSummary, sum
 from app.printer_backends.ipp.client import IppClient
 from app.printer_backends.ipp.errors import (
     IppError,
+    IppForbiddenTargetError,
     IppStatusError,
     IppTransportError,
     IppUnreachableError,
@@ -71,6 +74,7 @@ from app.sheets.errors import (
     IppRejectedError,
     IppUnreachableApiError,
     PrinterModelUnknownError,
+    PrinterTargetForbiddenError,
     StoredConnectionInvalidError,
     TrayUnknownError,
 )
@@ -338,6 +342,9 @@ async def probe_ipp(
             transport=transport,
         ) as client:
             attrs = await client.get_printer_attributes(PRINTER_ATTRS)
+    except IppForbiddenTargetError:
+        _log.warning("IPP probe for %s: address not allowed", log_value(log_name))
+        raise PrinterTargetForbiddenError() from None
     except (IppUnreachableError, IppTransportError, httpx.InvalidURL) as exc:
         # No usable answer in time: for the admin the printer is not reachable.
         _log.warning(
@@ -353,6 +360,28 @@ async def probe_ipp(
         )
         raise IppBadResponseApiError() from None
     return summarise(attrs)
+
+
+TAPE_LOOKUP_TIMEOUT_S = 2.0
+
+
+async def _check_tape_host(host: str) -> None:
+    """#353: refuse a link-local, multicast or unspecified host before it is stored.
+
+    Loopback stays allowed for tape printers: a host-networked hub reaches a USB bridge on its
+    own machine that way. A name that does not resolve now is stored (the printer may be off).
+    This is early feedback for the admin; every connection is judged again when it is made
+    (``app.printer_backends.target``).
+    """
+    answers: Sequence[str] = [host]
+    if net_guard.parse_address(host) is None:
+        try:
+            async with asyncio.timeout(TAPE_LOOKUP_TIMEOUT_S):
+                answers = await net_guard.system_resolver(host)
+        except (OSError, UnicodeError, TimeoutError):
+            return
+    if any(net_guard.is_unroutable_target(a) for a in answers):
+        raise PrinterTargetForbiddenError()
 
 
 def _ipp_model(summary: ProbeSummary, given: str | None) -> str:
@@ -670,6 +699,8 @@ class PrinterAdminService:
         else:
             model = payload.model or ""
             _check_tape_model(payload.model)
+            assert isinstance(payload.connection, PrinterConnection)  # the payload's own rule
+            await _check_tape_host(payload.connection.host)
         created_at = datetime.now(UTC)
         printer_id = new_printer_id()
         row = _payload_to_row(payload, printer_id, created_at, box=self._secret_box())
@@ -730,6 +761,11 @@ class PrinterAdminService:
             and not ModelRegistry.half_cut_supported(str(printer.model))
         ):
             raise HalfCutNotSupportedError()
+
+        if isinstance(patch.connection, PrinterConnection):
+            stored_host = (printer.connection or {}).get("host")
+            if patch.connection.host != stored_host:  # an existing row stays editable
+                await _check_tape_host(patch.connection.host)
 
         stored_trays = await self.list_trays(printer.id) if is_ipp else []
         before_view = _row_to_audit_view(

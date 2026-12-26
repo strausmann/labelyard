@@ -1,0 +1,79 @@
+# SPDX-FileCopyrightText: 2026 Björn Strausmann and Labelyard contributors
+# SPDX-License-Identifier: AGPL-3.0-or-later
+
+"""The network transport of the IPP client: judge the address, then connect to it (#353).
+
+The name of every request is resolved once, every answer is judged by ``app.net_guard``
+(one refused answer refuses the set) and the connection goes to a judged address. The name
+stays in the ``Host`` header and as the TLS server name. Nothing has been sent when this
+transport raises, so each refusal reads as "printer unreachable" to the queue.
+"""
+
+from __future__ import annotations
+
+import asyncio
+from collections.abc import Sequence
+
+import httpx
+
+from app import net_guard
+from app.printer_backends.ipp.errors import IppForbiddenTargetError
+
+
+class GuardedTransport(httpx.AsyncBaseTransport):
+    """Send each request to an address that passed the rule."""
+
+    def __init__(
+        self,
+        *,
+        verify: bool = True,
+        resolver: net_guard.Resolver | None = None,
+        inner: httpx.AsyncBaseTransport | None = None,
+    ) -> None:
+        self._resolver = resolver
+        self._inner: httpx.AsyncBaseTransport = (
+            inner
+            if inner is not None
+            else httpx.AsyncHTTPTransport(
+                verify=verify,
+                trust_env=False,
+                limits=httpx.Limits(max_keepalive_connections=0),
+            )
+        )
+
+    async def handle_async_request(self, request: httpx.Request) -> httpx.Response:
+        url = request.url
+        name = url.raw_host.decode("ascii")
+        addresses = await self._judged(name, request)
+        request.extensions = {**request.extensions, "sni_hostname": name}
+        for position, address in enumerate(addresses, start=1):
+            request.url = url.copy_with(host=address)
+            try:
+                return await self._inner.handle_async_request(request)
+            except (httpx.ConnectError, httpx.ConnectTimeout):
+                if position == len(addresses):  # nothing was sent: the next one is safe to try
+                    raise
+        raise AssertionError("unreachable: _judged answers at least one address")
+
+    async def _judged(self, host: str, request: httpx.Request) -> list[str]:
+        """The addresses of ``host``, all of them allowed."""
+        answers: Sequence[str]
+        if net_guard.parse_address(host) is not None:
+            answers = [host]
+        else:
+            connect_timeout = request.extensions.get("timeout", {}).get("connect")
+            try:
+                async with asyncio.timeout(connect_timeout):
+                    answers = await (self._resolver or net_guard.system_resolver)(host)
+            except TimeoutError:
+                raise httpx.ConnectTimeout("name lookup timed out", request=request) from None
+            except (OSError, UnicodeError):
+                raise httpx.ConnectError("name lookup failed", request=request) from None
+        if not answers:
+            raise httpx.ConnectError("name lookup gave no address", request=request)
+        if any(net_guard.is_forbidden_target(a) for a in answers):
+            raise IppForbiddenTargetError("the printer address is not an allowed target")
+        return [str(a).split("%", 1)[0] for a in answers]
+
+    async def aclose(self) -> None:
+        await self._inner.aclose()

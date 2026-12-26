@@ -40,6 +40,7 @@ from app.printer_backends.ipp.attributes import (
     map_status,
 )
 from app.printer_backends.ipp.client import IppClient
+from app.printer_backends.ipp.errors import IppForbiddenTargetError
 from app.printer_backends.snmp_helper import ObservedIdentity
 from app.services.event_bus import BusEvent, EventBus
 from app.services.hardware_identity import IdentitySink
@@ -268,6 +269,8 @@ class IppStatusProducer:
         if self._state.summary is None:
             self._state.summary = offline.summary
         message = type(exc).__name__  # no URI, no printer-supplied text
+        if isinstance(exc, IppForbiddenTargetError):
+            message = "printer_target_forbidden"  # #353: the app says why
         (_log.warning if first else _log.debug)(
             "IPP printer %s not usable (%s)", self._log_name, message
         )

@@ -80,6 +80,17 @@ Gut zu wissen:
 
 Bürodrucker, die IPP sprechen, bedrucken Etikettenbögen. Füg sie als **Seitendrucker (IPP)** mit ihrer IPP-Adresse hinzu, zum Beispiel `ipp://printer.example.invalid:631/ipp/print`. Lies den Drucker vor dem Speichern einmal aus, damit der Hub seine Fächer kennt; dann schaltest du die Fächer ein, die du nutzt, und wählst ein Standardfach. Wie es weitergeht, steht unter [Bögen und Layouts](/de/using/sheets/).
 
+## Adressen, die der Hub nicht anspricht
+
+Ein Drucker steht in deinem Netz, deshalb sind private Adressen wie `192.168.1.40`, Containernamen und Hostnamen in Ordnung. Andere Ziele lehnt der Hub mit `printer_target_forbidden` ab; entscheidend ist, wohin ein Name auflöst:
+
+| Adresse | Seitendrucker (IPP) | Banddrucker |
+|---|---|---|
+| Link-local (`169.254.…`, `fe80::…`), Multicast, unbestimmt (`0.0.0.0`) | abgelehnt | abgelehnt |
+| Loopback (`127.0.0.1`, `::1`, `localhost`) | abgelehnt | erlaubt, für eine [USB-Brücke](#usb-drucker-über-eine-netzwerkbrücke) auf dem Rechner eines Hubs mit Host-Netzwerk |
+
+Die Regel gilt für jede Verbindung, auch beim Drucken und bei der Statusabfrage: Der Hub löst den Namen jedes Mal auf und verbindet sich genau mit der geprüften Adresse, ein Drucker mit wechselnder Adresse wird also weiter gefunden. Ein abgelehnter Druck schlägt mit `printer_target_forbidden` fehl und wird nicht wiederholt, und die Seite des Druckers sagt, dass der Hub diese Adresse nicht anspricht. Banddrucker werden außerdem beim Speichern geprüft, außer ihr Name lässt sich noch nicht auflösen. Einen Druckserver auf dem Rechner des Hubs fügst du mit dessen Adresse in deinem Netz hinzu, nicht mit `localhost`.
+
 ## Nach dem Hinzufügen
 
 - **Testdruck.** Jeder Drucker hat einen Testdruck, damit du sofort siehst, dass Adresse und Protokoll stimmen. Das Testetikett zeigt den Namen des Druckers, die Bandbreite, das Datum und ein 50-mm-Lineal – auf jedem Band, das der Drucker nimmt; ab 29 mm trägt es zusätzlich einen QR-Code zur Seite des Druckers.

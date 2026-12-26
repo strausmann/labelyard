@@ -11,84 +11,29 @@ in the ``Host`` header and as the TLS server name, so virtual hosts and certific
 
 from __future__ import annotations
 
-import asyncio
-import ipaddress
-import socket
 import ssl
-from collections.abc import Awaitable, Callable, Sequence
+from collections.abc import Sequence
 
 import httpx
 
+from app import net_guard
 from app.images.errors import (
     ImageRefused,
     ImageRefusedReason,
     ImageUpstreamFailed,
     ImageUpstreamUnreachable,
 )
-
-Resolver = Callable[[str], Awaitable[Sequence[str]]]
+from app.net_guard import Resolver, is_forbidden_target, is_loopback_target, parse_address
 
 
 async def system_resolver(host: str) -> list[str]:
     """Resolve ``host`` with the system resolver; a failed lookup is an upstream failure."""
-    loop = asyncio.get_running_loop()
     try:
-        infos = await loop.getaddrinfo(host, None, type=socket.SOCK_STREAM)
+        return await net_guard.system_resolver(host)
     except OSError:
         raise ImageUpstreamUnreachable from None
     except UnicodeError:
         raise ImageUpstreamFailed from None
-    return list(dict.fromkeys(str(info[4][0]) for info in infos))
-
-
-def _embedded_v4(address: ipaddress.IPv6Address) -> ipaddress.IPv4Address | None:
-    """The IPv4 address an IPv6 address carries (mapped, compatible or NAT64), if any."""
-    if address.ipv4_mapped is not None:
-        return address.ipv4_mapped
-    value = int(address)
-    if value >> 32 == 0 and value > 1:  # ::a.b.c.d (IPv4-compatible); :: and ::1 stay IPv6
-        return ipaddress.IPv4Address(value & 0xFFFFFFFF)
-    if value >> 32 == 0x0064FF9B << 64:  # 64:ff9b::/96 (NAT64)
-        return ipaddress.IPv4Address(value & 0xFFFFFFFF)
-    return None
-
-
-def parse_address(text: str) -> ipaddress.IPv4Address | ipaddress.IPv6Address | None:
-    """The address ``text`` spells (zone id and brackets dropped), or ``None`` for a name."""
-    try:
-        return ipaddress.ip_address(text.strip("[]").split("%", 1)[0])
-    except ValueError:
-        return None
-
-
-def is_forbidden_target(text: str) -> bool:
-    """Loopback, link-local, unspecified or multicast, judged by the IPv4 inside an IPv6.
-
-    Private ranges (10/8, 172.16/12, 192.168/16) stay allowed: the apps live on the LAN.
-    A text that is no address at all is forbidden (fail closed).
-    """
-    parsed = parse_address(text)
-    if parsed is None:
-        return True
-    if isinstance(parsed, ipaddress.IPv6Address):
-        inner = _embedded_v4(parsed)
-        if inner is not None:
-            parsed = inner
-    return (
-        parsed.is_loopback or parsed.is_link_local or parsed.is_unspecified or parsed.is_multicast
-    )
-
-
-def is_loopback_target(text: str) -> bool:
-    """Whether ``text`` is a loopback address (an IPv6 form judged by the IPv4 inside)."""
-    parsed = parse_address(text)
-    if parsed is None:
-        return False
-    if isinstance(parsed, ipaddress.IPv6Address):
-        inner = _embedded_v4(parsed)
-        if inner is not None:
-            parsed = inner
-    return parsed.is_loopback
 
 
 def base_host_is_private(host: str) -> bool:

@@ -55,7 +55,7 @@ from sqlmodel import col
 from app.models.printer import Printer, is_page_printer
 from app.models.printer_state import PrinterState
 from app.models.printer_tray import PrinterTray
-from app.printer_backends.exceptions import SnmpDiscoveryError
+from app.printer_backends.exceptions import PrinterTargetRefusedError, SnmpDiscoveryError
 from app.printer_backends.ipp.client import IppClient
 from app.printer_backends.snmp_helper import ObservedIdentity, query_model_pjl
 from app.printer_backends.tape_confirmation import ConfirmationRecord, TapeSendState
@@ -148,7 +148,14 @@ def tape_config(p: Any, *, box: SecretBox | None = None) -> PrinterYAMLConfig:
 
 # Discovery failures with a configured model to fall back on: a timeout, DNS or network error
 # (``OSError``, ``TimeoutError`` included), a malformed reply, a device no driver claims.
-_DISCOVERY_ERRORS = (SnmpDiscoveryError, PySnmpError, PyAsn1Error, OSError, ModelNotFoundError)
+_DISCOVERY_ERRORS = (
+    SnmpDiscoveryError,
+    PySnmpError,
+    PyAsn1Error,
+    OSError,
+    ModelNotFoundError,
+    PrinterTargetRefusedError,  # #353: the configured model decides; printing is refused anyway
+)
 
 # Why a stored printer could not be wired, mapped from the exception class (#401, ADR 0056).
 # The first matching row wins, so the specific classes come before ``ValueError`` (a

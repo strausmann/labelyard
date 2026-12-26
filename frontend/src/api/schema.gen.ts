@@ -71,7 +71,7 @@ export interface paths {
         put?: never;
         /**
          * Neuen Drucker anlegen
-         * @description Legt einen neuen Drucker an. Slug und Name müssen eindeutig sein. Gibt 409 zurück wenn Slug oder Name bereits vergeben ist. An ``ipp`` printer is probed first; nothing is saved when it is unreachable (409 ``ipp_unreachable``), accepts no PDF (409 ``ipp_pdf_unsupported``) or does not report a configured tray (422 ``tray_unknown``). The printer is wired into the running hub before the answer; no restart is needed.
+         * @description Legt einen neuen Drucker an. Slug und Name müssen eindeutig sein. Gibt 409 zurück wenn Slug oder Name bereits vergeben ist. An ``ipp`` printer is probed first; nothing is saved when it is unreachable (409 ``ipp_unreachable``), accepts no PDF (409 ``ipp_pdf_unsupported``) or does not report a configured tray (422 ``tray_unknown``). An address the hub does not contact is refused (422 ``printer_target_forbidden``): link-local, multicast and unspecified for every printer, loopback for ``ipp``. The printer is wired into the running hub before the answer; no restart is needed.
          */
         post: operations["create_printer_api_v1_admin_printers_post"];
         delete?: never;
@@ -91,7 +91,7 @@ export interface paths {
         put?: never;
         /**
          * Read an IPP printer
-         * @description Runs Get-Printer-Attributes against the given URI now and returns a bounded summary (make and model, IPP and PDF versions, resolutions, media, trays, colour modes, margins, state); never the raw attributes. Errors: 502 ``ipp_unreachable``, ``ipp_rejected`` (IPP status name in ``error_detail``) or ``ipp_bad_response``. Admin only.
+         * @description Runs Get-Printer-Attributes against the given URI now and returns a bounded summary (make and model, IPP and PDF versions, resolutions, media, trays, colour modes, margins, state); never the raw attributes. Errors: 502 ``ipp_unreachable``, ``ipp_rejected`` (IPP status name in ``error_detail``) or ``ipp_bad_response``; 422 ``printer_target_forbidden`` for a loopback, link-local, multicast or unspecified address (#353). Admin only.
          */
         post: operations["probe_ipp_printer_api_v1_admin_printers_ipp_probe_post"];
         delete?: never;
@@ -134,7 +134,7 @@ export interface paths {
         get: operations["get_printer_api_v1_admin_printers__slug__get"];
         /**
          * Drucker aktualisieren
-         * @description Aktualisiert einen Drucker per PATCH-Semantik (nur geänderte Felder). Slug und ID können nicht geändert werden. Gibt 404 zurück wenn kein Drucker mit diesem Slug existiert. ``connection`` must fit the stored backend (422 ``invalid_connection``); ``trays`` (replace-all) are for ``ipp`` printers only (422 ``trays_not_allowed``). ``connection.snmp.community`` is write-only: omitted or null keeps the stored one while host and port stay the same; a new host or port without a community, or discovery without any community, is 422 ``snmp_community_required``. An ``ipp`` printer is probed again when its URI changes or a tray key is new. A change of the connection, the trays or the IPP queue timeout re-wires the printer before the answer: a job printing on it finishes first (up to its queue timeout), waiting jobs stay queued. A rename re-wires nothing.
+         * @description Aktualisiert einen Drucker per PATCH-Semantik (nur geänderte Felder). Slug und ID können nicht geändert werden. Gibt 404 zurück wenn kein Drucker mit diesem Slug existiert. ``connection`` must fit the stored backend (422 ``invalid_connection``); ``trays`` (replace-all) are for ``ipp`` printers only (422 ``trays_not_allowed``). ``connection.snmp.community`` is write-only: omitted or null keeps the stored one while host and port stay the same; a new host or port without a community, or discovery without any community, is 422 ``snmp_community_required``. An ``ipp`` printer is probed again when its URI changes or a tray key is new. A new address the hub does not contact is 422 ``printer_target_forbidden``. A change of the connection, the trays or the IPP queue timeout re-wires the printer before the answer: a job printing on it finishes first (up to its queue timeout), waiting jobs stay queued. A rename re-wires nothing.
          */
         put: operations["update_printer_api_v1_admin_printers__slug__put"];
         post?: never;
@@ -11567,7 +11567,7 @@ export interface operations {
                     "application/json": components["schemas"]["SheetApiErrorResponse"];
                 };
             };
-            /** @description `selection_too_large`, `image_lines_not_printable` or an invalid body. Known printer or render errors: `integration_unknown_app`, `app-lookup-too-broad`, `web_address_required`, `content_type_data_mismatch`, `qr_payload_too_long`, `tape_label_too_long`. Body: `{detail: {error_code, error_message, error_detail?}}`. */
+            /** @description `selection_too_large`, `image_lines_not_printable` or an invalid body. Known printer or render errors: `integration_unknown_app`, `app-lookup-too-broad`, `web_address_required`, `printer_target_forbidden`, `content_type_data_mismatch`, `qr_payload_too_long`, `tape_label_too_long`. Body: `{detail: {error_code, error_message, error_detail?}}`. */
             422: {
                 headers: {
                     [name: string]: unknown;
@@ -12955,7 +12955,7 @@ export interface operations {
                 };
                 content?: never;
             };
-            /** @description Known printer or render errors: `integration_unknown_app`, `app-lookup-too-broad`, `web_address_required`, `content_type_data_mismatch`, `qr_payload_too_long`, `tape_label_too_long`. Body: `{error_code, error_message, error_detail?}`; a disabled printer answers `{"error": "printer_disabled", "slug"}`. */
+            /** @description Known printer or render errors: `integration_unknown_app`, `app-lookup-too-broad`, `web_address_required`, `printer_target_forbidden`, `content_type_data_mismatch`, `qr_payload_too_long`, `tape_label_too_long`. Body: `{error_code, error_message, error_detail?}`; a disabled printer answers `{"error": "printer_disabled", "slug"}`. */
             422: {
                 headers: {
                     [name: string]: unknown;
@@ -13405,7 +13405,7 @@ export interface operations {
                 };
                 content?: never;
             };
-            /** @description `conflicting_orientation`, or an invalid body. Known printer or render errors: `integration_unknown_app`, `app-lookup-too-broad`, `web_address_required`, `content_type_data_mismatch`, `qr_payload_too_long`, `tape_label_too_long`. Body: `{detail: {error_code, error_message, error_detail?}}`. */
+            /** @description `conflicting_orientation`, or an invalid body. Known printer or render errors: `integration_unknown_app`, `app-lookup-too-broad`, `web_address_required`, `printer_target_forbidden`, `content_type_data_mismatch`, `qr_payload_too_long`, `tape_label_too_long`. Body: `{detail: {error_code, error_message, error_detail?}}`. */
             422: {
                 headers: {
                     [name: string]: unknown;
@@ -14760,7 +14760,7 @@ export interface operations {
                 };
                 content?: never;
             };
-            /** @description `tray-invalid`: a tray on a tape printer, or an unknown/disabled tray. Known printer or render errors: `integration-unknown-app`, `app-lookup-too-broad`, `web-address-required`, `content-type-data-mismatch`, `qr-payload-too-long`, `tape-label-too-long`. Body: a problem under `detail` (`type` is the code, `title` the message, structured values in `extensions`). */
+            /** @description `tray-invalid`: a tray on a tape printer, or an unknown/disabled tray. `printer_target_forbidden`: the printer's host is one the hub does not contact. Known printer or render errors: `integration-unknown-app`, `app-lookup-too-broad`, `web-address-required`, `printer-target-forbidden`, `content-type-data-mismatch`, `qr-payload-too-long`, `tape-label-too-long`. Body: a problem under `detail` (`type` is the code, `title` the message, structured values in `extensions`). */
             422: {
                 headers: {
                     [name: string]: unknown;
@@ -17219,7 +17219,7 @@ export interface operations {
                 };
                 content?: never;
             };
-            /** @description Missing payload fields (`invalid_request`, field paths only). Known printer or render errors: `integration_unknown_app`, `app-lookup-too-broad`, `web_address_required`, `content_type_data_mismatch`, `qr_payload_too_long`, `tape_label_too_long`. Body: `{error_code, error_message, error_detail?}`; a disabled printer answers `{"error": "printer_disabled", "slug"}`. */
+            /** @description Missing payload fields (`invalid_request`, field paths only). Known printer or render errors: `integration_unknown_app`, `app-lookup-too-broad`, `web_address_required`, `printer_target_forbidden`, `content_type_data_mismatch`, `qr_payload_too_long`, `tape_label_too_long`. Body: `{error_code, error_message, error_detail?}`; a disabled printer answers `{"error": "printer_disabled", "slug"}`. */
             422: {
                 headers: {
                     [name: string]: unknown;
@@ -17575,7 +17575,7 @@ export interface operations {
                 };
                 content?: never;
             };
-            /** @description Missing payload fields (`invalid_request`, field paths only). Known printer or render errors: `integration_unknown_app`, `app-lookup-too-broad`, `web_address_required`, `content_type_data_mismatch`, `qr_payload_too_long`, `tape_label_too_long`. Body: `{error_code, error_message, error_detail?}`; a disabled printer answers `{"error": "printer_disabled", "slug"}`. */
+            /** @description Missing payload fields (`invalid_request`, field paths only). Known printer or render errors: `integration_unknown_app`, `app-lookup-too-broad`, `web_address_required`, `printer_target_forbidden`, `content_type_data_mismatch`, `qr_payload_too_long`, `tape_label_too_long`. Body: `{error_code, error_message, error_detail?}`; a disabled printer answers `{"error": "printer_disabled", "slug"}`. */
             422: {
                 headers: {
                     [name: string]: unknown;

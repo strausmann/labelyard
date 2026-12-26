@@ -463,6 +463,14 @@ class IppUnreachableApiError(SheetApiError):
         self.status = status
 
 
+class PrinterTargetForbiddenError(SheetApiError):
+    """#353: the address is loopback, link-local, multicast or unspecified."""
+
+    status = 422
+    error_code = "printer_target_forbidden"
+    message = "The hub does not contact this address."
+
+
 class IppPdfUnsupportedError(SheetApiError):
     """OC-18: the hub sends nothing but PDF, so a printer without PDF cannot be saved."""
 

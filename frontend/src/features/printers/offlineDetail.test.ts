@@ -30,6 +30,10 @@ describe("offlineDetailText", () => {
     expect(offlineDetailText("Paper jam", t)).toBe("Paper jam");
   });
 
+  it("says that the hub does not contact a refused address (#353)", () => {
+    expect(offlineDetailText("printer_target_forbidden", t)).toBe("The hub does not contact this address. Use the printer's address in your network.");
+  });
+
   it("has nothing to say without a detail", () => {
     expect(offlineDetailText(null, t)).toBeNull();
   });

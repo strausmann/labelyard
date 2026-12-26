@@ -10192,6 +10192,13 @@ msgstr "Der Hub ist nicht erreichbar. Versuche es erneut."
 msgid "The hub did not take this item."
 msgstr "Der Hub hat diesen Eintrag nicht übernommen."
 
+#: src/features/jobs/jobErrorText.ts
+#: src/features/printers/offlineDetail.ts
+#: src/features/printers/printErrorText.ts
+#: src/features/settings/feedback.tsx
+msgid "The hub does not contact this address. Use the printer's address in your network."
+msgstr "Diese Adresse spricht der Hub nicht an. Nimm die Adresse des Druckers in deinem Netz."
+
 #: src/features/sheets/print/SheetPicker.tsx
 msgid "The hub does not know a sheet {code}."
 msgstr "Der Hub kennt keinen Bogen {code}."

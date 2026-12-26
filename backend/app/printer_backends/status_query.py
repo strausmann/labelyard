@@ -19,6 +19,7 @@ from app.printer_backends.exceptions import (
     PrinterOfflineError,
     StatusQueryFailedError,
 )
+from app.printer_backends.target import resolve_printer_host
 from app.services.status_block import StatusBlock, StatusBlockError, StatusBlockParser
 
 ESC_I_S_REQUEST: bytes = b"\x1bi\x53"
@@ -48,7 +49,8 @@ async def query_status_over_socket(
     """Open a TCP connection, write ESC i S, read 32 bytes, parse."""
     try:
         async with asyncio.timeout(timeout_s):
-            reader, writer = await asyncio.open_connection(host, port)
+            address = await resolve_printer_host(host)  # #353: judged, once
+            reader, writer = await asyncio.open_connection(address, port)
     except (OSError, TimeoutError) as exc:
         raise PrinterOfflineError(f"cannot reach {host}:{port}: {exc}") from exc
 

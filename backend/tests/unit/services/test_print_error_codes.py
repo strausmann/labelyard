@@ -15,6 +15,7 @@ from app.printer_backends.exceptions import (
     PrinterDisabledError,
     PrinterOfflineError,
     PrinterReportedError,
+    PrinterTargetRefusedError,
     QrPayloadTooLongError,
     SnmpQueryError,
     SpoolLabelOnlyTapeError,
@@ -53,6 +54,7 @@ SAMPLES: dict[type[Exception], Exception] = {
     QrPayloadTooLongError: QrPayloadTooLongError(length=300, max_bytes=100),
     TapeLabelTooLongError: TapeLabelTooLongError(length_mm=1601, max_mm=1000),
     SnmpQueryError: SnmpQueryError("preflight SNMP failed"),
+    PrinterTargetRefusedError: PrinterTargetRefusedError(),
     MediaTypeMismatchError: MediaTypeMismatchError(loaded_kind="die_cut", media_raw="29mm x 90mm"),
     PrinterReportedError: PrinterReportedError(["jammed"]),
     AmbiguousLookupError: AmbiguousLookupError(

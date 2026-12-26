@@ -54,7 +54,7 @@ from datetime import UTC, datetime
 from typing import Any
 from uuid import UUID
 
-from app.printer_backends.exceptions import SnmpQueryError
+from app.printer_backends.exceptions import PrinterTargetRefusedError, SnmpQueryError
 from app.printer_backends.snmp_helper import (
     PreflightStatus,
     parse_media_kind,
@@ -237,7 +237,12 @@ class StatusProbeProducer:
             parsed["online"] = False
             # The class name only: the message names the printer's address, and the status
             # route hands this field to every key. The log holds the full exception.
-            parsed["last_error"] = type(exc).__name__
+            # #353: a refused address is named by its error code, so the app can say why.
+            parsed["last_error"] = (
+                "printer_target_forbidden"
+                if isinstance(exc, PrinterTargetRefusedError)
+                else type(exc).__name__
+            )
             parsed["loaded_tape_mm"] = None
             parsed["media_raw"] = None
             if row is not None:
