@@ -79,6 +79,19 @@ class ImageUpstreamStalled(ImageUpstreamFailed):
     """
 
 
+class ImageBusy(ImageError):  # noqa: N818
+    """Too many pictures are waiting to be decoded: ask again after ``retry_after_s``.
+
+    The code is the hub's usual one for "too much at once". Nothing is remembered about the
+    item: the next request tries again.
+    """
+
+    code = "rate_limit_exceeded"
+    status = 429
+    message = "Too many pictures at once; try again shortly."
+    retry_after_s = 5
+
+
 class ImageRefused(ImageError):  # noqa: N818
     """The hub refused to touch or to pass on this picture."""
 

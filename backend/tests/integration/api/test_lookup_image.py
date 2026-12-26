@@ -11,6 +11,7 @@ from __future__ import annotations
 
 import asyncio
 import logging
+import threading
 from collections.abc import Callable
 from pathlib import Path
 from typing import Any
@@ -20,8 +21,10 @@ import app.models  # noqa: F401
 import bcrypt
 import pytest
 from app.api.routes import lookup_image
+from app.images import decode as decode_module
 from app.images import service as service_module
 from app.images.cache import ImageCache
+from app.images.encode import EncodedImage
 from app.images.errors import (
     ImageNotFound,
     ImageRefused,
@@ -511,6 +514,42 @@ async def test_unregistered_app_is_404_not_a_crash(
     )
     assert resp.status_code == 404
     assert resp.json()["detail"]["error_code"] == "item_image_not_found"
+
+
+@pytest.mark.asyncio
+async def test_a_full_decode_queue_is_429_with_retry_after(
+    api_client_with_seed: AsyncClient, served: Served, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    good_fetch(monkeypatch)
+    release = threading.Event()
+    started = threading.Event()
+
+    def held(data: bytes, size: str) -> EncodedImage:
+        started.set()
+        release.wait(10)
+        return EncodedImage(b"done", "image/webp")
+
+    monkeypatch.setattr(service_module, "reencode", held)
+    monkeypatch.setattr(decode_module, "MAX_WAITING_DECODES", 0)
+    served(Plugin())
+    key = {"X-Label-Hub-Key": await insert_key(["read"])}
+    url = "/api/v1/lookup/snipeit/{}/image"
+    first = asyncio.ensure_future(api_client_with_seed.get(url.format(1), headers=key))
+    try:
+        async with asyncio.timeout(5):
+            while not started.is_set():
+                await asyncio.sleep(0.005)
+        busy = await api_client_with_seed.get(url.format(2), headers=key)
+    finally:
+        release.set()
+    assert (await first).status_code == 200
+    assert busy.status_code == 429, busy.text
+    assert busy.headers["retry-after"] == "5"
+    assert busy.json()["detail"] == {
+        "error_code": "rate_limit_exceeded",
+        "error_message": "Too many pictures at once; try again shortly.",
+        "retry_after_seconds": 5,
+    }
 
 
 def test_openapi_documents_503_and_304() -> None:

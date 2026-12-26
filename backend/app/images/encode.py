@@ -59,18 +59,27 @@ def reencode(data: bytes, size: Literal["thumb", "detail"]) -> EncodedImage:
     edge = SIZES[size]
     try:
         with Image.open(io.BytesIO(data)) as source:
-            upright = ImageOps.exif_transpose(source)
-            has_alpha = upright.mode in ("RGBA", "LA", "PA") or "transparency" in upright.info
-            work = upright.convert("RGBA" if has_alpha else "RGB")
-        work.info = {}  # no ICC profile, EXIF or text chunk survives into the output
-        work.thumbnail((edge, edge), Image.Resampling.LANCZOS)
-        out = io.BytesIO()
-        if has_alpha:
-            work.save(out, format="PNG", optimize=True)
-            content_type = "image/png"
-        else:
-            work.save(out, format="WEBP", quality=WEBP_QUALITY)
-            content_type = "image/webp"
+            has_alpha = source.mode in ("RGBA", "LA", "PA") or "transparency" in source.info
+            target = "RGBA" if has_alpha else "RGB"
+            # Memory: scale first, turn and convert the small picture. A full-size copy of a
+            # picture at the pixel cap is 160 MiB, and ``thumbnail`` on the not yet loaded
+            # source lets a JPEG be decoded at a fraction of its size (``draft``). Every other
+            # mode is converted first: a palette would otherwise be scaled without smoothing.
+            plain = source.mode == target or (source.mode == "L" and not has_alpha)
+            work: Image.Image = source if plain else source.convert(target)
+            work.thumbnail((edge, edge), Image.Resampling.LANCZOS)
+            # The box is square, so turning after scaling gives the same picture size.
+            ImageOps.exif_transpose(work, in_place=True)
+            if work.mode != target:
+                work = work.convert(target)
+            work.info = {}  # no ICC profile, EXIF or text chunk survives into the output
+            out = io.BytesIO()
+            if has_alpha:
+                work.save(out, format="PNG", optimize=True)
+                content_type = "image/png"
+            else:
+                work.save(out, format="WEBP", quality=WEBP_QUALITY)
+                content_type = "image/webp"
     except (UnidentifiedImageError, OSError, ValueError, SyntaxError, Image.DecompressionBombError):
         raise ImageRefused(ImageRefusedReason.DECODE_FAILED) from None
     return EncodedImage(out.getvalue(), content_type)

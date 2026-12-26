@@ -65,6 +65,75 @@ def test_reencode_applies_exif_orientation_before_stripping() -> None:
     assert not image.getexif()
 
 
+@pytest.mark.parametrize("mode", ["RGB", "RGBA"])
+def test_orientation_of_a_png_is_applied_too(mode: str) -> None:
+    exif = Image.Exif()
+    exif[0x0112] = 6
+    out = io.BytesIO()
+    Image.new(mode, (200, 100)).save(out, "PNG", exif=exif)
+
+    image = _open(reencode(out.getvalue(), "thumb").data)
+
+    assert image.size == (80, 160)
+    assert not image.getexif()
+
+
+@pytest.mark.parametrize(
+    ("mode", "kind"), [("RGB", "PNG"), ("RGBA", "PNG"), ("RGB", "JPEG"), ("L", "JPEG")]
+)
+def test_no_full_size_copy_of_a_plain_picture_is_made(
+    mode: str, kind: str, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """Memory: the picture is scaled first; turning and converting see the small one only."""
+    exif = Image.Exif()
+    exif[0x0112] = 6
+    out = io.BytesIO()
+    Image.new(mode, (2000, 1000)).save(out, kind, exif=exif)
+    seen: list[int] = []
+    real_convert, real_copy, real_transpose = (
+        Image.Image.convert,
+        Image.Image.copy,
+        Image.Image.transpose,
+    )
+
+    def spy(real):  # type: ignore[no-untyped-def]
+        def wrapped(self: Image.Image, *args: object, **kwargs: object) -> Image.Image:
+            if self.mode != "RGBa":  # the premultiplied working copy of the resize itself
+                seen.append(max(self.size))
+            return real(self, *args, **kwargs)
+
+        return wrapped
+
+    monkeypatch.setattr(Image.Image, "copy", spy(real_copy))
+    monkeypatch.setattr(Image.Image, "transpose", spy(real_transpose))
+    if mode != "RGBA":  # resizing RGBA premultiplies through convert: Pillow's own step
+        monkeypatch.setattr(Image.Image, "convert", spy(real_convert))
+
+    reencode(out.getvalue(), "thumb")
+
+    assert max(seen, default=0) <= 320, seen
+
+
+@pytest.mark.parametrize("mode", ["P", "1", "I;16", "CMYK"])
+def test_other_modes_are_converted_before_scaling(mode: str) -> None:
+    """Scaling a palette picture would be nearest-neighbour: it is converted first."""
+    source = Image.new("RGB", (640, 640))
+    source.paste((255, 255, 255), (0, 0, 640, 640))
+    for x in range(0, 640, 2):  # one-pixel stripes: smooth scaling gives grey
+        source.paste((0, 0, 0), (x, 0, x + 1, 640))
+    converted = source.convert("P") if mode == "P" else source.convert("L").convert(mode)
+    out = io.BytesIO()
+    if mode == "CMYK":
+        converted.save(out, "JPEG", quality=100)
+    else:
+        converted.save(out, "PNG")
+
+    image = _open(reencode(out.getvalue(), "thumb").data).convert("L")
+
+    if mode != "I;16":  # its full range is clipped by Pillow's conversion, as before
+        assert 40 < image.getpixel((80, 80)) < 220
+
+
 def test_pixel_cap_is_checked_from_the_header() -> None:
     at_cap = _samples.png((8000, 5000), mode="1")
     assert check_dimensions(at_cap) == (8000, 5000)
