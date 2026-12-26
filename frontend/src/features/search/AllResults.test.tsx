@@ -538,6 +538,29 @@ describe("AllResults: retry and partial hits", () => {
     expect(summary()).toHaveTextContent("3 results in 2 integrations · each result shows what you need to tell it apart");
   });
 
+  it("counts the integrations that have hits, not those that were asked", async () => {
+    await renderAll({ routes: { [SEARCH]: answer([SNIPE, GROCY, group("spoolman", "Spoolman", [])]) } });
+    await screen.findByRole("region", { name: "Snipe-IT" });
+    expect(summary()).toHaveTextContent("3 results in 2 integrations · each result shows what you need to tell it apart");
+  });
+
+  it("says one integration when only one of those asked has a hit", async () => {
+    await renderAll({ routes: { [SEARCH]: answer([SNIPE, group("grocy", "Grocy", [])]) } });
+    await screen.findByRole("region", { name: "Snipe-IT" });
+    expect(summary()).toHaveTextContent("1 result in 1 integration ·");
+  });
+
+  it("with a failed integration it counts those that answered, with or without hits", async () => {
+    await renderAll({ routes: { [SEARCH]: answer([SNIPE, group("spoolman", "Spoolman", []), FAILED_GROCY]) } });
+    await screen.findByRole("region", { name: "Snipe-IT" });
+    expect(summary()).toHaveTextContent("1 result in 2 of 3 integrations");
+  });
+
+  it("nothing found with a failed integration says how many of those asked answered", async () => {
+    await renderAll({ routes: { [SEARCH]: answer([group("snipeit", "Snipe-IT", []), FAILED_GROCY]) } });
+    await waitFor(() => expect(summary()).toHaveTextContent("No results in 1 of 2 integrations"));
+  });
+
   it("words the state of a Kept thing and leaves an asset's status as the app wrote it", async () => {
     const thing = hit("K7D2QX", "Teal drill", { kind: "thing", facts: [fact("lifecycle", "State", "in_use", "badge")] });
     const asset = hit("AT-0188", "Teal dock", { facts: [fact("status", "Status", "Ready to deploy", "badge")] });

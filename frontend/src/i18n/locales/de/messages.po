@@ -924,10 +924,6 @@ msgstr "{kind} (erneut gesendet)"
 msgid "{kind}, for example {name}."
 msgstr "{kind}, zum Beispiel {name}."
 
-#: src/features/search/AllResults.tsx
-msgid "{known, plural, one {{results} in # integration · each result shows what you need to tell it apart} other {{results} in # integrations · each result shows what you need to tell it apart}}"
-msgstr "{known, plural, one {{results} in # Integration · jedes Ergebnis zeigt, woran du es erkennst} other {{results} in # Integrationen · jedes Ergebnis zeigt, woran du es erkennst}}"
-
 #: src/features/archive/TypeForm.tsx
 msgid "{label} is too long: at most {max} characters."
 msgstr "{label} ist zu lang: höchstens {max} Zeichen."
@@ -1456,6 +1452,10 @@ msgstr "{what} darf nicht negativ sein."
 #: src/features/printers/TapeSwatch.tsx
 msgid "{width} mm"
 msgstr "{width} mm"
+
+#: src/features/search/AllResults.tsx
+msgid "{withHits, plural, one {{results} in # integration · each result shows what you need to tell it apart} other {{results} in # integrations · each result shows what you need to tell it apart}}"
+msgstr "{withHits, plural, one {{results} in # Integration · jedes Ergebnis zeigt, woran du es erkennst} other {{results} in # Integrationen · jedes Ergebnis zeigt, woran du es erkennst}}"
 
 #: src/features/calibration/RunPicker.tsx
 msgid "#{runNo} (retry)"
@@ -8529,10 +8529,6 @@ msgstr "Papierformat"
 #: src/features/settings/integrations/PaperlessConnections.tsx
 msgid "Paperless"
 msgstr "Paperless"
-
-#: src/shell/labels.ts
-#~ msgid "Paperless ASN"
-#~ msgstr "Paperless-ASN"
 
 #: src/features/asn/AsnJobPage.tsx
 #: src/features/asn/AsnNumbersPage.tsx
