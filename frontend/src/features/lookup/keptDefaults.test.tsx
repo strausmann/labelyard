@@ -103,6 +103,13 @@ const styleButton = () => screen.getByRole("button", { name: /Style/ });
 const directionGroup = () => screen.getByRole("radiogroup", { name: "Direction" });
 
 describe("the Kept print dialog starts from extra.label_defaults (1.9.0 P5b, #551)", () => {
+  it("the page of a place names it without its database id", async () => {
+    const id = "place:0199b0a2-6c1e-7a4b-9f00-2b6d8e1c4a31";
+    await open(keptItem("place", {}, id), {}, encodeURIComponent(id));
+    const heading = await screen.findByRole("heading", { level: 1, name: "Shelf B" });
+    expect(heading.closest("header")!.textContent).not.toContain("0199b0a2");
+  });
+
   it("a container item starts on its kind's style, automatic direction and two copies, and draws a Kept label", async () => {
     const { calls } = await open(keptItem("container"));
     await waitFor(() => expect(styleButton()).toHaveTextContent("Kept style"));

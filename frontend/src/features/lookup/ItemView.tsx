@@ -50,6 +50,7 @@ import { LabelSources } from "./LabelSources";
 import { GateNotice } from "./GateNotice";
 import { LocationPage } from "./LocationPage";
 import { recordRecent } from "./recent";
+import { shownId } from "./shownId";
 import { usePrintErrorText } from "../printers/printErrorText";
 import { PrinterPicker, usePrinterChoice } from "./PrinterPicker";
 import { SheetSection } from "../sheets/print/SheetSection";
@@ -97,18 +98,20 @@ function ItemRoute({ app, id }: { app: string; id: string }) {
   const { t } = useLingui();
   const gate = useLookupAppGate();
   if (gate.status !== "ready") return <GateNotice status={gate.status} retry={gate.retry} />;
-  if (!gate.isLookupApp(app)) return <NotFound heading={t`Not found`} id={id} />;
+  if (!gate.isLookupApp(app)) return <NotFound heading={t`Not found`} app={app} id={id} />;
   return <Item app={app} id={id} />;
 }
 
-function NotFound({ heading, id }: { heading: string; id: string }) {
+function NotFound({ heading, app, id }: { heading: string; app: string; id: string }) {
   const { t } = useLingui();
   return (
     <div className="flex flex-col gap-3">
       <h1 className="text-title font-bold">{heading}</h1>
-      <p className="text-ink-2">
-        {t`No item has this ID:`} <code className="text-ink">{id}</code>
-      </p>
+      {shownId(app, id) === null ? null : (
+        <p className="text-ink-2">
+          {t`No item has this ID:`} <code className="break-words text-ink [overflow-wrap:anywhere]">{id}</code>
+        </p>
+      )}
     </div>
   );
 }
@@ -128,7 +131,7 @@ function Item({ app, id }: { app: LookupApp; id: string }) {
   if (lookup.isError) {
     const error = lookup.error;
     if (error instanceof ApiError && error.status === 404) {
-      return <NotFound heading={t`Not found in ${name}`} id={id} />;
+      return <NotFound heading={t`Not found in ${name}`} app={app} id={id} />;
     }
     if (error instanceof ApiError && error.status === 503 && error.code === "integration_not_configured") {
       return (
@@ -282,7 +285,8 @@ function ItemDetail({ item }: { item: LookupResult }) {
   const appName = appNames(item.app);
   const printerName = selected?.name ?? "";
   const href = safeHref(item.url);
-  const title = item.name ?? item.id;
+  const printedId = shownId(item.app, item.id);
+  const title = item.name ?? printedId ?? appName;
   // The default of a box is two copies, one for each side; the hint goes once the person changes the number.
   const copiesHint = defaults?.kind === "container" && defaults.copies === 2 && copies === 2 ? t`Two labels: one for each side of the box.` : null;
   // A sheet has no style or direction choice here (the page says it follows the kind): it gets the kind's layout, not a
@@ -319,7 +323,7 @@ function ItemDetail({ item }: { item: LookupResult }) {
           </div>
           <p className="flex flex-wrap items-center gap-x-3 gap-y-1 text-ink-2">
             <span>{appName}</span>
-            <code className="text-ink">{item.id}</code>
+            {printedId === null ? null : <code className="min-w-0 text-ink [overflow-wrap:anywhere]">{printedId}</code>}
             {href && (
               <>
                 <a href={href} target="_blank" rel="noopener noreferrer" className="text-link underline underline-offset-2">

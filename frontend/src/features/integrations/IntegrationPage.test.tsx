@@ -169,6 +169,18 @@ describe("recently opened", () => {
     expect(screen.getByText(/only in this browser/i)).toBeVisible();
   });
 
+  it("lists a recent Kept place without its database id", async () => {
+    const id = "place:0199b0a2-6c1e-7a4b-9f00-2b6d8e1c4a31";
+    recordRecent("kept", { id, name: "Shelf B" });
+    mockApi({});
+    const KEPT = { name: "kept", configured: true, searchable: true, lookup: true, search: true, details: false, asn: false, label_defaults: true } as never;
+    await renderApp({ path: "/integrations/kept", info: { integrations: [KEPT] } });
+    const row = within(screen.getByRole("list", { name: "Recently opened" })).getByRole("listitem");
+    expect(within(row).getByRole("link", { name: "Shelf B" })).toBeVisible();
+    expect(row.textContent).not.toContain("0199b0a2");
+    expect(row.querySelector("[title]")).toBeNull();
+  });
+
   it("says so when nothing was opened yet", async () => {
     mockApi({});
     await renderApp({ path: "/integrations/spoolman" });

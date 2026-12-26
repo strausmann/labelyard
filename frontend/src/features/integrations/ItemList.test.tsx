@@ -7,7 +7,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { INFO, renderApp, SIGNED_IN, widenAppWaits } from "../../test-utils";
 import { reloadRecent } from "../lookup/recent";
 import { statusKey } from "../printers/api";
-import { mockApi, PAGE_PRINTER, pageStatus, pngResponse, PRINTER_A, PRINTER_B, respond, status, seedCart, storedCart } from "../test-api";
+import { apiErrorBody, mockApi, PAGE_PRINTER, pageStatus, pngResponse, PRINTER_A, PRINTER_B, respond, status, seedCart, storedCart } from "../test-api";
 import { byLabelOrder, swatchBackground } from "./listApi";
 import { focusManager } from "@tanstack/react-query";
 
@@ -572,6 +572,69 @@ describe("spool list: open in Spoolman (#243)", () => {
     for (const row of found.slice(0, 4)) expect(open(row)).toBeNull();
     // Counter-case: surrounding space is trimmed by the URL parser, so a real address still links.
     expect(open(found[4]!)).toHaveAttribute("href", "https://spools.example.com/spool/show/9");
+  });
+
+  describe("a Kept list", () => {
+    const UUID = "0199b0a2-6c1e-7a4b-9f00-2b6d8e1c4a31";
+    const KEPT = { name: "kept", configured: true, searchable: true, lookup: true, search: true, details: false, asn: false, label_defaults: true } as never;
+    const items = [
+      hit("7KQ4MZ", "BOX-022-001", { kind: "container", colors: [], remaining_g: null, detail: null }),
+      hit(`place:${UUID}`, "Shelf B", { kind: "place", colors: [], remaining_g: null, detail: null }),
+    ];
+    const label = { style: "name_first", classic_content_type: "qr_three_lines", classic_layout_preset: "compact", orientation: "across", copies: 2, kind: "container", has_facts: true, sources: [] };
+    const ql = { ...PRINTER_B, paused: false, layout_defaults: { "62": { orientation: "along", preset: "small_qr" } } };
+
+    async function open(preview: () => Response = () => pngResponse()) {
+      localStorage.setItem("lph.printer", PRINTER_B.id);
+      const api = mockApi({
+        "GET /api/v1/lookup/kept": () => ({ app: "kept", items, page: 1, page_size: 50, total: 2, truncated: false }),
+        "GET /api/v1/lookup/kept/7KQ4MZ": { app: "kept", id: "7KQ4MZ", name: "BOX-022-001", url: null, extra: { secondary: [], label_defaults: label } },
+        "GET /api/v1/printers": [ql],
+        [`GET /api/v1/printers/${PRINTER_B.id}/status`]: status(PRINTER_B.id, { tape_loaded: "62mm", tape_width_mm: 62 }),
+        "POST /api/v1/render/preview": preview,
+      });
+      await renderApp({ path: "/integrations/kept", info: { integrations: [...INFO.integrations, KEPT] } });
+      return api;
+    }
+    const asked = (calls: { path: string; body?: string | undefined }[]) => calls.filter((c) => c.path === "/api/v1/render/preview").map((c) => JSON.parse(c.body!) as Record<string, unknown>);
+    const pane = () => screen.getByRole("complementary", { name: "Preview" });
+
+    it("shows the short code, or the kind where the id is a database id, and never that id", async () => {
+      await open();
+      const all = within(await screen.findByRole("list", { name: "All items" })).getAllByRole("listitem");
+      expect(within(all[0]!).getByText("#7KQ4MZ").tagName).toBe("CODE");
+      expect(within(all[1]!).getByText("Place")).toBeVisible();
+      expect(all[1]!.textContent).not.toContain(UUID);
+      expect(within(all[1]!).getByRole("checkbox")).toHaveAccessibleName("Select Shelf B");
+      expect(all[1]!.querySelector(`[title*="${UUID}"]`)).toBeNull();
+      // The link still opens that item.
+      expect(within(all[1]!).getByRole("link", { name: "Shelf B" })).toHaveAttribute("href", `/lookup/kept/place%3A${UUID}`);
+    });
+
+    it("draws the label a print gives while the layout is left to Kept, and names that layout", async () => {
+      const { calls } = await open();
+      expect(await within(await screen.findByRole("complementary", { name: "Preview" })).findByRole("img", { name: "Label preview" })).toBeVisible();
+      const body = asked(calls).at(-1)!;
+      expect(body).toMatchObject({ content_type: "kept_label", kept_layout: { kind: "kept_style", style: "name_first", orientation: "across" }, data: {}, item: { app: "kept", id: "7KQ4MZ" } });
+      // Nothing of the printer's own stored layout travels with a Kept label.
+      expect(body).not.toHaveProperty("preset");
+      expect(within(pane()).getByText("As Kept prints it, for example BOX-022-001.")).toBeVisible();
+      expect(within(pane()).queryByText(/QR code/)).toBeNull();
+    });
+
+    it("draws and names a layout a person picks instead", async () => {
+      const { calls } = await open();
+      await screen.findByRole("img", { name: "Label preview" });
+      await userEvent.selectOptions(screen.getByRole("combobox", { name: "Layout" }), "qr_only");
+      await waitFor(() => expect(asked(calls).at(-1)).toMatchObject({ content_type: "qr_only" }));
+      expect(asked(calls).at(-1)).not.toHaveProperty("kept_layout");
+      expect(within(pane()).getByText("QR code only, for example BOX-022-001.")).toBeVisible();
+    });
+
+    it("says why when the label needs a web address that is not set", async () => {
+      await open(() => respond(422, apiErrorBody("web_address_required", "Kept needs its public web address.")));
+      expect(await screen.findByText("The label cannot be drawn until its QR code has an address.")).toBeVisible();
+    });
   });
 
   it("names the app in the link of a Grocy list", async () => {

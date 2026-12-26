@@ -2393,6 +2393,10 @@ msgstr "Arrangement"
 msgid "As {appName} prints it"
 msgstr "As {appName} prints it"
 
+#: src/features/lookup/ItemPreview.tsx
+msgid "As {appName} prints it, for example {name}."
+msgstr "As {appName} prints it, for example {name}."
+
 #: src/features/settings/rules/RuleEditor.tsx
 msgid "As chosen in {sourceName}"
 msgstr "As chosen in {sourceName}"
@@ -10456,6 +10460,11 @@ msgstr "See the jobs"
 msgid "seed"
 msgstr "seed"
 
+#. placeholder {0}: item.name
+#: src/features/integrations/ItemList.tsx
+msgid "Select {0}"
+msgstr "Select {0}"
+
 #. placeholder {0}: hit.name
 #. placeholder {0}: item.name
 #. placeholder {1}: hit.id
@@ -12417,6 +12426,7 @@ msgid "The label asks for more than 10 copies, so nothing was done."
 msgstr "The label asks for more than 10 copies, so nothing was done."
 
 #: src/features/lookup/ItemView.tsx
+#: src/features/lookup/LabelPreview.tsx
 msgid "The label cannot be drawn until its QR code has an address."
 msgstr "The label cannot be drawn until its QR code has an address."
 

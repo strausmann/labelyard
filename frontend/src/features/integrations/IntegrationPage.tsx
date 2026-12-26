@@ -15,6 +15,7 @@ import { GateNotice } from "../lookup/GateNotice";
 import { useInboxErrorText } from "../inbox/errors";
 import { useCart, type LookupApp } from "../lookup/cart";
 import { useRecent, type RecentItem, type RecentKind } from "../lookup/recent";
+import { shownId } from "../lookup/shownId";
 import { PANEL, SECONDARY_BUTTON, SECTION_HEADING, SECTION_WIDTH } from "../ui";
 import { useIntegrationStates, useIsAdmin } from "./api";
 import { IntegrationSearch } from "./IntegrationSearch";
@@ -190,7 +191,7 @@ function RecentRow({ app, item, kind, age, onPrint }: { app: LookupApp; item: Re
   const { t } = useMacroLingui();
   return (
     <li className="grid grid-cols-[minmax(0,5.5rem)_minmax(0,1fr)_auto] items-center gap-3 py-3 first:pt-0">
-      <code className="truncate text-code" title={item.id}>{item.id}</code>
+      {shownId(app, item.id) === null ? <span /> : <code className="truncate text-code" title={item.id}>{item.id}</code>}
       <span className="flex min-w-0 flex-col">
         <Link to="/lookup/$app/$id" params={{ app, id: item.id }} className="truncate font-bold text-ink hover:underline">
           {item.name}

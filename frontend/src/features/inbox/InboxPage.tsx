@@ -34,6 +34,7 @@ import { distinctPreviews } from "./cartPreviews";
 import { keptChoiceOf, useDrawnAs, useDrawnSize, type KeptStyleLayout } from "../lookup/keptStyle";
 import { useInboxErrorText } from "./errors";
 import { InboxLineView } from "./InboxLine";
+import { refOf } from "./refOf";
 import { migrateOnFirstLoad } from "./migrate";
 import { ExpiryNotes } from "./ExpiryNotes";
 import { MigrationNote } from "./MigrationNote";
@@ -237,7 +238,7 @@ export function InboxPage() {
   }, [outcome]);
   const claimed = outcome?.kind === "failed" && outcome.error instanceof ApiError && outcome.error.code === "inbox_item_printing";
 
-  const previewEntries: PreviewLine[] = selectedLines.map((line) => ({ line, name: line.title ?? line.snapshot?.title ?? line.item_ref ?? "", content_type: contentTypeOf(line), look: keptLook(line) ?? undefined }));
+  const previewEntries: PreviewLine[] = selectedLines.map((line) => ({ line, name: line.title ?? line.snapshot?.title ?? refOf(line) ?? "", content_type: contentTypeOf(line), look: keptLook(line) ?? undefined }));
   const tooMany = selectedLabels > MAX_LABELS_PER_PRINT;
   const canPrint = !!selected && !readOnly && !rollBlocked && !busy && selectedLines.length > 0 && !tooMany;
 
@@ -573,8 +574,8 @@ export function InboxPage() {
         <DiffView
           flow={refreshFlow}
           item={diffItem}
-          name={diffLine.title ?? diffLine.snapshot?.title ?? diffLine.item_ref ?? t`Untitled`}
-          source={[isLookupApp(diffLine.source_app) ? appName(diffLine.source_app) : diffLine.source_app, diffLine.item_ref].filter(Boolean).join(" · ")}
+          name={diffLine.title ?? diffLine.snapshot?.title ?? refOf(diffLine) ?? t`Untitled`}
+          source={[isLookupApp(diffLine.source_app) ? appName(diffLine.source_app) : diffLine.source_app, refOf(diffLine)].filter(Boolean).join(" · ")}
           target={renderTarget}
           onClose={closeDiff}
         />

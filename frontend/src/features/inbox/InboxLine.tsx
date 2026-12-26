@@ -10,6 +10,7 @@ import { RelativeTime } from "../../shell/RelativeTime";
 import { useDebounced } from "../layout/ql";
 import { useAppName, useContentTypeLabel, useIsLookupApp } from "../lookup/apps";
 import { MAX_COPIES, type ContentType } from "../lookup/cart";
+import { refOf } from "./refOf";
 import { SECONDARY_BUTTON } from "../ui";
 import type { InboxLine } from "./api";
 import { KeptLayoutChip, KeptLayoutPanel, type KeptEditorProps } from "./KeptLayoutSelect";
@@ -112,7 +113,9 @@ export function InboxLineView({ line, selected, readOnly, tabbable, flag, layout
   const panelId = useId();
   const [layoutOpen, setLayoutOpen] = useState(false);
   const isImage = line.kind === "image";
-  const name = line.title ?? line.snapshot?.title ?? line.item_ref ?? t`Untitled`;
+  // The reference as a person reads it; a Kept database id is not one (the link still carries it).
+  const ref = refOf(line);
+  const name = line.title ?? line.snapshot?.title ?? ref ?? t`Untitled`;
   const flagId = `inbox-flag-${line.id}`;
   const app = isLookupApp(line.source_app) ? appName(line.source_app) : line.source_app === "manual" ? t`Manual` : line.source_app;
   const originApp = line.origin_detail ?? line.source_app;
@@ -183,8 +186,8 @@ export function InboxLineView({ line, selected, readOnly, tabbable, flag, layout
               t`Image`
             ) : (
               <>
-                {line.item_ref !== null && <code className="break-all text-ink">{line.item_ref}</code>}
-                {line.item_ref !== null && " · "}
+                {ref !== null && <code className="break-all text-ink">{ref}</code>}
+                {ref !== null && " · "}
                 {app}
               </>
             )}

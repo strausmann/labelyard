@@ -25,6 +25,12 @@ const KIND_LABEL = {
 
 const isKnownKind = (kind: string): kind is keyof typeof KIND_LABEL => kind in KIND_LABEL;
 
+/** The words for a hit's kind, or `null` for none this build knows. */
+export function useKindWord(): (kind: string | null | undefined) => string | null {
+  const { _ } = useLingui();
+  return (kind) => (kind && isKnownKind(kind) ? _(KIND_LABEL[kind]) : null);
+}
+
 /** Facts that name the item go on the first line, the state and the place on the second. */
 const SECOND_LINE_KEYS = new Set(["status", "location", "place_path"]);
 
@@ -88,12 +94,13 @@ export interface SearchHitRowProps {
 /** One hit: the whole row opens the item, the button on the right puts it into the print inbox without opening it. */
 export function SearchHitRow({ app, hit, linkId, active, onHover, onAdd, focusable = false, onOpen, source }: SearchHitRowProps) {
   const { t } = useMacroLingui();
-  const { _, i18n } = useLingui();
+  const { i18n } = useLingui();
+  const kindWord = useKindWord();
   const name = hit.name;
   const factLabel = useFactLabel();
   const factValue = useFactValue();
   const lines = hitLines(hit, { grams: (g) => t`${g} g left`, label: (key, fallback) => factLabel(key, fallback, app), value: (f) => factValue(f, i18n.locale) });
-  const own = hit.kind && isKnownKind(hit.kind) ? _(KIND_LABEL[hit.kind]) : null;
+  const own = kindWord(hit.kind);
   // The kind alone in a list under its integration's heading; with the integration's name where the row stands outside it.
   const kind = source ? (own ? `${own} · ${source.appName}` : source.appName) : own;
   return (

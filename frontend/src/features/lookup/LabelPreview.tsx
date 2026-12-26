@@ -24,6 +24,7 @@ function usePreviewProblem(error: unknown, layout: LayoutOptions | undefined): s
       ? t`The link in the QR code is ${length} bytes long, but this layout holds at most ${max} bytes. Pick another arrangement or a shorter link.`
       : t`The link in the QR code is too long for this layout.`;
   }
+  if (error.code === "web_address_required") return t`The label cannot be drawn until its QR code has an address.`;
   // Only when the person asked for across; for any other print an unsupported tape stays the plain "no preview".
   if (error.code === "unsupported_tape" && layout?.orientation === "across") return t`The across direction is only available for 62 mm and 102 mm tape. Pick along or load such a tape.`;
   return null;
