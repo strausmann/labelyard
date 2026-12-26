@@ -20,8 +20,8 @@ web_dist_dir:
   en: 'Directory of the built web UI that the backend serves. The image sets it; change it only for a custom build.'
   de: 'Verzeichnis der gebauten Weboberfläche, die das Backend ausliefert. Das Image setzt es; ändere es nur für einen eigenen Build.'
 paperless_url:
-  en: 'Paperless-ngx base address for the connection test under Settings > Integrations.'
-  de: 'Basisadresse von Paperless-ngx für den Verbindungstest unter Einstellungen > Integrationen.'
+  en: 'Paperless-ngx base address of the connection **default**, used for [ASN labels](/using/asn-labels/) and the connection test under Settings > Integrations.'
+  de: 'Basisadresse von Paperless-ngx für die Verbindung **default**, für [ASN-Etiketten](/de/using/asn-labels/) und den Verbindungstest unter Einstellungen > Integrationen.'
 paperless_token:
   en: 'Paperless-ngx API token.'
   de: 'API-Token von Paperless-ngx.'
