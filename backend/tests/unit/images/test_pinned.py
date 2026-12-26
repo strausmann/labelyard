@@ -50,6 +50,8 @@ class CountingResolver:
         "ff02::1",
         "::127.0.0.1",
         "64:ff9b::7f00:1",
+        "64:ff9b:1::7f00:1",  # the local-use NAT64 prefix (RFC 8215)
+        "64:ff9b:1::a9fe:a9fe",
         "not-an-address",
     ],
 )

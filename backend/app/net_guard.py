@@ -46,7 +46,8 @@ def _embedded_v4(address: ipaddress.IPv6Address) -> ipaddress.IPv4Address | None
     value = int(address)
     if value >> 32 == 0 and value > 1:  # ::a.b.c.d (IPv4-compatible); :: and ::1 stay IPv6
         return ipaddress.IPv4Address(value & 0xFFFFFFFF)
-    if value >> 32 == 0x0064FF9B << 64:  # 64:ff9b::/96 (NAT64)
+    # 64:ff9b::/96 (NAT64) and the local-use 64:ff9b:1::/48 (RFC 8215), the last 32 bits of both.
+    if value >> 32 == 0x0064FF9B << 64 or value >> 80 == 0x0064_FF9B_0001:
         return ipaddress.IPv4Address(value & 0xFFFFFFFF)
     return None
 
