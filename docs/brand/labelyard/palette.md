@@ -49,6 +49,6 @@ The logo tag blue `#3F73EC` is too light for white button text (4.3:1), so the U
 | `--link` | `#2D5BD0` | `#7FA3F5` | replaces stamp blue; 5.4:1 on `#F6F4EF`, 6.7:1 on `#201E1B` |
 | `--focus-ring` | `#2D5BD0` | `#7FA3F5` | unchanged mechanism |
 | amber (`#D4912A` / `#E2A445`) | keep | keep | demoted to warning and highlight; as text on paper it is only 2.4:1, so never as small text there |
-| `--warn` | `#B5651B` | `#E39A4F` | unchanged |
+| `--warn` | `#9F5918` | `#E39A4F` | unchanged |
 
 If the maintainer keeps amber as the UI accent, the blue stays logo-only and none of this applies.

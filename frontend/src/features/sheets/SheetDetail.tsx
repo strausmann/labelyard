@@ -459,7 +459,7 @@ function SheetBody({ sheet, canWrite }: { sheet: SheetRead; canWrite: boolean })
           {mode === "view" ? (
             // M13: what the grid shows, before the grid. The full legend of the markings stays below it.
             <ul aria-label={t`What the cells show`} className="m-0 flex list-none flex-wrap gap-2 p-0 text-small">
-              <li className="rounded-full border border-line-strong bg-sunken px-3 py-1 font-bold">{t`Used: item and first line`}</li>
+              <li className="rounded-full border border-line-edge bg-sunken px-3 py-1 font-bold">{t`Used: item and first line`}</li>
               <li className="inline-flex items-center gap-1.5 rounded-full bg-accent-soft px-3 py-1 font-bold text-ink">
                 <ClockIcon width={14} height={14} />
                 {t({ message: "Reserved", context: "cell legend" })}

@@ -36,10 +36,10 @@ export function VerdictBadge({ verdict }: { verdict: LogVerdict }) {
   const names = useVerdictNames();
   if (verdict === "none") return null;
   const look: Record<Exclude<LogVerdict, "none">, { className: string; icon?: string }> = {
-    fits: { className: "bg-info-soft text-ok", icon: CHECK },
+    fits: { className: "bg-sunken text-ok", icon: CHECK },
     sheet_geometry: { className: "border border-warn bg-accent-soft text-ink", icon: WARN },
     feed_variance: { className: "bg-info-soft text-link" },
-    printer: { className: "border border-line-strong text-ink" },
+    printer: { className: "border border-line-edge text-ink" },
   };
   const { className, icon } = look[verdict];
   return (

@@ -224,7 +224,7 @@ export function KeptSecretDialog({ mode, status, onClose, slowAfterMs = 10_000 }
             event.clipboardData.setData("text/plain", secret);
             event.preventDefault();
           }}
-          className="grid grid-cols-2 gap-x-6 gap-y-1 rounded-r2 border border-line-strong bg-sunken px-3 py-2 font-mono text-lg font-bold text-ink select-all sm:grid-cols-4 sm:gap-x-4 sm:text-base"
+          className="grid grid-cols-2 gap-x-6 gap-y-1 rounded-r2 border border-line-edge bg-sunken px-3 py-2 font-mono text-lg font-bold text-ink select-all sm:grid-cols-4 sm:gap-x-4 sm:text-base"
         >
           {groups.map((group, index) => (
             <span key={index}>{group}</span>

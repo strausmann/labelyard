@@ -403,7 +403,7 @@ export function SheetGrid({ geometry: g, cells, mode, onToggle, onInspect, overl
         className={`block select-none ${interactive ? "touch-manipulation" : ""}`}
       >
         <StatePatterns id={patternId} overlay={!!overlayPng} />
-        <rect width={layout.pageW} height={layout.pageH} className="fill-surface stroke-line-strong" strokeWidth={0.4} />
+        <rect width={layout.pageW} height={layout.pageH} className="fill-surface stroke-line-edge" strokeWidth={0.4} />
         {overlayPng && <image href={overlayPng} x="0" y="0" width={layout.pageW} height={layout.pageH} preserveAspectRatio="none" />}
         {zones.length > 0 ? (
           <g data-zones="" aria-hidden="true" pointerEvents="none">

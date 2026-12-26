@@ -44,7 +44,7 @@ export function Badge({ children, tone = "plain" }: { children: ReactNode; tone?
   return (
     <span
       className={`inline-flex items-center rounded-r1 border px-2 text-small leading-6 font-bold ${
-        tone === "warn" ? "border-warn text-ink" : "border-line-strong text-ink-2"
+        tone === "warn" ? "border-warn text-ink" : "border-line-edge text-ink-2"
       }`}
     >
       {tone === "warn" ? (

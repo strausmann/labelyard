@@ -12,7 +12,7 @@ function Page({ x, y, side }: { x: number; y: number; side: "front" | "back" }) 
       <rect width="42" height="58" rx="1.5" className="fill-surface stroke-ink-2" strokeWidth="1" />
       {side === "front"
         ? Array.from({ length: 24 }, (_, i) => (
-            <rect key={i} x={3 + (i % 3) * 12.3} y={3 + Math.floor(i / 3) * 6.6} width="11.3" height="5.6" className="fill-sunken stroke-line-strong" strokeWidth="0.4" />
+            <rect key={i} x={3 + (i % 3) * 12.3} y={3 + Math.floor(i / 3) * 6.6} width="11.3" height="5.6" className="fill-sunken stroke-line-edge" strokeWidth="0.4" />
           ))
         : (
           <>
@@ -46,7 +46,7 @@ export function LoadingPicture({ loading }: { loading: TrayLoading | null }) {
             <path d="M0 0 L8 4 L0 8 z" className="fill-link" />
           </marker>
         </defs>
-        <line x1="2" y1="88" x2="198" y2="88" className="stroke-line-strong" strokeWidth="0.8" />
+        <line x1="2" y1="88" x2="198" y2="88" className="stroke-line-edge" strokeWidth="0.8" />
         <text x="2" y="102" fontSize="9" fontWeight="700" className="fill-ink">{t`2 Load`}</text>
         <rect x="18" y="108" width="120" height="20" rx="3" className="fill-ink-2" />
         <rect x="30" y="124" width="96" height="3" rx="1.5" className="fill-ink" />

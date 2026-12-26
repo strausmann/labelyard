@@ -310,7 +310,7 @@ export function SheetTypeCombobox({ label, types, value, onChange, disabled, non
           {chosenText}
         </p>
       ) : null}
-      <Popover placement={room.placement} maxHeight={room.maxHeight} shouldFlip={false} offset={4} className="flex w-(--trigger-width) origin-(--trigger-anchor-point) flex-col rounded-r2 border border-line-strong bg-surface p-1 shadow-lg data-[entering]:animate-[fadein_140ms_cubic-bezier(0.23,1,0.32,1)]">
+      <Popover placement={room.placement} maxHeight={room.maxHeight} shouldFlip={false} offset={4} className="flex w-(--trigger-width) origin-(--trigger-anchor-point) flex-col rounded-r2 border border-line-edge bg-surface p-1 shadow-lg data-[entering]:animate-[fadein_140ms_cubic-bezier(0.23,1,0.32,1)]">
         {/* Opacity only, no scale: React Aria scrolls the chosen option into view while the popover enters, from the rect it sees.
             A scaled popover shows a smaller rect than its layout, the option stays a few pixels short, and the second step
             (a native scrollIntoView) scrolls the page to make up for it. That scroll closes the list again (#292). */}

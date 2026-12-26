@@ -13,6 +13,8 @@ export const primitives = {
   "paper-100": "#EFEBE3",
   "paper-200": "#E3DED3",
   "paper-300": "#CFC8BA",
+  // #451: the border of a control, 3:1 on every surface.
+  "paper-400": "#8D8678",
   "ink-900": "#1F1D1A",
   "ink-700": "#4A463F",
   // D12: #6B655A (was #777166, which reached only 4.40:1 on bg).
@@ -22,8 +24,8 @@ export const primitives = {
   "amber-100": "#F6E6C8",
   "stamp-600": "#2F4E8F",
   "stamp-100": "#DDE5F3",
-  "green-600": "#2E7A4E",
-  "orange-600": "#B5651B",
+  "green-600": "#2D784D",
+  "orange-600": "#9F5918",
   "red-600": "#B0352B",
 } as const;
 
@@ -34,6 +36,8 @@ export interface Semantic {
   sunken: string;
   line: string;
   "line-strong": string;
+  /** The quiet edge of cards, popovers, pills and drawings: not the border of a control. */
+  "line-edge": string;
   ink: string;
   "ink-2": string;
   "ink-3": string;
@@ -58,7 +62,8 @@ export const themes: { light: Semantic; dark: Semantic } = {
     surface: "#FDFCF9",
     sunken: primitives["paper-100"],
     line: primitives["paper-200"],
-    "line-strong": primitives["paper-300"],
+    "line-strong": primitives["paper-400"],
+    "line-edge": primitives["paper-300"],
     ink: primitives["ink-900"],
     "ink-2": primitives["ink-700"],
     "ink-3": primitives["ink-500"],
@@ -78,7 +83,8 @@ export const themes: { light: Semantic; dark: Semantic } = {
     surface: "#201E1B",
     sunken: "#29261F",
     line: "#35312A",
-    "line-strong": "#4A443A",
+    "line-strong": "#756F65",
+    "line-edge": "#4A443A",
     ink: "#F1EEE7",
     "ink-2": "#C4BEB2",
     "ink-3": "#958E81",

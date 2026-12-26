@@ -293,7 +293,7 @@ export function NotificationCentre({ livePaused = false }: { livePaused?: boolea
           placement="bottom end"
           offset={8}
           shouldFlip={false}
-          className="flex w-96 max-w-[calc(100vw-1rem)] max-h-[min(70vh,calc(var(--vvh)-5rem))] flex-col overflow-hidden rounded-r3 border border-line-strong bg-surface shadow-lg data-[entering]:animate-[liftin_150ms_cubic-bezier(0.23,1,0.32,1)] motion-reduce:data-[entering]:animate-none"
+          className="flex w-96 max-w-[calc(100vw-1rem)] max-h-[min(70vh,calc(var(--vvh)-5rem))] flex-col overflow-hidden rounded-r3 border border-line-edge bg-surface shadow-lg data-[entering]:animate-[liftin_150ms_cubic-bezier(0.23,1,0.32,1)] motion-reduce:data-[entering]:animate-none"
         >
           <PanelBody feed={feed} livePaused={livePaused} phone={false} />
         </Popover>

@@ -169,7 +169,7 @@ function OptionItem({ option }: { option: Option }) {
         </Text>
       ) : null}
       {option.badge ? (
-        <span aria-hidden="true" className="absolute right-3 top-2 rounded-full border border-line-strong px-2 text-small font-normal text-ink-2">
+        <span aria-hidden="true" className="absolute right-3 top-2 rounded-full border border-line-edge px-2 text-small font-normal text-ink-2">
           {option.badge}
         </span>
       ) : null}
@@ -253,7 +253,7 @@ export function SelectField({
           <path d="M2 4.5 6 8.5 10 4.5" />
         </svg>
       </Button>
-      <Popover placement={room.placement} maxHeight={room.maxHeight} shouldFlip={false} offset={4} className={`flex w-(--trigger-width) origin-(--trigger-anchor-point)${wideList ? " min-w-[min(22rem,calc(100vw-2rem))]" : ""} flex-col rounded-r2 border border-line-strong bg-surface p-1 shadow-lg data-[entering]:animate-[fadein_140ms_cubic-bezier(0.23,1,0.32,1)]`}>
+      <Popover placement={room.placement} maxHeight={room.maxHeight} shouldFlip={false} offset={4} className={`flex w-(--trigger-width) origin-(--trigger-anchor-point)${wideList ? " min-w-[min(22rem,calc(100vw-2rem))]" : ""} flex-col rounded-r2 border border-line-edge bg-surface p-1 shadow-lg data-[entering]:animate-[fadein_140ms_cubic-bezier(0.23,1,0.32,1)]`}>
         {/* The popover is as tall as the room beside the trigger (it sets max-height); a long list scrolls inside it instead of covering the trigger. */}
         <ListBox className="max-h-[inherit] overflow-y-auto overscroll-contain outline-none">
           {grouped(options).map((group, index) =>
