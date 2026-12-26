@@ -577,8 +577,11 @@ def frozen_buckets(monkeypatch: pytest.MonkeyPatch) -> Any:
     """Empty buckets on a clock that stands still: what is taken does not come back."""
     monkeypatch.setattr(rate_limiter_module, "time", SimpleNamespace(monotonic=lambda: 1000.0))
     rate_limiter_module._rate_limiter.clear()
+    # The sign-in bucket reads the same clock: a time from before the freeze must not stay.
+    rate_limiter_module._sign_in_rate_limiter.clear()
     yield rate_limiter_module._rate_limiter
     rate_limiter_module._rate_limiter.clear()
+    rate_limiter_module._sign_in_rate_limiter.clear()
 
 
 @pytest.fixture
