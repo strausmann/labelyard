@@ -407,6 +407,8 @@ async def add_image_line(
     now: datetime | None = None,
 ) -> AddResult:
     _check_common(line.source_app, line.origin, line.copies)
+    if line.data != line.image.data:
+        raise ValueError("an image line stores the checked bytes, CheckedImage.data")
     when = now or datetime.now(UTC)
     sha = line.image.sha256
     candidates = (

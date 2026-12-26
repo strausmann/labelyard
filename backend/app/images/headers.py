@@ -69,8 +69,8 @@ MAX_WEBP_CHUNKS = 4096
 
 _PNG_SIGNATURE = b"\x89PNG\r\n\x1a\n"
 _PNG_COMPRESSED = (b"zTXt", b"iTXt", b"iCCP")
-_JPEG_FRAMES = frozenset({0xC0, 0xC1, 0xC2, 0xC3})
-"""Baseline, extended, progressive and lossless, all Huffman-coded. Arithmetic coding
+_JPEG_FRAMES = frozenset({0xC0, 0xC1, 0xC2})
+"""Baseline, extended and progressive, all Huffman-coded: what browsers show. Arithmetic coding
 decodes for seconds a scan out of no data at all (10 s for 50 scans at 40 megapixels)."""
 _JPEG_SEGMENTS = _JPEG_FRAMES | {0xC4, 0xDA, 0xDB, 0xDC, 0xDD, 0xFE, *range(0xE0, 0xF0)}
 """The only markers accepted, each with a length behind it (frames, DHT, SOS, DQT, DNL,
@@ -214,15 +214,25 @@ def _jpeg(data: bytes) -> PictureHeader:
     return PictureHeader("JPEG", *size)
 
 
+def jpeg_later_segments(data: bytes, position: int) -> Iterator[tuple[int, int, int]]:
+    """(marker, start, end) of what follows the scan header ending at ``position``: every
+    further segment, then ``0xD9`` where the picture ends. Scan data lies between them."""
+    while (found := _JPEG_NEXT_MARKER.search(data, position)) is not None:
+        marker = data[found.start() + 1]
+        if marker == 0xD9:
+            yield marker, found.start(), found.end()
+            return
+        position = _jpeg_segment_end(data, found.end())
+        yield marker, found.start(), position
+
+
 def _jpeg_scans(data: bytes, position: int, segments: int, allowed: int) -> None:
     """Walk what follows the first scan header up to the end of this picture.
 
     Whatever stands behind it (a second picture, a phone's video) is never decoded.
     """
     scans = 1
-    while (found := _JPEG_NEXT_MARKER.search(data, position)) is not None:
-        marker = data[found.start() + 1]
-        position = found.end()
+    for marker, _, _ in jpeg_later_segments(data, position):
         if marker == 0xD9:
             return
         segments += 1
@@ -234,7 +244,6 @@ def _jpeg_scans(data: bytes, position: int, segments: int, allowed: int) -> None
             scans += 1
             if scans > allowed:
                 raise ImageRefused(ImageRefusedReason.TOO_MANY_SCANS)
-        position = _jpeg_segment_end(data, position)
 
 
 def _u24(data: bytes, position: int) -> int:
@@ -269,7 +278,7 @@ def _webp(data: bytes) -> PictureHeader:
             count += 1
             if count > MAX_WEBP_CHUNKS:
                 raise _crowded()
-            if kind == b"VP8X":
+            if kind == b"VP8X" and not inside_frame:
                 if length < 10:
                     raise _broken()
                 sizes.append((_u24(data, body + 4) + 1, _u24(data, body + 7) + 1))

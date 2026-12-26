@@ -8,11 +8,16 @@ from __future__ import annotations
 import hashlib
 import io
 import struct
+import time
 import zlib
+from concurrent.futures import ThreadPoolExecutor
 
 import pytest
+from app.images.headers import read_header
 from app.inbox.images import CheckedImage, InboxImageError, check_image
-from PIL import Image, ImageFile
+from PIL import Image, ImageFile, PngImagePlugin
+
+from tests.unit.images import _crafted
 
 
 def _png(width: int = 4, height: int = 3) -> bytes:
@@ -32,9 +37,10 @@ def _chunk(kind: bytes, body: bytes) -> bytes:
 
 
 def _png_header_only(width: int, height: int) -> bytes:
-    """A valid signature and IHDR claiming the size, with no image data at all."""
+    """A valid signature and IHDR claiming the size, with an empty picture data chunk."""
     ihdr = struct.pack(">IIBBBBB", width, height, 8, 2, 0, 0, 0)
-    return b"\x89PNG\r\n\x1a\n" + _chunk(b"IHDR", ihdr) + _chunk(b"IEND", b"")
+    head = b"\x89PNG\r\n\x1a\n" + _chunk(b"IHDR", ihdr)
+    return head + _chunk(b"IDAT", b"") + _chunk(b"IEND", b"")
 
 
 def test_png_and_jpeg_are_accepted() -> None:
@@ -121,3 +127,107 @@ def test_hash_and_size_are_reported() -> None:
     assert check_image(data).sha256 == hashlib.sha256(data).hexdigest()
     assert check_image(data).size_bytes == len(data)
     assert check_image(_png(5, 5)).sha256 != check_image(data).sha256
+
+
+# --- the bounds and the stripping of app.images apply to uploads too (ADR 0099) -------
+
+_CANARY = b"CanarySecretPlace"
+
+
+def _no_pillow(monkeypatch: pytest.MonkeyPatch) -> None:
+    def boom(*_a: object, **_k: object) -> None:
+        raise AssertionError("Pillow must not see this file")
+
+    monkeypatch.setattr(Image, "open", boom)
+
+
+def _refused(data: bytes) -> str:
+    with pytest.raises(InboxImageError) as exc:
+        check_image(data)
+    return exc.value.code
+
+
+def test_a_jpeg_of_thousands_of_scans_is_refused_before_pillow(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    data = _crafted.progressive_jpeg(64, 64, 3000)
+    _no_pillow(monkeypatch)
+    assert _refused(data) == "image_unsupported"
+
+
+def test_a_png_of_many_compressed_chunks_is_refused_before_pillow(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    data = _crafted.png(*[_crafted.inflating_chunk(b"iCCP")] * 500)
+    _no_pillow(monkeypatch)
+    assert _refused(data) == "image_unsupported"
+
+
+def test_a_very_long_side_and_an_arithmetic_jpeg_are_refused(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    arithmetic = bytearray(_jpeg())
+    arithmetic[arithmetic.index(b"\xff\xc0") + 1] = 0xC9
+    long_side = _png_header_only(1, 40_000)
+    _no_pillow(monkeypatch)
+    assert _refused(long_side) == "image_pixels"
+    assert _refused(bytes(arithmetic)) == "image_corrupt"
+
+
+def _photo(kind: str) -> bytes:
+    """Orientation 6, a place in the EXIF data, a comment or text, and a second picture."""
+    exif = Image.Exif()
+    exif[0x0112] = 6
+    exif[0x8825] = {29: _CANARY.decode()}  # a GPS entry
+    buf = io.BytesIO()
+    if kind == "PNG":
+        info = PngImagePlugin.PngInfo()
+        info.add_text("Comment", _CANARY.decode())
+        Image.new("RGB", (40, 20)).save(buf, kind, exif=exif, pnginfo=info)
+        return buf.getvalue()
+    Image.new("RGB", (40, 20)).save(buf, kind, exif=exif, comment=_CANARY)
+    return buf.getvalue() + b"\xff\xd8" + _CANARY
+
+
+@pytest.mark.parametrize("kind", ["JPEG", "PNG"])
+def test_the_stored_bytes_carry_the_orientation_and_nothing_else(kind: str) -> None:
+    source = _photo(kind)
+
+    checked = check_image(source)
+
+    assert read_header(checked.data).kind == kind
+    assert _CANARY not in checked.data
+    assert checked.sha256 == hashlib.sha256(checked.data).hexdigest()
+    assert checked.size_bytes == len(checked.data) <= len(source)
+    assert (checked.width_px, checked.height_px) == (40, 20)
+    with Image.open(io.BytesIO(checked.data)) as stored:
+        stored.load()
+        assert dict(stored.getexif()) == {0x0112: 6}
+    again = check_image(checked.data)
+    assert again.data == checked.data  # the same picture again is the same line
+
+
+def test_an_ordinary_png_is_stored_as_it_arrived() -> None:
+    data = _png(384, 96)
+    assert check_image(data).data == data
+
+
+def test_uploads_are_decoded_one_at_a_time(monkeypatch: pytest.MonkeyPatch) -> None:
+    running: list[int] = []
+    together: list[int] = []
+    real_open = Image.open
+
+    def slow_open(*args: object, **kwargs: object) -> Image.Image:
+        running.append(1)
+        together.append(len(running))
+        time.sleep(0.05)
+        running.pop()
+        return real_open(*args, **kwargs)  # type: ignore[arg-type]
+
+    data = _png()
+    with monkeypatch.context() as patched:
+        patched.setattr(Image, "open", slow_open)
+        with ThreadPoolExecutor(4) as pool:
+            list(pool.map(check_image, [data] * 4))
+
+    assert together == [1, 1, 1, 1]

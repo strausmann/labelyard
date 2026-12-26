@@ -6,6 +6,7 @@
 from __future__ import annotations
 
 import io
+from dataclasses import replace
 from datetime import UTC, datetime, timedelta
 
 import pytest
@@ -297,3 +298,13 @@ def test_limits_from_store_reads_the_settings() -> None:
     assert InboxLimits.from_store(store) == InboxLimits(
         max_items=7, expiry_days=2, max_image_bytes=3 * 1024 * 1024
     )
+
+
+async def test_only_the_checked_bytes_can_be_stored(session: AsyncSession) -> None:
+    """A caller that passes the upload itself instead of ``CheckedImage.data`` is refused."""
+    line = _image_line()
+    with pytest.raises(ValueError, match="checked"):
+        await add_image_line(
+            session, replace(line, data=line.data + b"trailer"), limits=LIMITS, now=NOW
+        )
+    assert await _items(session) == []
