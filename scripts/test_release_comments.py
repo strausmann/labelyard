@@ -873,6 +873,64 @@ class MainTest(RepoCase):
         self.assertIn("would comment (dry run)", text)
         self.assertNotRegex(text, r"\| commented \|")
 
+    def summary_rows(self, *extra: str) -> dict[str, str]:
+        """Run main for milestone 1.9.0 and return the summary's outcome cell per target."""
+        summary = self.repo / "summary.md"
+        with unittest.mock.patch.dict("os.environ", {"GITHUB_STEP_SUMMARY": str(summary)}):
+            self.assertEqual(0, self.run_main(*extra))
+        cells = [line.split("|") for line in summary.read_text().splitlines() if "| #" in line]
+        return {row[1].strip(): row[3].strip() for row in cells}
+
+    def milestone_with_every_plan(self) -> None:
+        self.milestone_merge()
+        self.tag_release()
+        self.milestone()
+        announced = [release_comments.comment_body("issue", "1.9.0", URL)]
+        self.api.add_issue(1, milestone=3, labels=("status:implemented",))
+        for n, labels in (
+            (2, ()),
+            (3, ("status:implemented",)),
+            (4, ("status:released", "status:implemented")),
+            (5, ("status:released",)),
+        ):
+            self.api.add_issue(n, milestone=3, labels=labels)
+            self.api.comments[n] = list(announced)
+
+    def test_dry_run_summary_lists_every_planned_change(self) -> None:
+        self.milestone_with_every_plan()
+        self.assertEqual(
+            {
+                "#1": "would comment (dry run); would add `status:released`; "
+                "would remove `status:implemented`",
+                "#2": "would add `status:released` (dry run)",
+                "#3": "would add `status:released` (dry run); would remove `status:implemented`",
+                "#4": "would remove `status:implemented` (dry run)",
+                "#5": "already commented",
+            },
+            self.summary_rows("--dry-run"),
+        )
+        self.assertEqual([], self.api.writes)
+
+    def test_real_run_summary_names_no_planned_change(self) -> None:
+        self.milestone_with_every_plan()
+        self.assertEqual(
+            {
+                "#1": "commented",
+                "#2": "already commented",
+                "#3": "already commented",
+                "#4": "already commented",
+                "#5": "already commented",
+            },
+            self.summary_rows(),
+        )
+
+    def test_dry_run_summary_plans_no_label_change_without_the_label(self) -> None:
+        self.milestone_with_every_plan()
+        self.api.label_exists = False
+        rows = self.summary_rows("--dry-run")
+        self.assertEqual("would comment (dry run)", rows["#1"])
+        self.assertEqual("already commented", rows["#4"])
+
     def test_output_never_contains_an_issue_title(self) -> None:
         self.milestone_merge()
         self.tag_release()
