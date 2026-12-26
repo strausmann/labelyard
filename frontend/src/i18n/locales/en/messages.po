@@ -7730,13 +7730,19 @@ msgid "Number"
 msgstr "Number"
 
 #. placeholder {0}: i18n.number(from)
-#. placeholder {1}: i18n.number(numbers.highest ?? 0)
+#. placeholder {1}: i18n.number(numbers.highest)
 #. placeholder {2}: i18n.number(assigned)
 #. placeholder {3}: i18n.number(counts.printed)
 #. placeholder {4}: i18n.number(counts.lost)
 #: src/features/asn/AsnNumbersPage.tsx
 msgid "Number line {0} to {1}: {2} assigned, {3} printed not yet scanned, {freeGaps}, {4} lost"
 msgstr "Number line {0} to {1}: {2} assigned, {3} printed not yet scanned, {freeGaps}, {4} lost"
+
+#. placeholder {0}: i18n.number(from)
+#. placeholder {1}: i18n.number(range?.range_to ?? from)
+#: src/features/asn/AsnNumbersPage.tsx
+msgid "Number line {0} to {1}: no number is in use yet"
+msgstr "Number line {0} to {1}: no number is in use yet"
 
 #: src/features/sheets/print/SheetSection.tsx
 msgid "Number of labels"
@@ -7754,10 +7760,17 @@ msgstr "Numbers"
 
 #. placeholder {0}: i18n.number(range.range_from)
 #. placeholder {1}: i18n.number(highest)
-#. placeholder {2}: i18n.number(highest + 1)
+#. placeholder {2}: i18n.number(openFrom)
+#. placeholder {3}: i18n.number(range.range_to)
 #: src/features/asn/AsnNumbersPage.tsx
-msgid "Numbers {0} to {1}, highest number so far. Everything from {2} on is free."
-msgstr "Numbers {0} to {1}, highest number so far. Everything from {2} on is free."
+msgid "Numbers {0} to {1}, highest number so far. Everything from {2} to {3} is free."
+msgstr "Numbers {0} to {1}, highest number so far. Everything from {2} to {3} is free."
+
+#. placeholder {0}: i18n.number(range.range_from)
+#. placeholder {1}: i18n.number(highest)
+#: src/features/asn/AsnNumbersPage.tsx
+msgid "Numbers {0} to {1}, highest number so far. Nothing above it is left in this range."
+msgstr "Numbers {0} to {1}, highest number so far. Nothing above it is left in this range."
 
 #. placeholder {0}: errorText(entry.failure)
 #: src/features/asn/SeriesPicker.tsx
