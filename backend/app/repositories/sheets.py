@@ -243,11 +243,16 @@ def used_up_count_statement(f: SheetListFilter) -> Any:
     return select(func.count()).select_from(inner)
 
 
-async def count_active(session: AsyncSession, type_id: UUID | None = None) -> int:
-    """Active sheets of the hub, or of one type (the caps, #204)."""
+async def count_active(
+    session: AsyncSession, type_id: UUID | None = None, *, created_by: str | None = None
+) -> int:
+    """Active sheets of the hub, or of one type (the caps, #204), optionally only those
+    ``created_by`` made (one key's share of the caps, #473)."""
     stmt = select(func.count()).select_from(Sheet).where(col(Sheet.state) == "active")
     if type_id is not None:
         stmt = stmt.where(col(Sheet.type_id) == type_id)
+    if created_by is not None:
+        stmt = stmt.where(col(Sheet.created_by) == created_by)
     return int((await session.execute(stmt)).scalar_one())
 
 

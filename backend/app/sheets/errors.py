@@ -263,7 +263,8 @@ class JobNotFoundError(SheetApiError):
 
 class SheetLimitReachedError(SheetApiError):
     """A new sheet would exceed ``sheets.max_active`` (``hub``) or ``sheets.max_active_per_type``
-    (``type``); only active sheets count, so discarding one frees room (#204)."""
+    (``type``), or the share of them one key below admin scope may hold (``key``, ``key_type``,
+    #473); only active sheets count, so discarding one frees room (#204)."""
 
     status = 409
     error_code = "sheet_limit_reached"

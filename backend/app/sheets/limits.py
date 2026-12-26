@@ -18,6 +18,16 @@ DEFAULT_MAX_ACTIVE: Final = 1000
 """Default of ``sheets.max_active``: active sheets per hub."""
 DEFAULT_MAX_ACTIVE_PER_TYPE: Final = 200
 """Default of ``sheets.max_active_per_type``: active sheets per sheet type."""
+KEY_SHARE_PERCENT = 40
+"""The most of either cap that one API key below admin scope holds as active sheets it created
+(#473): two such keys still leave a fifth of each cap for people signed in on the page."""
+
+
+def key_share(cap: int) -> int:
+    """One key's share of ``cap``; never 0, so a small cap does not lock a key out."""
+    return max(1, cap * KEY_SHARE_PERCENT // 100)
+
+
 MAX_ACTIVE_LIMIT: Final = 10000
 """The largest value either cap accepts (1 is the smallest)."""
 

@@ -24,6 +24,9 @@ from uuid import UUID
 
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from app.auth.dependencies import effective_scope
+from app.auth.ownership import KEY_ACTOR_PREFIX, key_actor, owner_key_of
+from app.models.api_key import ApiKey
 from app.models.job import Job
 from app.models.sheet import Sheet, SheetCell, SheetIdCounter, SheetType, SheetTypeVersion
 from app.repositories import sheet_types as types_repo
@@ -278,6 +281,10 @@ class NewSheetBatch:
         # each type's, plus the sheets this batch added (nothing is flushed until ``flush``).
         self._active_hub: int | None = None
         self._active_by_type: dict[UUID, int] = {}
+        # The same counts for the sheets one key created, when the author is held to a share
+        # (#473); ``None`` for the key id means the whole hub.
+        self._held: dict[str, bool] = {}
+        self._active_by_key: dict[tuple[str, UUID | None], int] = {}
 
     async def _type(self, type_key: str) -> SheetType:
         t = self._types.get(type_key)
@@ -317,12 +324,50 @@ class NewSheetBatch:
         row.next_value = value + 1
         return format_code(prefix, value)
 
-    async def _check_caps(self, t: SheetType) -> None:
-        """Refuse a sheet over ``sheets.max_active`` or ``sheets.max_active_per_type`` (#204).
+    async def _held_to_share(self, actor: str) -> bool:
+        """Whether ``actor`` is a key below admin scope, so it holds only a share of the caps.
+
+        People signed in through SSO, the hub itself and admin keys are not. A key row that is
+        gone counts as held: nothing may be widened by an unknown author.
+        """
+        held = self._held.get(actor)
+        if held is None:
+            key_id = owner_key_of(actor) if actor.startswith(KEY_ACTOR_PREFIX) else None
+            held = False
+            if key_id is not None:
+                key = await self._session.get(ApiKey, UUID(key_id))
+                held = key is None or effective_scope(key.scopes) != "admin"
+            self._held[actor] = held
+        return held
+
+    async def _check_key_share(self, t: SheetType, actor: str) -> None:
+        """Refuse a sheet over the share of ``actor``'s key (#473), under the same write lock."""
+        if not await self._held_to_share(actor):
+            return
+        cap = limits.caps()
+        checks = (
+            (None, cap.max_active, "key"),
+            (t.id, cap.max_active_per_type, "key_type"),
+        )
+        for type_id, total, scope in checks:
+            have = self._active_by_key.get((actor, type_id))
+            if have is None:
+                have = await repo.count_active(self._session, type_id, created_by=actor)
+                self._active_by_key[(actor, type_id)] = have
+            share = limits.key_share(total)
+            if have >= share:
+                raise SheetLimitReachedError(share, scope)
+        for type_id in (None, t.id):
+            self._active_by_key[(actor, type_id)] += 1
+
+    async def _check_caps(self, t: SheetType, actor: str) -> None:
+        """Refuse a sheet over ``sheets.max_active`` or ``sheets.max_active_per_type`` (#204),
+        or over the author's share of them (#473).
 
         Runs inside the caller's write transaction, after the write lock: two creates at the
         cap decide one after the other, on what the first committed.
         """
+        await self._check_key_share(t, actor)
         cap = limits.caps()
         if self._active_hub is None:
             self._active_hub = await repo.count_active(self._session)
@@ -345,12 +390,18 @@ class NewSheetBatch:
         note: str | None,
         actor: str,
         id_cell_no: int | None = None,
+        api_key_id: UUID | None = None,
     ) -> tuple[Sheet, SheetType, SheetTypeVersion]:
-        """Add one sheet pinned to a version (C8); ``marks`` and ``note`` are already sanitised."""
+        """Add one sheet pinned to a version (C8); ``marks`` and ``note`` are already sanitised.
+
+        ``api_key_id``: the key that authenticated the request. The sheet is that key's (its share
+        of the caps, #473), also when ``actor`` names something else (``grocy``).
+        """
         t = await self._type(type_key)
         v = await self._version(t, version)
         _check_range(list(marks), _total(v))
-        await self._check_caps(t)
+        owner = actor if api_key_id is None else key_actor(api_key_id)
+        await self._check_caps(t, owner)
         sheet = Sheet(
             code=await self._next_code(t.prefix),
             type_id=t.id,
@@ -358,7 +409,7 @@ class NewSheetBatch:
             id_placement=id_placement,
             id_cell_no=id_cell_no,
             note=note,
-            created_by=actor,
+            created_by=owner,
             last_used_at=_now() if marks else None,
         )
         self._session.add(sheet)
@@ -379,6 +430,7 @@ async def create_sheet_locked(
     note: str | None,
     actor: str,
     id_cell_no: int | None = None,
+    api_key_id: UUID | None = None,
 ) -> tuple[Sheet, SheetType, SheetTypeVersion]:
     """Create a sheet pinned to a version in the caller's write transaction (C8).
 
@@ -394,6 +446,7 @@ async def create_sheet_locked(
         note=note,
         actor=actor,
         id_cell_no=id_cell_no,
+        api_key_id=api_key_id,
     )
     await batch.flush()
     return created
@@ -410,6 +463,7 @@ async def create_sheet(
     actor: str,
     bus: EventBus | None = None,
     id_cell_no: int | None = None,
+    api_key_id: UUID | None = None,
 ) -> Sheet:
     """Create a sheet pinned to a version, with the cells already used marked by hand."""
     if id_placement not in _ID_PLACEMENTS:
@@ -425,6 +479,7 @@ async def create_sheet(
             note=clean_note,
             actor=actor,
             id_cell_no=id_cell_no,
+            api_key_id=api_key_id,
         )
         detail = await _detail(session, sheet)
         await session.commit()

@@ -2202,6 +2202,7 @@ async def print_sheets(
                 actor=actor,
                 bus=bus,
                 job_ids=None if job_id is None else [job_id],
+                api_key_id=api_key_id,
             )
             await _recheck_id_cells(
                 session_factory,
@@ -2304,6 +2305,7 @@ async def create_sheet_with_id_label(
                 required_type_key=None,
                 actor=actor,
                 bus=bus,
+                api_key_id=api_key_id,
             )
             (page,) = reserved
             try:
@@ -2450,6 +2452,7 @@ async def create_sheet_with_back_label(
             note=new.note,
             actor=actor,
             bus=bus,
+            api_key_id=api_key_id,
         )
         code = sheet.code
         try:

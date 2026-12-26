@@ -579,6 +579,7 @@ async def create_sheet(
             note=body.note,
             actor=actor(auth),
             bus=_bus(request),
+            api_key_id=auth.api_key_id,
         )
         return _created(await ss.get_sheet(session, sheet.code), None)
 
