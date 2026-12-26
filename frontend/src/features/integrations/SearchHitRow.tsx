@@ -69,7 +69,8 @@ export function hitLines(hit: LookupHit, words: HitWords): HitLines {
     if (hit.detail) decision.push({ text: hit.detail, mono: false });
     if (hit.remaining_g !== null && hit.remaining_g !== undefined) decision.push({ text: words.grams(hit.remaining_g), mono: false });
   }
-  const badge = facts.find((f) => f.kind === "badge" || f.key === "status")?.value ?? null;
+  const state = facts.find((f) => f.kind === "badge" || f.key === "status");
+  const badge = state ? words.value(state) : null;
   // Kept sends the place as `place_path` beside `location`: it stands once, on the second line.
   const place = facts.find((f) => f.key === "location")?.value ?? facts.find((f) => f.key === "place_path")?.value ?? hit.location ?? null;
   return { decision, badge, place };

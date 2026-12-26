@@ -538,6 +538,15 @@ describe("AllResults: retry and partial hits", () => {
     expect(summary()).toHaveTextContent("3 results in 2 integrations · each result shows what you need to tell it apart");
   });
 
+  it("words the state of a Kept thing and leaves an asset's status as the app wrote it", async () => {
+    const thing = hit("K7D2QX", "Teal drill", { kind: "thing", facts: [fact("lifecycle", "State", "in_use", "badge")] });
+    const asset = hit("AT-0188", "Teal dock", { facts: [fact("status", "Status", "Ready to deploy", "badge")] });
+    await renderAll({ language: "de", withKept: true, routes: { [SEARCH]: answer([group("snipeit", "Snipe-IT", [asset]), group("kept", "Kept", [thing])]) } });
+    expect(await screen.findByText("In Gebrauch")).toBeVisible();
+    expect(screen.getByText("Ready to deploy")).toBeVisible();
+    expect(screen.queryByText("in_use")).toBeNull();
+  });
+
   it("no hit is offered to the keys when every integration failed, even with partial hits", async () => {
     const slow = (app: string, name: string) => group(app, name, [hit("9", `${name} partial`)], { status: "timeout" });
     const reports: { items: unknown[] }[] = [];

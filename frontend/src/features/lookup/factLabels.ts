@@ -10,9 +10,10 @@ import { formatFact } from "./detailsFormat";
 const DAYS = /^(-1|\d+)$/;
 
 /**
- * A fact's value as the viewer reads it. Most values are the integration's own data and only formatted by their kind. Two are
- * stable codes that the catalogues word: Grocy's days a product keeps (-1: it does not spoil) and the kind of a Kept place
- * (Kept's built-in kinds; a kind the account made itself is shown as it was written).
+ * A fact's value as the viewer reads it. Most values are the integration's own data and only formatted by their kind. Three
+ * are stable codes that the catalogues word: Grocy's days a product keeps (-1: it does not spoil), the kind of a Kept place
+ * (Kept's built-in kinds; a kind the account made itself is shown as it was written) and the state of a Kept thing, in
+ * Kept's own words. A code this build does not know stays as sent.
  */
 export function useFactValue(): (fact: Fact, locale: string) => string {
   const { t } = useLingui();
@@ -27,9 +28,21 @@ export function useFactValue(): (fact: Fact, locale: string) => string {
       ["shelf", t`Shelf`],
       ["drawer", t`Drawer`],
     ]);
+    const states = new Map<string, string>([
+      ["in_use", t({ message: "In use", context: "Kept state" })],
+      ["archived", t({ message: "Archived", context: "Kept state" })],
+      ["sold", t({ message: "Sold", context: "Kept state" })],
+      ["given_away", t({ message: "Given away", context: "Kept state" })],
+      ["lost", t({ message: "Lost", context: "Kept state" })],
+      ["disposed", t({ message: "Thrown away", context: "Kept state" })],
+      ["stolen", t({ message: "Stolen", context: "Kept state" })],
+      ["destroyed", t({ message: "Destroyed", context: "Kept state" })],
+      ["returned_to_owner", t({ message: "Returned to its owner", context: "Kept state" })],
+    ]);
     return (fact, locale) => {
       const value = fact.value ?? "";
       if (fact.key === "place_kind") return placeKinds.get(value) ?? value;
+      if (fact.key === "lifecycle") return states.get(value) ?? value;
       if (fact.key === "best_before_default" && DAYS.test(value)) {
         const days = Number(value);
         return days === -1 ? t`Does not spoil` : plural(days, { one: "# day", other: "# days" });

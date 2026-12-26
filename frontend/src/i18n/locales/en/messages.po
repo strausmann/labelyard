@@ -2361,6 +2361,11 @@ msgstr "Archive"
 msgid "archived"
 msgstr "archived"
 
+#: src/features/lookup/factLabels.ts
+msgctxt "Kept state"
+msgid "Archived"
+msgstr "Archived"
+
 #: src/features/archive/FeedbackLinks.tsx
 msgid "Are these numbers right?"
 msgstr "Are these numbers right?"
@@ -3987,6 +3992,11 @@ msgstr "Describe what changed."
 msgid "Description"
 msgstr "Description"
 
+#: src/features/lookup/factLabels.ts
+msgctxt "Kept state"
+msgid "Destroyed"
+msgstr "Destroyed"
+
 #: src/features/archive/TypeForm.tsx
 msgid "Details"
 msgstr "Details"
@@ -4977,6 +4987,11 @@ msgstr "Geometry suggestion"
 msgid "Getting started on labelyard.app"
 msgstr "Getting started on labelyard.app"
 
+#: src/features/lookup/factLabels.ts
+msgctxt "Kept state"
+msgid "Given away"
+msgstr "Given away"
+
 #: src/features/printers/model.ts
 msgid "Green"
 msgstr "Green"
@@ -5314,6 +5329,11 @@ msgid "in the printer's unprintable margin"
 msgstr "in the printer's unprintable margin"
 
 #: src/features/archive/ArchivePage.tsx
+msgid "In use"
+msgstr "In use"
+
+#: src/features/lookup/factLabels.ts
+msgctxt "Kept state"
 msgid "In use"
 msgstr "In use"
 
@@ -6419,6 +6439,11 @@ msgid "Looks like"
 msgstr "Looks like"
 
 #: src/features/asn/AsnNumbersPage.tsx
+msgid "Lost"
+msgstr "Lost"
+
+#: src/features/lookup/factLabels.ts
+msgctxt "Kept state"
 msgid "Lost"
 msgstr "Lost"
 
@@ -10052,6 +10077,11 @@ msgstr "Retrying and cancelling need a print or admin key."
 msgid "Retrying needs a print or admin key."
 msgstr "Retrying needs a print or admin key."
 
+#: src/features/lookup/factLabels.ts
+msgctxt "Kept state"
+msgid "Returned to its owner"
+msgstr "Returned to its owner"
+
 #: src/features/calibration/HistoryPanel.tsx
 msgid "Revert"
 msgstr "Revert"
@@ -11148,6 +11178,11 @@ msgstr "Snipe-IT"
 msgid "SNMP community"
 msgstr "SNMP community"
 
+#: src/features/lookup/factLabels.ts
+msgctxt "Kept state"
+msgid "Sold"
+msgstr "Sold"
+
 #: src/features/archive/errors.ts
 msgid "Some of these types have sheets now. Nothing was removed."
 msgstr "Some of these types have sheets now. Nothing was removed."
@@ -11375,6 +11410,11 @@ msgstr "stock entry"
 #: src/features/settings/rules/useRuleWords.ts
 msgid "Stock entry"
 msgstr "Stock entry"
+
+#: src/features/lookup/factLabels.ts
+msgctxt "Kept state"
+msgid "Stolen"
+msgstr "Stolen"
 
 #: src/features/jobs/HeldRuns.tsx
 #: src/features/printers/model.ts
@@ -14481,6 +14521,11 @@ msgstr "Those cells are no longer waiting for confirmation."
 #: src/features/calibration/errors.ts
 msgid "Three readings are needed."
 msgstr "Three readings are needed."
+
+#: src/features/lookup/factLabels.ts
+msgctxt "Kept state"
+msgid "Thrown away"
+msgstr "Thrown away"
 
 #: src/features/inbox/InboxLine.tsx
 msgid "Thumbnail of the line"
