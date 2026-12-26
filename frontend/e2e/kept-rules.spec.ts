@@ -235,7 +235,8 @@ test.describe("Kept rules (#489)", () => {
     await page.getByRole("option", { name: /^Classic/ }).click();
     await decision.getByRole("button", { name: /Content type$/ }).scrollIntoViewIfNeeded();
     await decision.getByRole("button", { name: /Content type$/ }).click();
-    await expectInView(page.getByRole("option").first(), "the first content type option");
+    // By name: the list of styles is still in the page while it fades out, and its first option lies far above the view.
+    await expectInView(page.getByRole("listbox", { name: /Content type/ }).getByRole("option").first(), "the first content type option");
     await shoot(page, "t17-classic-keyboard", [[390, HEIGHT]]);
     await page.keyboard.press("Escape");
     await expectInView(page.getByRole("button", { name: "Save rule" }), "the Save rule button with Classic chosen");

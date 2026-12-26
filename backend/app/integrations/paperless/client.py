@@ -50,6 +50,7 @@ from __future__ import annotations
 
 import asyncio
 import contextvars
+import dataclasses
 import enum
 import functools
 import logging
@@ -113,6 +114,16 @@ request after a long read (one minute), not to the age of the numbers. What is l
 weaker check the user page names; Paperless itself is the last guard (a scan of a duplicate number
 fails). The cache keeps a finished set as long as the start bound, so that the fallback can see
 it."""
+LONG_READ_IDLE_S: Final = 60.0
+LONG_READ_MAX_AGE_S: Final = 600.0
+"""How long the result of a read that took longer than :data:`CACHE_SECONDS` is reused.
+
+A caller that polls (it waits 20 s, gives up and asks again 5 s later) must find the result of a
+read that ended between two of its requests, and a series picker needs the results of several such
+reads, made one after the other, at the same time. So the result stays while somebody asks for it
+at least once in ``LONG_READ_IDLE_S``, at most until its numbers are ``LONG_READ_MAX_AGE_S`` old:
+the ten minutes after which the page stops asking (``READING_LIMIT_MS``). A print never relies on
+it: the job checks its numbers live."""
 MAX_RANGE_KEYS: Final = 16
 """How many ranges the client keeps a read or a cached set for at the same time.
 
@@ -193,6 +204,13 @@ class _Cached:
     """The client's clock when the read began (the age of the numbers)."""
     ended: float
     """The client's clock when the read ended (the fallback counts from here as well)."""
+    asked: float
+    """The client's clock when an ordinary caller last used it, at first the end of the read."""
+
+    @property
+    def long(self) -> bool:
+        """Whether the read outlasted :data:`CACHE_SECONDS`: used up when it ended."""
+        return self.ended - self.at >= CACHE_SECONDS
 
 
 @dataclass(frozen=True, slots=True)
@@ -519,8 +537,8 @@ class PaperlessClient:
         :meth:`aclose`. The set is reused for :data:`CACHE_SECONDS` counted from the **start** of
         the read, so 30 s are the age of the numbers, not of the cache entry. A read that took
         longer than that would be used up when it ends, and a caller that polls (it waits a while,
-        gives up and asks again) would never see one: it stays usable for
-        :data:`FALLBACK_ENDED_MAX_AGE_S` after its **end**, never for ``fresh``.
+        gives up and asks again) would never see one: it stays usable while it is asked for
+        (:data:`LONG_READ_IDLE_S`, :data:`LONG_READ_MAX_AGE_S`), never for ``fresh``.
 
         Raises:
             TooManyDocumentsError: more than ``cap`` documents carry an ASN (in the range).
@@ -542,6 +560,8 @@ class PaperlessClient:
             now = self._clock()
             if not fresh and cached is not None and self._usable(cached, now, fallback):
                 found = cached.asns
+                if not fallback:
+                    self._cached[key] = dataclasses.replace(cached, asked=now)
                 break
             running = self._reads.get(key)
             if running is None or running.task.done():
@@ -572,15 +592,16 @@ class PaperlessClient:
     @staticmethod
     def _usable(cached: _Cached, now: float, fallback: bool) -> bool:
         """Whether a finished read may be reused now: for everyone the 30 seconds of
-        :data:`CACHE_SECONDS` from its start, or :data:`FALLBACK_ENDED_MAX_AGE_S` from the end of
-        a read that took longer than those 30 seconds; for the fallback it must have ended at
+        :data:`CACHE_SECONDS` from its start, and a read that took longer than that while it is
+        asked for (:data:`LONG_READ_IDLE_S`); for the fallback it must have ended at
         most :data:`FALLBACK_ENDED_MAX_AGE_S` ago and begun at most
         :data:`FALLBACK_STARTED_MAX_AGE_S` ago (the cache keeps a set for the start bound, see
         ``_read_and_cache``)."""
         if not fallback:
-            long_read = cached.ended - cached.at >= CACHE_SECONDS
             return now - cached.at < CACHE_SECONDS or (
-                long_read and now - cached.ended < FALLBACK_ENDED_MAX_AGE_S
+                cached.long
+                and now - cached.asked < LONG_READ_IDLE_S
+                and now - cached.at < LONG_READ_MAX_AGE_S
             )
         return (
             now - cached.ended < FALLBACK_ENDED_MAX_AGE_S
@@ -620,12 +641,15 @@ class PaperlessClient:
         started = self._clock()  # the numbers are as old as the start of the read
         found = await self._read_assigned(key, cap)
         for expired in [
-            k for k, c in self._cached.items() if started - c.at >= FALLBACK_STARTED_MAX_AGE_S
+            k
+            for k, c in self._cached.items()
+            if started - c.at >= (LONG_READ_MAX_AGE_S if c.long else FALLBACK_STARTED_MAX_AGE_S)
         ]:
-            del self._cached[expired]  # not even the fallback may use it, so it need not stay
+            del self._cached[expired]  # nobody may use it any more, so it need not stay
         while key not in self._cached and len(self._cached) >= MAX_RANGE_KEYS:
             del self._cached[min(self._cached, key=lambda k: self._cached[k].at)]  # the oldest
-        self._cached[key] = _Cached(found, started, self._clock())
+        ended = self._clock()
+        self._cached[key] = _Cached(found, started, ended, asked=ended)
         return found
 
     @staticmethod

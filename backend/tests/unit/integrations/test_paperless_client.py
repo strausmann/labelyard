@@ -1364,7 +1364,83 @@ async def test_a_long_read_can_be_picked_up_by_a_caller_that_polls(router, make)
     assert await client.assigned_asns(within=(1, 10)) == frozenset({5})
     assert entered.call_count == 1  # the finished read, no second one
 
-    clock.now += client_module.FALLBACK_ENDED_MAX_AGE_S - 3.0  # a minute after its end
+    clock.now += client_module.LONG_READ_IDLE_S  # nobody asked for a minute
+    await client.assigned_asns(within=(1, 10))
+    assert entered.call_count == 2
+
+
+async def test_a_polling_caller_gets_through_several_long_ranges(router, make) -> None:
+    """The series picker: ranges one after the other, 20 s of patience, again 5 s later. Each read
+    takes 72 s here, so the first result must still count when the last one ends."""
+    clock = Clock()
+    ranges = [(1, 10), (11, 20), (21, 30), (31, 40), (41, 50)]
+    ends: list[tuple[float, asyncio.Event]] = []
+
+    async def handler(request: httpx.Request) -> httpx.Response:
+        done = asyncio.Event()
+        ends.append((clock.now + 72.0, done))
+        await done.wait()
+        return httpx.Response(200, json=keyset([5, 15, 25, 35, 45], request))
+
+    route = router.get(BASE + "/api/documents/").mock(side_effect=handler)
+    client = make(clock=clock)
+
+    async def tick(seconds: float) -> None:
+        for _ in range(int(seconds)):
+            clock.now += 1.0
+            for at, done in ends:
+                if at <= clock.now:
+                    done.set()
+            for _ in range(20):
+                await asyncio.sleep(0)
+
+    async def poll() -> int:
+        for ready, wanted in enumerate(ranges):
+            call = asyncio.ensure_future(client.assigned_asns(within=wanted))
+            await tick(1)
+            for _ in range(19):
+                if call.done():
+                    break
+                await tick(1)
+            if not call.done():
+                call.cancel()  # the patience of the request ran out, the read goes on
+                await asyncio.gather(call, return_exceptions=True)
+                return ready
+            await call
+        return len(ranges)
+
+    for _ in range(24):  # ten minutes of polling, then the page gives up
+        if await poll() == len(ranges):
+            break
+        await tick(5)
+    else:
+        pytest.fail("the picker never saw every range")
+    assert route.call_count == len(ranges)  # no range was read twice
+
+    reads = route.call_count
+    clock.now += client_module.LONG_READ_IDLE_S  # nobody asked for a minute
+    again = asyncio.ensure_future(client.assigned_asns(within=ranges[0]))
+    await tick(80)
+    await again
+    assert route.call_count == reads + 1
+
+
+async def test_asking_again_and_again_does_not_keep_a_long_read_for_ever(router, make) -> None:
+    clock = Clock()
+    entered, started, release = snapshot_read(router, [5])
+    client = make(clock=clock)
+    first = asyncio.ensure_future(client.assigned_asns(within=(1, 10)))
+    await started.wait()
+    began = clock.now
+    clock.now += 72.0
+    release.set()
+    await first
+    while clock.now + 25.0 - began < client_module.LONG_READ_MAX_AGE_S:
+        clock.now += 25.0
+        await client.assigned_asns(within=(1, 10))
+    assert entered.call_count == 1
+
+    clock.now += 25.0  # its numbers are ten minutes old now
     await client.assigned_asns(within=(1, 10))
     assert entered.call_count == 2
 
