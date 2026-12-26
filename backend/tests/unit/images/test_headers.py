@@ -11,15 +11,18 @@ import io
 import random
 
 import pytest
+from app.images import encode as encode_module
 from app.images.encode import reencode
 from app.images.errors import ImageRefused, ImageRefusedReason
 from app.images.headers import (
     MAX_JPEG_HEADER_SEGMENTS,
+    MAX_JPEG_RAW_SCAN_MARKS,
     MAX_PNG_CHUNKS,
     MAX_PNG_COMPRESSED_CHUNKS,
     MAX_PNG_HEADER_BYTES,
     MAX_PNG_HEADER_CHUNKS,
     MAX_WEBP_CHUNKS,
+    PictureHeader,
     read_header,
 )
 from PIL import Image, ImageCms, PngImagePlugin
@@ -79,7 +82,7 @@ ORDINARY = {
     "jpeg cmyk": lambda: save(RGB.convert("CMYK"), "JPEG"),
     "jpeg extended xmp": jpeg_with_extended_xmp,
     "jpeg two pictures": lambda: save(RGB, "MPO", save_all=True, append_images=[RGB]),
-    "jpeg video behind it": lambda: save(RGB, "JPEG") + b"\xff\xda" * 500,
+    "jpeg video behind it": lambda: save(RGB, "JPEG") + b"\xff\xda" * 100,
     "png": camera_png,
     "png alpha": lambda: save(RGBA, "PNG", icc_profile=ICC),
     "png palette": lambda: save(RGB.convert("P"), "PNG", transparency=0),
@@ -222,7 +225,141 @@ def test_the_largest_jpegs_hold_fewer_scans(side: int, allowed: int) -> None:
 
 def test_only_scans_of_the_picture_itself_are_counted() -> None:
     """The scans of an EXIF thumbnail or of a picture behind the end are never decoded."""
-    many = _crafted.progressive_jpeg(8, 8, 90)
+    many = _crafted.progressive_jpeg(8, 8, 60)
     thumbnail = _crafted.jpeg_segment(0xE1, many[:60_000])
-    data = many[:2] + thumbnail + many[2:] + many + b"\xff\xda" * 500
+    data = many[:2] + thumbnail + many[2:] + many + b"\xff\xda" * 50
     assert scan_refusal(data) is None
+
+
+# --- one allowlist: our reader and the decoder see the same file -----------------------
+
+
+def with_marker(marker: int, *, after_first_scan: bool) -> bytes:
+    """A small progressive JPEG with one extra, length-prefixed segment of ``marker``."""
+    plain = _crafted.progressive_jpeg(64, 64, 3)
+    segment = _crafted.jpeg_segment(marker, b"\x00\x00")
+    if not after_first_scan:
+        return plain[:2] + segment + plain[2:]
+    end = len(plain) - 2
+    return plain[:end] + segment + plain[end:]
+
+
+@pytest.mark.parametrize("after_first_scan", [False, True], ids=["header", "scans"])
+@pytest.mark.parametrize("marker", [0x01, 0x02, 0x4F, 0xBF, 0xC8, 0xD8, 0xDE, 0xDF, 0xF0, 0xFD])
+def test_only_the_markers_of_a_jpeg_are_accepted(marker: int, after_first_scan: bool) -> None:
+    data = with_marker(marker, after_first_scan=after_first_scan)
+    assert refused(data) is ImageRefusedReason.DECODE_FAILED
+
+
+@pytest.mark.parametrize("after_first_scan", [False, True], ids=["header", "scans"])
+@pytest.mark.parametrize("marker", [0xC4, 0xDB, 0xDD, 0xE0, 0xE1, 0xEF, 0xFE])
+def test_the_usual_segments_are_accepted_in_both_places(
+    marker: int, after_first_scan: bool
+) -> None:
+    assert read_header(with_marker(marker, after_first_scan=after_first_scan)).width == 64
+
+
+def test_a_restart_marker_has_no_place_before_the_first_scan() -> None:
+    plain = _samples.jpeg()
+    assert refused(plain[:2] + b"\xff\xd0" + plain[2:]) is ImageRefusedReason.DECODE_FAILED
+
+
+def test_scans_hidden_in_a_reserved_segment_are_refused() -> None:
+    """libjpeg resyncs past ``FF 02`` without skipping its length and decodes what is in it."""
+    data = _crafted.hidden_scans_jpeg(64, 64, 200)  # below the raw bound, above the scan limit
+    assert scan_refusal(data) == "decode_failed"
+
+
+@pytest.mark.parametrize("marker", [0xC8, 0xF0, 0xFD])
+def test_segments_hidden_from_the_count_never_reach_pillow(
+    marker: int, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """Pillow does not skip these by their length: it walks the thousands of segments inside."""
+    data = _crafted.hidden_segments_jpeg(_samples.jpeg(), marker)
+
+    def opened(*_args: object, **_kwargs: object) -> None:
+        raise AssertionError("Pillow opened it")
+
+    monkeypatch.setattr(Image, "open", opened)
+    assert scan_refusal(data) == "decode_failed"
+
+
+def test_the_bytes_of_a_scan_header_are_bounded_in_the_whole_file() -> None:
+    """A second line that needs no agreement with the decoder."""
+    data = _samples.jpeg() + b"\xff\xda" * MAX_JPEG_RAW_SCAN_MARKS
+    assert refused(data) is ImageRefusedReason.TOO_MANY_SCANS
+
+
+def test_a_large_phone_photo_stays_far_below_every_bound() -> None:
+    """An EXIF thumbnail, a second picture and 5 MiB of video behind the end."""
+    thumbnail = save(RGB.resize((160, 120)), "JPEG", progressive=True)
+    photo = save(RGB, "MPO", save_all=True, append_images=[RGB], progressive=True)
+    photo = photo[:2] + _crafted.jpeg_segment(0xE1, b"Exif\x00\x00" + thumbnail) + photo[2:]
+    video = random.Random(11).randbytes(5 * 1024 * 1024 - len(photo))
+    data = photo + video
+
+    assert data.count(b"\xff\xda") < MAX_JPEG_RAW_SCAN_MARKS * 2 // 3
+    assert scan_refusal(data) is None
+
+
+def test_the_size_pillow_reports_is_checked_again(monkeypatch: pytest.MonkeyPatch) -> None:
+    """Should our reader ever misread a size, the decoder is still held to the cap."""
+    big = _samples.png((8001, 5000), mode="1")
+    monkeypatch.setattr(encode_module, "read_header", lambda _data: PictureHeader("PNG", 8, 8))
+    with pytest.raises(ImageRefused) as caught:
+        reencode(big, "thumb")
+    assert caught.value.reason is ImageRefusedReason.TOO_MANY_PIXELS
+
+
+# --- the same file for both, PNG and WebP ----------------------------------------------
+
+
+def riff(*chunks: tuple[bytes, bytes]) -> bytes:
+    body = b"WEBP" + b"".join(
+        kind + len(data).to_bytes(4, "little") + data + b"\x00" * (len(data) & 1)
+        for kind, data in chunks
+    )
+    return b"RIFF" + len(body).to_bytes(4, "little") + body
+
+
+def vp8x(width: int, height: int) -> tuple[bytes, bytes]:
+    size = (width - 1).to_bytes(3, "little") + (height - 1).to_bytes(3, "little")
+    return b"VP8X", bytes(4) + size
+
+
+def vp8l(width: int, height: int) -> tuple[bytes, bytes]:
+    return b"VP8L", b"\x2f" + ((width - 1) | (height - 1) << 14).to_bytes(4, "little")
+
+
+@pytest.mark.parametrize(
+    "chunks",
+    [
+        (vp8x(8, 8), vp8l(9000, 9000)),
+        (vp8x(9000, 9000), vp8l(8, 8)),
+        (vp8x(8, 8), vp8x(9000, 9000), vp8l(8, 8)),
+    ],
+    ids=["large frame", "large canvas", "second canvas"],
+)
+def test_the_largest_size_a_webp_names_is_the_one_checked(
+    chunks: tuple[tuple[bytes, bytes], ...],
+) -> None:
+    header = read_header(riff(*chunks))
+    assert (header.width, header.height) == (9000, 9000)
+
+
+def test_a_chunk_that_runs_past_the_riff_size_is_refused_and_what_follows_it_ignored() -> None:
+    still = _samples.webp()
+    assert read_header(still + b"trailing data").width == 64
+    short = still[:4] + (len(still) - 20).to_bytes(4, "little") + still[8:]
+    assert refused(short) is ImageRefusedReason.DECODE_FAILED
+
+
+def test_a_png_ends_at_its_end_chunk() -> None:
+    bomb = _crafted.inflating_chunk(b"iCCP") * (MAX_PNG_COMPRESSED_CHUNKS + 1)
+    assert scan_refusal(_crafted.png() + bomb) is None
+
+
+def test_a_png_with_a_wrong_checksum_is_refused() -> None:
+    data = bytearray(_crafted.png())
+    data[29] ^= 0xFF  # the checksum of IHDR
+    assert scan_refusal(bytes(data)) == "decode_failed"

@@ -44,6 +44,11 @@ MAX_JPEG_SEGMENTS = 2048
 MAX_JPEG_FILL_BYTES = 1024
 """Bytes before the first scan that belong to no segment; Pillow steps over them one by one."""
 
+MAX_JPEG_RAW_SCAN_MARKS = 250
+"""The bytes ``FF DA`` anywhere in the file, the second line of defence: it holds even where
+this reader and the decoder disagreed about what is a scan. A photo has one per scan of itself,
+its EXIF thumbnail and a second picture (some tens), and video behind the end has one by
+chance in 64 KiB, about 80 in 5 MiB."""
 MAX_JPEG_SCANS = 100
 MAX_JPEG_SCAN_PIXELS = 2_000_000_000
 """Scans times pixels. Every scan of a progressive JPEG walks the whole picture, however few
@@ -57,8 +62,12 @@ MAX_WEBP_CHUNKS = 4096
 _PNG_SIGNATURE = b"\x89PNG\r\n\x1a\n"
 _PNG_COMPRESSED = (b"zTXt", b"iTXt", b"iCCP")
 _JPEG_FRAMES = frozenset(range(0xC0, 0xD0)) - {0xC4, 0xC8, 0xCC}
-_JPEG_BARE = frozenset({0x01, *range(0xD0, 0xD8)})
-"""Markers with no length behind them."""
+_JPEG_SEGMENTS = _JPEG_FRAMES | {0xC4, 0xCC, 0xDA, 0xDB, 0xDC, 0xDD, 0xFE, *range(0xE0, 0xF0)}
+"""The only markers accepted, each with a length behind it (frames, DHT, DAC, SOS, DQT, DNL,
+DRI, APPn, COM). Beside them: ``D9`` ends the picture and restarts stand inside scan data.
+Every other marker makes the file broken, because Pillow and libjpeg do not step over it by a
+length: Pillow reads on inside ``C8`` and ``F0``..``FD``, and libjpeg, looking for a restart,
+drops anything below ``C0`` and searches on. What a reader skipped, they would still read."""
 # Within scan data ``FF 00`` is a data byte, ``FF D0``..``D7`` a restart and ``FF FF`` padding.
 _JPEG_NEXT_MARKER = re.compile(rb"\xff[\x01-\xcf\xd8-\xfe]")
 
@@ -134,6 +143,9 @@ def _jpeg_segment_end(data: bytes, position: int) -> int:
 
 
 def _jpeg(data: bytes) -> PictureHeader:
+    # Needs no agreement with any decoder: every scan there is starts with these two bytes.
+    if data.count(b"\xff\xda") > MAX_JPEG_RAW_SCAN_MARKS:
+        raise ImageRefused(ImageRefusedReason.TOO_MANY_SCANS)
     size: tuple[int, int] | None = None
     position = 2
     segments = fill = 0
@@ -151,9 +163,7 @@ def _jpeg(data: bytes) -> PictureHeader:
         segments += 1
         if segments > MAX_JPEG_HEADER_SEGMENTS:
             raise _crowded()
-        if marker in _JPEG_BARE:
-            continue
-        if marker in (0xD8, 0xD9):
+        if marker not in _JPEG_SEGMENTS:
             raise _broken()
         end = _jpeg_segment_end(data, position)
         if marker in _JPEG_FRAMES:
@@ -185,9 +195,7 @@ def _jpeg_scans(data: bytes, position: int, segments: int, allowed: int) -> None
         segments += 1
         if segments > MAX_JPEG_SEGMENTS:
             raise _crowded()
-        if marker == 0x01:
-            continue
-        if marker in _JPEG_FRAMES:
+        if marker in _JPEG_FRAMES or marker not in _JPEG_SEGMENTS:  # one picture, one frame
             raise _broken()
         if marker == 0xDA:
             scans += 1
