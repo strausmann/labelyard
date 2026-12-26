@@ -9,7 +9,7 @@ is 1, which keeps the peak at one picture's worth. Measured for the largest acce
 progressive JPEG 270 MiB, CMYK-like progressive JPEG of four components 490 MiB, WebP at its
 own cap of 24 megapixels about 430 MiB. The shape does not matter, as each side is bounded
 (``MAX_SIDE``). One takes 1 to 2 s on the development machine; a
-progressive JPEG with the most scans it may hold about 3 s. So the ten or so decodes that fit
+progressive JPEG with the most scans it may hold up to 3.5 s. So the ten or so decodes that fit
 in a request's 15 s drain an ordinary queue, not one full of the largest pictures. The threads
 are the hub's own, not the default executor's: a slot is
 given back only when its thread has finished, never when the caller stopped waiting.

@@ -89,6 +89,9 @@ def reencode(data: bytes, size: Literal["thumb", "detail"]) -> EncodedImage:
                 work = work.transpose(turn)
             if work.mode != target:
                 work = work.convert(target)
+            # A picture that already fits the box is not loaded yet, and until then ``info`` says
+            # how to read it (interlaced PNG).
+            work.load()
             work.info = {}  # nothing of the source survives beside the pixels
             out = io.BytesIO()
             if has_alpha:

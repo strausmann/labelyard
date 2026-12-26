@@ -36,12 +36,15 @@ _EXIF_PREFIX = b"Exif\x00\x00"
 _ORIENTATION = 0x0112
 _SHORT, _LONG = 3, 4
 
-_PNG_KEPT = (b"IHDR", b"PLTE", b"tRNS", b"IDAT", b"IEND")
+_PNG_KEPT = (b"IHDR", b"PLTE", b"tRNS", b"IDAT")
+_PNG_END = b"\x00\x00\x00\x00IEND\xaeB`\x82"
 _WEBP_KEPT = (b"VP8X", b"VP8 ", b"VP8L", b"ALPH", b"ANIM")
 _WEBP_FRAME_KEPT = (b"VP8 ", b"VP8L", b"ALPH")
 _WEBP_METADATA_FLAGS = 0x20 | 0x08 | 0x04  # ICC, EXIF, XMP
-# The two application segments libjpeg takes the colour space from.
-_JPEG_KEPT_APP = {0xE0: b"JFIF", 0xEE: b"Adobe"}
+# The two application segments libjpeg takes the colour space from,
+# with how many bytes it reads of them: a JFIF thumbnail or anything else behind is not kept.
+_JPEG_KEPT_APP = {0xE0: (b"JFIF\x00", 14), 0xEE: (b"Adobe", 12)}
+_JFIF_THUMBNAIL_AT = 12  # its width and height, one byte each
 
 
 def exif_orientation(block: bytes) -> int:
@@ -107,8 +110,19 @@ def _rebuild(data: bytes, kind: Literal["JPEG", "PNG", "WEBP"]) -> tuple[bytes, 
 
 
 def _jpeg_segment(data: bytes, marker: int, position: int, end: int) -> bytes:
-    """One segment as a whole part: ``0xFF``, the marker, then its length and body."""
-    return bytes((0xFF, marker)) + data[position:end]
+    """One segment as a whole part (``0xFF``, the marker, then its length and body), or nothing
+    for one that is not kept."""
+    if marker == 0xFE:  # a comment
+        return b""
+    if not 0xE0 <= marker <= 0xEF:
+        return bytes((0xFF, marker)) + data[position:end]
+    name, length = _JPEG_KEPT_APP.get(marker, (b"", 0))
+    body = data[position + 2 : end][:length]
+    if not length or len(body) < length or not body.startswith(name):
+        return b""
+    if marker == 0xE0:
+        body = body[:_JFIF_THUMBNAIL_AT] + b"\x00\x00"
+    return bytes((0xFF, marker)) + (length + 2).to_bytes(2, "big") + body
 
 
 def _jpeg(data: bytes) -> tuple[bytes, int]:
@@ -119,19 +133,11 @@ def _jpeg(data: bytes) -> tuple[bytes, int]:
     for marker, position, end in jpeg_header_segments(data):
         if marker == 0xE1 and exif is None and data.startswith(_EXIF_PREFIX, position + 2, end):
             exif = data[position + 2 : end]
-        if _jpeg_kept(data, marker, position, end):
-            parts.append(_jpeg_segment(data, marker, position, end))
+        parts.append(_jpeg_segment(data, marker, position, end))
         if marker == 0xDA:
             parts.extend(_jpeg_scan_parts(data, end))
             break
     return b"".join(parts), exif_orientation(exif or b"")
-
-
-def _jpeg_kept(data: bytes, marker: int, position: int, end: int) -> bool:
-    if 0xE0 <= marker <= 0xEF:
-        name = _JPEG_KEPT_APP.get(marker)
-        return name is not None and data.startswith(name, position + 2, end)
-    return marker != 0xFE  # a comment
 
 
 def _jpeg_scan_parts(data: bytes, position: int) -> list[bytes]:
@@ -150,8 +156,7 @@ def _jpeg_scan_parts(data: bytes, position: int) -> list[bytes]:
         if marker == 0xD9:
             parts.append(b"\xff\xd9")
             return parts
-        if _jpeg_kept(data, marker, start + 2, end):
-            parts.append(_jpeg_segment(data, marker, start + 2, end))
+        parts.append(_jpeg_segment(data, marker, start + 2, end))
         in_scan = marker == 0xDA
         position = end
     if in_scan:  # no end marker: as broken as it arrived
@@ -163,7 +168,9 @@ def _png(data: bytes) -> tuple[bytes, int]:
     parts = [data[:8]]
     exif: bytes | None = None
     for kind, start, end in png_chunks(data):
-        if kind in _PNG_KEPT:
+        if kind == b"IEND":
+            parts.append(_PNG_END)  # whatever stood inside it is no part of the picture
+        elif kind in _PNG_KEPT:
             parts.append(data[start:end])
         elif kind == b"eXIf" and exif is None:
             exif = data[start + 8 : end - 4]
