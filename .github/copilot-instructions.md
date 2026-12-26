@@ -14,7 +14,7 @@ The full project rules live in [CLAUDE.md](../CLAUDE.md). This file is a working
 - **Backend:** Python 3.12+, FastAPI, SQLModel (SQLite), asyncio, ruff, mypy strict
 - **Frontend:** Go web server + Tailwind CSS + HTMX + PWA (manifest, service worker, web notifications)
 - **Tests:** pytest (Python), `testing` package + Playwright (Go/e2e)
-- **CI:** GitHub Actions, semantic-release, Dependabot
+- **CI:** GitHub Actions, semantic-release, Renovate
 
 ## Repeated patterns we want to follow
 

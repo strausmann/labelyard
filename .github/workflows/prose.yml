@@ -3,8 +3,8 @@
 
 name: prose
 
-# Prose checks for the docs: Vale (v3.26.0, installed by scripts/vale_setup.sh with a verified
-# checksum) and the glossary. The rules are in .vale.ini and .vale/; the terms are in
+# Prose checks for the docs: Vale (version pinned in scripts/vale_setup.sh, installed with a
+# verified checksum) and the glossary. The rules are in .vale.ini and .vale/; the terms are in
 # docs/glossary.toml. Only errors fail: the former product name and rejected glossary terms.
 # Warnings and suggestions are reported in the job summary of the "report" job.
 
