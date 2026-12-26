@@ -1370,6 +1370,7 @@ async def test_number_later_in_paperless_counts_as_assigned_and_closes_reservati
     router: Any, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     monkeypatch.setattr(client_module, "CACHE_SECONDS", 0)  # the second read is a new one
+    monkeypatch.setattr(client_module, "FALLBACK_ENDED_MAX_AGE_S", 0)  # with 0 every read is long
     async with job_rig(router) as env:
         previewed = await env.preview_numbers(count=3)
         assert (await env.job(previewed)).status_code == 202
