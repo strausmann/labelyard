@@ -214,15 +214,25 @@ def _jpeg(data: bytes) -> PictureHeader:
     return PictureHeader("JPEG", *size)
 
 
+def jpeg_later_segments(data: bytes, position: int) -> Iterator[tuple[int, int, int]]:
+    """(marker, start, end) of what follows the scan header ending at ``position``: every
+    further segment, then ``0xD9`` where the picture ends. Scan data lies between them."""
+    while (found := _JPEG_NEXT_MARKER.search(data, position)) is not None:
+        marker = data[found.start() + 1]
+        if marker == 0xD9:
+            yield marker, found.start(), found.end()
+            return
+        position = _jpeg_segment_end(data, found.end())
+        yield marker, found.start(), position
+
+
 def _jpeg_scans(data: bytes, position: int, segments: int, allowed: int) -> None:
     """Walk what follows the first scan header up to the end of this picture.
 
     Whatever stands behind it (a second picture, a phone's video) is never decoded.
     """
     scans = 1
-    while (found := _JPEG_NEXT_MARKER.search(data, position)) is not None:
-        marker = data[found.start() + 1]
-        position = found.end()
+    for marker, _, _ in jpeg_later_segments(data, position):
         if marker == 0xD9:
             return
         segments += 1
@@ -234,7 +244,6 @@ def _jpeg_scans(data: bytes, position: int, segments: int, allowed: int) -> None
             scans += 1
             if scans > allowed:
                 raise ImageRefused(ImageRefusedReason.TOO_MANY_SCANS)
-        position = _jpeg_segment_end(data, position)
 
 
 def _u24(data: bytes, position: int) -> int:

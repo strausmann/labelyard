@@ -260,3 +260,22 @@ def test_only_the_first_entries_of_the_first_directory_are_read() -> None:
     wanted = (0x0112, 3, 1, _short(6))
     assert exif_orientation(_tiff([other] * (MAX_EXIF_ENTRIES - 1) + [wanted])) == 6
     assert exif_orientation(_tiff([other] * MAX_EXIF_ENTRIES + [wanted])) == 1
+
+
+def test_nothing_behind_the_first_jpeg_picture_is_kept() -> None:
+    """A second picture or a phone's video carries its own metadata, location included."""
+    picture = _save(_quadrants(), "JPEG")
+    second = _save(_quadrants(), "JPEG", exif=_exif(6))
+    bare, _ = strip_metadata(picture + second + _CANARY, "JPEG")
+    assert _CANARY not in bare
+    assert bare == strip_metadata(picture, "JPEG")[0]
+    assert bare.endswith(b"\xff\xd9")
+
+
+def test_metadata_between_the_scans_is_dropped_too() -> None:
+    source = _save(_quadrants(), "JPEG", progressive=True)
+    second_scan = source.index(b"\xff\xda", source.index(b"\xff\xda") + 2)
+    hidden = _crafted.jpeg_segment(0xE1, _CANARY) + _crafted.jpeg_segment(0xFE, _CANARY)
+    bare, _ = strip_metadata(source[:second_scan] + hidden + source[second_scan:], "JPEG")
+    assert _CANARY not in bare
+    assert _open(bare).tobytes() == _open(source).tobytes()

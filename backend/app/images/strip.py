@@ -17,7 +17,12 @@ from __future__ import annotations
 
 from typing import Literal
 
-from app.images.headers import jpeg_header_segments, png_chunks, webp_chunks
+from app.images.headers import (
+    jpeg_header_segments,
+    jpeg_later_segments,
+    png_chunks,
+    webp_chunks,
+)
 
 MAX_EXIF_ENTRIES = 512
 """Cameras write a dozen or two entries into the first directory."""
@@ -80,9 +85,8 @@ def _jpeg(data: bytes) -> tuple[bytes, int]:
     exif: bytes | None = None
     for marker, position, end in jpeg_header_segments(data):
         if marker == 0xDA:
-            # From the first scan on everything stays: Pillow reads no further, libjpeg
-            # skips what it was not asked to keep.
-            parts.append(data[position - 2 :])
+            parts.append(data[position - 2 : end])
+            parts.extend(_jpeg_scan_parts(data, end))
             break
         if marker == 0xE1 and exif is None and data.startswith(_EXIF_PREFIX, position + 2, end):
             exif = data[position + 2 : end]
@@ -93,6 +97,22 @@ def _jpeg(data: bytes) -> tuple[bytes, int]:
         if marker != 0xFE:  # a comment
             parts.append(data[position - 2 : end])
     return b"".join(parts), exif_orientation(exif or b"")
+
+
+def _jpeg_scan_parts(data: bytes, position: int) -> list[bytes]:
+    """The scans up to the end of this picture, without application segments and comments
+    between them. Whatever stands behind (a second picture, a video) has metadata of its own
+    and is left out."""
+    parts: list[bytes] = []
+    for marker, start, end in jpeg_later_segments(data, position):
+        if marker == 0xD9:
+            parts.append(data[position:end])
+            return parts
+        if 0xE0 <= marker <= 0xEF or marker == 0xFE:
+            parts.append(data[position:start])
+            position = end
+    parts.append(data[position:])  # no end marker: as broken as it arrived
+    return parts
 
 
 def _png(data: bytes) -> tuple[bytes, int]:
