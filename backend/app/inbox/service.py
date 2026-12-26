@@ -144,8 +144,9 @@ class LineAuthor:
     key_id: UUID | None = None
     held_to_share: bool = False
     """A key below admin scope: it holds only a share of the inbox."""
-    own_lines_only: bool = False
-    """A key with only the ``inbox`` scope: it never adds copies to another caller's line."""
+    inbox_only: bool = False
+    """A key with only the ``inbox`` scope: it never adds copies to another caller's line, and a
+    refusal tells it nothing the app knows (ADR 0076: it reads nothing)."""
 
     @classmethod
     def of(cls, auth: AuthContext) -> LineAuthor:
@@ -242,7 +243,7 @@ async def _current_revision(session: AsyncSession) -> int:
 
 
 def _may_merge(row: InboxItem, author: LineAuthor) -> bool:
-    return not author.own_lines_only or row.created_by_key_id == author.key_id
+    return not author.inbox_only or row.created_by_key_id == author.key_id
 
 
 async def bump_revision(session: AsyncSession) -> int:

@@ -541,7 +541,9 @@ def _build_line(
             422, "integration_unknown_app", "The requested integration is not available.", detail
         )
     if isinstance(found, LookupRefusedError):  # before LookupFailedError: it is the subclass
-        raise _error(found.status, found.code, found.message, {**detail, **found.detail()})
+        # What the app knows (the candidates' names and ids) only for a caller who may read.
+        known = {} if author.inbox_only else found.detail()
+        raise _error(found.status, found.code, found.message, {**detail, **known})
     if isinstance(found, LookupFailedError | LookupDeadlineError):
         defaults_app = item.lookup.app in LABEL_DEFAULTS_APPS
         if p.layout is None and not defaults_app:
