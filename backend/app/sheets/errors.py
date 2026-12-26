@@ -271,8 +271,9 @@ class SheetKeyLimitReachedError(SheetApiError):
 
     def __init__(self, held: int, cap: int, scope: str) -> None:
         of_type = " of this sheet type" if scope == "key_type" else ""
+        sheets = "sheet" if held == 1 else "sheets"
         super().__init__(
-            f"This API key holds {held} active sheets{of_type} and may hold at most {cap}. "
+            f"This API key holds {held} active {sheets}{of_type} and may hold at most {cap}. "
             "Used-up sheets count too. An admin can discard some of them or raise the limit.",
             detail={"held": held, "cap": cap, "scope": scope},
         )

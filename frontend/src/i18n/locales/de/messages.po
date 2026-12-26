@@ -8735,6 +8735,10 @@ msgstr "Wähle, was gedruckt wird. Die Auswahl bleibt auf diesem Gerät."
 msgid "Selected cell"
 msgstr "Gewählte Zelle"
 
+#: src/features/sheets/SheetsPage.tsx
+msgid "Selected creator"
+msgstr "Gewählter Ersteller"
+
 #: src/features/printers/TestPrintButton.tsx
 msgid "Sending the test print. The hub checks the printer first; this can take a few seconds."
 msgstr "Der Testdruck wird gesendet. Der Hub prüft zuerst den Drucker; das kann ein paar Sekunden dauern."
@@ -10258,8 +10262,8 @@ msgid "The hub has no printer yet. These steps take a few minutes; the panel goe
 msgstr "Der Hub hat noch keinen Drucker. Die Schritte dauern ein paar Minuten; der Bereich verschwindet, sobald ein Drucker angelegt ist."
 
 #: src/features/sheets/limitText.ts
-msgid "The hub is at its limit of {cap} active sheets. Used-up sheets count too. An admin can discard sheets or raise the limit."
-msgstr "Der Hub hat seine Grenze von {cap} aktiven Bögen erreicht. Aufgebrauchte Bögen zählen mit. Ein Admin kann Bögen verwerfen oder die Grenze erhöhen."
+msgid "The hub is at its limit of {cap, plural, one {# active sheet} other {# active sheets}}. Used-up sheets count too. An admin can discard sheets or raise the limit."
+msgstr "Der Hub hat seine Grenze von {cap, plural, one {# aktivem Bogen} other {# aktiven Bögen}} erreicht. Aufgebrauchte Bögen zählen mit. Ein Admin kann Bögen verwerfen oder die Grenze erhöhen."
 
 #: src/features/sheets/CellPanel.tsx
 msgid "The hub is busy drawing other labels."
@@ -11633,12 +11637,12 @@ msgid "This address points to the hub's own machine (localhost), which Grocy's s
 msgstr "Diese Adresse zeigt auf den Rechner des Hubs selbst (localhost), den Grocys Server nicht erreicht. Ersetze den Teil vor /api/v1/ durch eine Adresse, die Grocy erreicht: die Adresse des Hubs in deinem Netz oder seinen Containernamen, wenn beide im selben Docker-Netz laufen."
 
 #: src/features/sheets/limitText.ts
-msgid "This API key holds {held} active sheets and may hold {cap}. Used-up sheets count too. An admin can discard some of them or raise the limit."
-msgstr "Dieser API-Schlüssel hält {held} aktive Bögen und darf {cap} halten. Aufgebrauchte Bögen zählen mit. Ein Admin kann einige davon verwerfen oder die Grenze erhöhen."
+msgid "This API key holds {held, plural, one {# active sheet} other {# active sheets}} and may hold {cap}. Used-up sheets count too. An admin can discard some of them or raise the limit."
+msgstr "Dieser API-Schlüssel hält {held, plural, one {# aktiven Bogen} other {# aktive Bögen}} und darf {cap} halten. Aufgebrauchte Bögen zählen mit. Ein Admin kann einige davon verwerfen oder die Grenze erhöhen."
 
 #: src/features/sheets/limitText.ts
-msgid "This API key holds {held} active sheets of this sheet type and may hold {cap}. Used-up sheets count too. An admin can discard some of them or raise the limit."
-msgstr "Dieser API-Schlüssel hält {held} aktive Bögen dieses Bogentyps und darf {cap} halten. Aufgebrauchte Bögen zählen mit. Ein Admin kann einige davon verwerfen oder die Grenze erhöhen."
+msgid "This API key holds {held, plural, one {# active sheet} other {# active sheets}} of this sheet type and may hold {cap}. Used-up sheets count too. An admin can discard some of them or raise the limit."
+msgstr "Dieser API-Schlüssel hält {held, plural, one {# aktiven Bogen} other {# aktive Bögen}} dieses Bogentyps und darf {cap} halten. Aufgebrauchte Bögen zählen mit. Ein Admin kann einige davon verwerfen oder die Grenze erhöhen."
 
 #: src/features/sheets/limitText.ts
 msgid "This API key holds as many active sheets as it may. Used-up sheets count too. An admin can discard some of them or raise the limit."
@@ -12025,8 +12029,8 @@ msgid "This sheet type is archived. It offers no new sheets, but the sheets you 
 msgstr "Dieser Bogentyp ist archiviert. Er bietet keine neuen Bögen an, die vorhandenen Bögen lassen sich aber weiter bedrucken."
 
 #: src/features/sheets/limitText.ts
-msgid "This sheet type is at its limit of {cap} active sheets. Used-up sheets count too. An admin can discard sheets or raise the limit."
-msgstr "Dieser Bogentyp hat seine Grenze von {cap} aktiven Bögen erreicht. Aufgebrauchte Bögen zählen mit. Ein Admin kann Bögen verwerfen oder die Grenze erhöhen."
+msgid "This sheet type is at its limit of {cap, plural, one {# active sheet} other {# active sheets}}. Used-up sheets count too. An admin can discard sheets or raise the limit."
+msgstr "Dieser Bogentyp hat seine Grenze von {cap, plural, one {# aktivem Bogen} other {# aktiven Bögen}} erreicht. Aufgebrauchte Bögen zählen mit. Ein Admin kann Bögen verwerfen oder die Grenze erhöhen."
 
 #: src/features/calibration/CheckPrintDialog.tsx
 msgid "This sheet type leaves no room for the page codes on this printer; the margin text names the run."

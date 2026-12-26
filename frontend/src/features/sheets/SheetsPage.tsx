@@ -18,7 +18,7 @@ import { useSheetErrorText } from "./errors";
 import { MAX_CODE_SEARCH, parseSheetsSearch, type SheetsSearch } from "./search";
 import { SheetTypeCombobox } from "./SheetTypeCombobox";
 import { typeLabelWithKey, typeTitle } from "./typeLabel";
-import { useDiscardSheet, useSheetCreators, useSheetsPage, type SheetSummary } from "./api";
+import { useDiscardSheet, useSheetCreators, useSheetsPage, type SheetCreator, type SheetSummary } from "./api";
 import { useCreatedBy, useCreatorName } from "./creator";
 import { PurgeDialog } from "./PurgeDialog";
 
@@ -263,8 +263,8 @@ export function SheetsPage() {
     { id: ANY, label: t`Anyone` },
     ...(creators.data ?? []).map((c) => ({ id: c.id, label: `${creatorName(c)} (${c.active})` })),
   ];
-  // A creator from the address who holds no active sheet is still named by the field.
-  if (creator && !creatorOptions.some((o) => o.id === creator)) creatorOptions.push({ id: creator, label: creator });
+  // The name of the chosen creator as last seen: it leaves the creators list with its last active sheet.
+  const [lastCreator, setLastCreator] = useState<SheetCreator | null>(null);
 
   const commit = useCallback(
     (next: Partial<SheetsSearch>) => void navigate({ to: "/sheets", search: (prev) => ({ ...prev, ...next }), replace: true }),
@@ -294,6 +294,14 @@ export function SheetsPage() {
   }, [unknownType, commit]);
 
   const rows = list.data?.rows ?? [];
+  if (creator) {
+    const known = creators.data?.find((c) => c.id === creator) ?? rows.find((s) => s.created_by?.id === creator)?.created_by;
+    if (known && (lastCreator?.id !== known.id || lastCreator.name !== known.name)) setLastCreator(known);
+    if (!creatorOptions.some((o) => o.id === creator)) {
+      // Never the id: it says nothing to a person.
+      creatorOptions.push({ id: creator, label: lastCreator?.id === creator ? creatorName(lastCreator) : t`Selected creator` });
+    }
+  }
   const hidden = hideUsedUp ? (list.data?.usedUpHidden ?? 0) : 0;
   const narrowed = Boolean(search.type || search.q || search.back_missing || creator);
   const activeFilters = [search.type, search.q, search.full, search.discarded, search.back_missing, creator].filter(Boolean).length;

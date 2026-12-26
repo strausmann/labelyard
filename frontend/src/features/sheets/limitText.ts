@@ -1,6 +1,7 @@
 // SPDX-FileCopyrightText: 2026 Björn Strausmann and Labelyard contributors
 // SPDX-License-Identifier: AGPL-3.0-or-later
 
+import { plural } from "@lingui/core/macro";
 import { useLingui } from "@lingui/react/macro";
 
 /**
@@ -18,8 +19,8 @@ export function useSheetLimitText(): (code: string, detail?: Record<string, unkn
         return t`This API key holds as many active sheets as it may. Used-up sheets count too. An admin can discard some of them or raise the limit.`;
       }
       return scope === "key_type"
-        ? t`This API key holds ${held} active sheets of this sheet type and may hold ${cap}. Used-up sheets count too. An admin can discard some of them or raise the limit.`
-        : t`This API key holds ${held} active sheets and may hold ${cap}. Used-up sheets count too. An admin can discard some of them or raise the limit.`;
+        ? t`This API key holds ${plural(held, { one: "# active sheet", other: "# active sheets" })} of this sheet type and may hold ${cap}. Used-up sheets count too. An admin can discard some of them or raise the limit.`
+        : t`This API key holds ${plural(held, { one: "# active sheet", other: "# active sheets" })} and may hold ${cap}. Used-up sheets count too. An admin can discard some of them or raise the limit.`;
     }
     if (code === "sheet_limit_reached") {
       const cap = Number(detail?.cap);
@@ -27,8 +28,8 @@ export function useSheetLimitText(): (code: string, detail?: Record<string, unkn
         return t`The limit of active sheets is reached. Used-up sheets count too. An admin can discard sheets or raise the limit.`;
       }
       return scope === "type"
-        ? t`This sheet type is at its limit of ${cap} active sheets. Used-up sheets count too. An admin can discard sheets or raise the limit.`
-        : t`The hub is at its limit of ${cap} active sheets. Used-up sheets count too. An admin can discard sheets or raise the limit.`;
+        ? t`This sheet type is at its limit of ${plural(cap, { one: "# active sheet", other: "# active sheets" })}. Used-up sheets count too. An admin can discard sheets or raise the limit.`
+        : t`The hub is at its limit of ${plural(cap, { one: "# active sheet", other: "# active sheets" })}. Used-up sheets count too. An admin can discard sheets or raise the limit.`;
     }
     return null;
   };

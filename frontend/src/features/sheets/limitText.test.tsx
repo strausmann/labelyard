@@ -46,8 +46,8 @@ describe("sheet limit words (#473)", () => {
     [
       "sheet_limit_reached",
       { cap: 1000, scope: "hub" },
-      "The hub is at its limit of 1000 active sheets. Used-up sheets count too. An admin can discard sheets or raise the limit.",
-      "Der Hub hat seine Grenze von 1000 aktiven Bögen erreicht. Aufgebrauchte Bögen zählen mit. Ein Admin kann Bögen verwerfen oder die Grenze erhöhen.",
+      "The hub is at its limit of 1,000 active sheets. Used-up sheets count too. An admin can discard sheets or raise the limit.",
+      "Der Hub hat seine Grenze von 1.000 aktiven Bögen erreicht. Aufgebrauchte Bögen zählen mit. Ein Admin kann Bögen verwerfen oder die Grenze erhöhen.",
     ],
     [
       "sheet_limit_reached",
@@ -60,6 +60,37 @@ describe("sheet limit words (#473)", () => {
       null,
       "The limit of active sheets is reached. Used-up sheets count too. An admin can discard sheets or raise the limit.",
       "Die Grenze der aktiven Bögen ist erreicht. Aufgebrauchte Bögen zählen mit. Ein Admin kann Bögen verwerfen oder die Grenze erhöhen.",
+    ],
+    // #473: singular, plural and none.
+    [
+      "sheet_key_limit_reached",
+      { held: 1, cap: 1, scope: "key" },
+      "This API key holds 1 active sheet and may hold 1. Used-up sheets count too. An admin can discard some of them or raise the limit.",
+      "Dieser API-Schlüssel hält 1 aktiven Bogen und darf 1 halten. Aufgebrauchte Bögen zählen mit. Ein Admin kann einige davon verwerfen oder die Grenze erhöhen.",
+    ],
+    [
+      "sheet_key_limit_reached",
+      { held: 1, cap: 1, scope: "key_type" },
+      "This API key holds 1 active sheet of this sheet type and may hold 1. Used-up sheets count too. An admin can discard some of them or raise the limit.",
+      "Dieser API-Schlüssel hält 1 aktiven Bogen dieses Bogentyps und darf 1 halten. Aufgebrauchte Bögen zählen mit. Ein Admin kann einige davon verwerfen oder die Grenze erhöhen.",
+    ],
+    [
+      "sheet_key_limit_reached",
+      { held: 0, cap: 1, scope: "key" },
+      "This API key holds 0 active sheets and may hold 1. Used-up sheets count too. An admin can discard some of them or raise the limit.",
+      "Dieser API-Schlüssel hält 0 aktive Bögen und darf 1 halten. Aufgebrauchte Bögen zählen mit. Ein Admin kann einige davon verwerfen oder die Grenze erhöhen.",
+    ],
+    [
+      "sheet_limit_reached",
+      { cap: 1, scope: "hub" },
+      "The hub is at its limit of 1 active sheet. Used-up sheets count too. An admin can discard sheets or raise the limit.",
+      "Der Hub hat seine Grenze von 1 aktivem Bogen erreicht. Aufgebrauchte Bögen zählen mit. Ein Admin kann Bögen verwerfen oder die Grenze erhöhen.",
+    ],
+    [
+      "sheet_limit_reached",
+      { cap: 1, scope: "type" },
+      "This sheet type is at its limit of 1 active sheet. Used-up sheets count too. An admin can discard sheets or raise the limit.",
+      "Dieser Bogentyp hat seine Grenze von 1 aktivem Bogen erreicht. Aufgebrauchte Bögen zählen mit. Ein Admin kann Bögen verwerfen oder die Grenze erhöhen.",
     ],
   ])("%s %o", async (code, detail, en, de) => {
     expect(await textsFor(code, detail, "en")).toEqual({ request: en, job: en });

@@ -107,6 +107,31 @@ async def test_a_refused_batch_reports_what_the_key_held_before_it() -> None:
         assert caught.value.detail == {"held": 1, "cap": 2, "scope": "key_type"}
 
 
+async def test_a_print_never_opens_more_than_one_new_sheet() -> None:
+    """Why a limit refusal needs no "this job needs N sheets": one new sheet per request, so a
+    refused key holds at least its share. Lifting this limit means saying how many are needed."""
+    async with running() as rig:
+        body = {
+            "items": [_item(i) for i in range(2)],
+            "placements": [{"new_sheet": {"type": "acme-t1"}, "count": 1} for _ in range(2)],
+        }
+
+        resp = await rig.print(body)
+
+        assert resp.status_code == 422, resp.text
+        assert _err(resp)["error_code"] == "preview_too_large"
+        assert await _count(Sheet) == 0
+
+
+@pytest.mark.parametrize(
+    ("held", "words"),
+    [(0, "holds 0 active sheets and"), (1, "holds 1 active sheet and"), (2, "2 active sheets and")],
+)
+async def test_the_refusal_counts_in_singular_and_plural(held: int, words: str) -> None:
+    assert words in SheetKeyLimitReachedError(held, 1, "key").message
+    assert "may hold at most 1." in SheetKeyLimitReachedError(held, 1, "key").message
+
+
 async def test_a_cap_of_one_still_lets_a_key_create_a_sheet() -> None:
     async with running() as rig:
         await _caps(rig, hub=1)

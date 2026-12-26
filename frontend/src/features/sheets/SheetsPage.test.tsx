@@ -86,6 +86,44 @@ describe("who created a sheet (#473)", () => {
     expect(router.state.location.search.creator).toBe(GROCY.id);
   });
 
+  it("keeps the creator's name when discarding left it no active sheet", async () => {
+    let holds = true;
+    const { calls } = setup(rows, {
+      "GET /api/v1/sheets/creators": () => respond(200, holds ? CREATORS : CREATORS.slice(1)),
+      "POST /api/v1/sheets/L4736-0001/discard": () => {
+        holds = false;
+        return respond(200, sheetRead("L4736-0001"));
+      },
+    });
+    await renderApp({ path: "/sheets", session: ADMIN_SESSION });
+    await screen.findByRole("link", { name: "L4736-0001" });
+    await userEvent.click(screen.getByRole("button", { name: /Created by/ }));
+    await userEvent.click(screen.getByRole("option", { name: "Key “grocy” (160)" }));
+    const before = creatorCalls(calls).length;
+
+    await userEvent.click(await screen.findByRole("button", { name: "Discard L4736-0001" }));
+    await userEvent.click(within(screen.getByRole("alertdialog")).getByRole("button", { name: "Discard sheet" }));
+
+    await waitFor(() => expect(creatorCalls(calls).length).toBeGreaterThan(before));
+    await waitFor(() => expect(screen.getByRole("button", { name: /Created by/ })).toHaveTextContent("Key “grocy”"));
+    expect(screen.getByRole("button", { name: /Created by/ })).not.toHaveTextContent("key:");
+  });
+
+  it("names a creator nobody knows any more without its id", async () => {
+    setup([], { "GET /api/v1/sheets/creators": [] });
+    await renderApp({ path: `/sheets?creator=${encodeURIComponent(GROCY.id)}`, session: ADMIN_SESSION });
+    const field = await screen.findByRole("button", { name: /Created by/ });
+    await waitFor(() => expect(field).toHaveTextContent("Selected creator"));
+    expect(field).not.toHaveTextContent("key:");
+  });
+
+  it("names a creator from a listed sheet when it holds no active one", async () => {
+    setup([sheetSummary("L4736-0001", { created_by: GROCY })], { "GET /api/v1/sheets/creators": [] });
+    await renderApp({ path: `/sheets?creator=${encodeURIComponent(GROCY.id)}`, session: ADMIN_SESSION });
+    const field = await screen.findByRole("button", { name: /Created by/ });
+    await waitFor(() => expect(field).toHaveTextContent("Key “grocy”"));
+  });
+
   it("below admin there is no creator filter and none is asked or sent", async () => {
     const { calls } = setup(ALL);
     await renderApp({ path: `/sheets?creator=${encodeURIComponent(GROCY.id)}`, session: PRINT_SESSION });
