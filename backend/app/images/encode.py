@@ -6,8 +6,8 @@
 The rule, stated once: the output is WebP (quality 80), or PNG when the source has an alpha
 channel; the long edge is 160 px (``thumb``) or 640 px (``detail``); the content type is the
 one the hub produced, never the source's. Metadata (EXIF, ICC, text chunks) is not carried
-over; the EXIF orientation is applied to the pixels first, so the picture still stands
-upright.
+over, and Pillow never sees it (``app.images.strip``); the EXIF orientation is applied to
+the pixels, so the picture still stands upright.
 """
 
 from __future__ import annotations
@@ -16,10 +16,11 @@ import io
 from dataclasses import dataclass
 from typing import Literal
 
-from PIL import Image, ImageOps, UnidentifiedImageError
+from PIL import Image, UnidentifiedImageError
 
 from app.images.errors import ImageRefused, ImageRefusedReason
 from app.images.headers import PictureHeader, read_header
+from app.images.strip import strip_metadata
 
 MAX_PIXELS = 40_000_000
 MAX_WEBP_PIXELS = 24_000_000
@@ -27,6 +28,15 @@ MAX_WEBP_PIXELS = 24_000_000
 megapixels that peaked at 650 MiB, at 24 it stays near the other formats. 6000 x 4000 passes."""
 SIZES: dict[str, int] = {"thumb": 160, "detail": 640}
 WEBP_QUALITY = 80
+_TURNS = {
+    2: Image.Transpose.FLIP_LEFT_RIGHT,
+    3: Image.Transpose.ROTATE_180,
+    4: Image.Transpose.FLIP_TOP_BOTTOM,
+    5: Image.Transpose.TRANSPOSE,
+    6: Image.Transpose.ROTATE_270,
+    7: Image.Transpose.TRANSVERSE,
+    8: Image.Transpose.ROTATE_90,
+}
 
 
 @dataclass(frozen=True)
@@ -52,9 +62,11 @@ def reencode(data: bytes, size: Literal["thumb", "detail"]) -> EncodedImage:
     """Decode ``data`` and produce the hub's own bounded picture (see the module text)."""
     header = check_dimensions(data)
     edge = SIZES[size]
+    # Pillow gets the picture without its metadata (see ``app.images.strip``).
+    bare, orientation = strip_metadata(data, header.kind)
     try:
         # ``formats``: only the reader of the type that was checked may touch the file.
-        with Image.open(io.BytesIO(data), formats=(header.kind,)) as source:
+        with Image.open(io.BytesIO(bare), formats=(header.kind,)) as source:
             if source.width * source.height > MAX_PIXELS:
                 raise ImageRefused(ImageRefusedReason.TOO_MANY_PIXELS)
             has_alpha = source.mode in ("RGBA", "LA", "PA") or "transparency" in source.info
@@ -67,10 +79,12 @@ def reencode(data: bytes, size: Literal["thumb", "detail"]) -> EncodedImage:
             work: Image.Image = source if plain else source.convert(target)
             work.thumbnail((edge, edge), Image.Resampling.LANCZOS)
             # The box is square, so turning after scaling gives the same picture size.
-            ImageOps.exif_transpose(work, in_place=True)
+            turn = _TURNS.get(orientation)
+            if turn is not None:
+                work = work.transpose(turn)
             if work.mode != target:
                 work = work.convert(target)
-            work.info = {}  # no ICC profile, EXIF or text chunk survives into the output
+            work.info = {}  # nothing of the source survives beside the pixels
             out = io.BytesIO()
             if has_alpha:
                 work.save(out, format="PNG", optimize=True)

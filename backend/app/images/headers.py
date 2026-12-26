@@ -9,8 +9,10 @@ chunks, JPEG segments, WebP chunks); nothing is inflated or decoded.
 
 Pillow reads a file's header area in Python, chunk by chunk, and inflates every compressed
 PNG profile or text chunk it meets (up to 1 MiB each, no bound on the sum for a profile). A
-5 MiB file crowded with them costs many seconds, so such a file is refused here. The limits
-are far above what cameras, phones and editors write:
+5 MiB file crowded with them costs many seconds, so such a file is refused here. Pillow is
+also handed the picture without its metadata (``app.images.strip``); the limits stay as the
+bound that does not depend on that. They are far above what cameras, phones and editors
+write:
 
 * PNG: a phone or editor puts a dozen or two chunks before the picture data (colour, density,
   time, text, EXIF, ICC, XMP); libpng writes picture data in 8 KiB chunks, so a 5 MiB file
@@ -25,6 +27,7 @@ are far above what cameras, phones and editors write:
 from __future__ import annotations
 
 import re
+from collections.abc import Iterator
 from dataclasses import dataclass
 from typing import Literal
 
@@ -98,22 +101,30 @@ def read_header(data: bytes) -> PictureHeader:
     raise _broken()
 
 
-def _png(data: bytes) -> PictureHeader:
-    size: tuple[int, int] | None = None
+def png_chunks(data: bytes) -> Iterator[tuple[bytes, int, int]]:
+    """(type, start, end) of every chunk up to and including ``IEND``."""
     position = len(_PNG_SIGNATURE)
-    chunks = compressed = 0
-    picture_data = False
     while position < len(data):
         length = int.from_bytes(data[position : position + 4], "big")
         kind = data[position + 4 : position + 8]
         end = position + 12 + length  # length, type, body, checksum
         if end > len(data):
             raise _broken()
-        chunks += 1
+        yield kind, position, end
+        if kind == b"IEND":
+            break
+        position = end
+
+
+def _png(data: bytes) -> PictureHeader:
+    size: tuple[int, int] | None = None
+    compressed = 0
+    picture_data = False
+    for chunks, (kind, position, end) in enumerate(png_chunks(data), 1):
         if chunks > MAX_PNG_CHUNKS:
             raise _crowded()
         if size is None:
-            if kind != b"IHDR" or length != 13:
+            if kind != b"IHDR" or end - position != 25:
                 raise _broken()
             width = int.from_bytes(data[position + 8 : position + 12], "big")
             size = (width, int.from_bytes(data[position + 12 : position + 16], "big"))
@@ -126,9 +137,6 @@ def _png(data: bytes) -> PictureHeader:
         picture_data = picture_data or kind == b"IDAT"
         if not picture_data and (chunks > MAX_PNG_HEADER_CHUNKS or end > MAX_PNG_HEADER_BYTES):
             raise _crowded()
-        if kind == b"IEND":
-            break
-        position = end
     if size is None or not picture_data or 0 in size:
         raise _broken()
     return PictureHeader("PNG", *size)
@@ -142,14 +150,12 @@ def _jpeg_segment_end(data: bytes, position: int) -> int:
     return position + length
 
 
-def _jpeg(data: bytes) -> PictureHeader:
-    # Needs no agreement with any decoder: every scan there is starts with these two bytes.
-    if data.count(b"\xff\xda") > MAX_JPEG_RAW_SCAN_MARKS:
-        raise ImageRefused(ImageRefusedReason.TOO_MANY_SCANS)
-    size: tuple[int, int] | None = None
+def jpeg_header_segments(data: bytes) -> Iterator[tuple[int, int, int]]:
+    """(marker, position of the length, end) of every segment up to the first scan header,
+    that one included."""
     position = 2
     segments = fill = 0
-    while True:  # up to and including the first scan header
+    while True:
         if position + 1 >= len(data):
             raise _broken()
         marker = data[position + 1]
@@ -166,18 +172,31 @@ def _jpeg(data: bytes) -> PictureHeader:
         if marker not in _JPEG_SEGMENTS:
             raise _broken()
         end = _jpeg_segment_end(data, position)
+        yield marker, position, end
+        position = end
+        if marker == 0xDA:
+            return
+
+
+def _jpeg(data: bytes) -> PictureHeader:
+    # Needs no agreement with any decoder: every scan there is starts with these two bytes.
+    if data.count(b"\xff\xda") > MAX_JPEG_RAW_SCAN_MARKS:
+        raise ImageRefused(ImageRefusedReason.TOO_MANY_SCANS)
+    size: tuple[int, int] | None = None
+    segments = 0
+    after_first_scan_header = 2
+    for marker, position, end in jpeg_header_segments(data):
+        segments += 1
+        after_first_scan_header = end
         if marker in _JPEG_FRAMES:
             if size is not None or end - position < 8:
                 raise _broken()
             height = int.from_bytes(data[position + 3 : position + 5], "big")
             size = (int.from_bytes(data[position + 5 : position + 7], "big"), height)
-        position = end
-        if marker == 0xDA:
-            break
     if size is None or 0 in size:
         raise _broken()
     scans = min(MAX_JPEG_SCANS, MAX_JPEG_SCAN_PIXELS // (size[0] * size[1]))
-    _jpeg_scans(data, position, segments, scans)
+    _jpeg_scans(data, after_first_scan_header, segments, scans)
     return PictureHeader("JPEG", *size)
 
 
@@ -208,6 +227,17 @@ def _u24(data: bytes, position: int) -> int:
     return int.from_bytes(data[position : position + 3], "little")
 
 
+def webp_chunks(data: bytes, position: int, stop: int) -> Iterator[tuple[bytes, int, int]]:
+    """(type, start of the body, length) of every chunk in one chunk list."""
+    while position + 8 <= stop:
+        length = int.from_bytes(data[position + 4 : position + 8], "little")
+        body = position + 8
+        if body + length > stop:
+            raise _broken()
+        yield data[position : position + 4], body, length
+        position = body + length + (length & 1)
+
+
 def _webp(data: bytes) -> PictureHeader:
     end = 8 + int.from_bytes(data[4:8], "little")
     if end > len(data):
@@ -221,12 +251,7 @@ def _webp(data: bytes) -> PictureHeader:
         position, stop = lists[index]
         inside_frame = index > 0
         index += 1
-        while position + 8 <= stop:
-            kind = data[position : position + 4]
-            length = int.from_bytes(data[position + 4 : position + 8], "little")
-            body = position + 8
-            if body + length > stop:
-                raise _broken()
+        for kind, body, length in webp_chunks(data, position, stop):
             count += 1
             if count > MAX_WEBP_CHUNKS:
                 raise _crowded()
@@ -249,7 +274,6 @@ def _webp(data: bytes) -> PictureHeader:
                 if length < 16:
                     raise _broken()
                 lists.append((body + 16, body + length))
-            position = body + length + (length & 1)
     if not sizes or any(0 in size for size in sizes):
         raise _broken()
     # The largest of canvas and frames: what has to fit in memory.
