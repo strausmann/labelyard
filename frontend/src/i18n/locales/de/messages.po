@@ -6334,6 +6334,10 @@ msgstr "In einer Integration nachschlagen"
 msgid "Look where the print and the word “TOP” landed."
 msgstr "Sieh nach, wo der Druck und das Wort „OBEN“ gelandet sind."
 
+#: src/features/asn/AsnJobPage.tsx
+msgid "Looking for started sheets…"
+msgstr "Angefangene Bögen werden gesucht …"
+
 #: src/features/lookup/PrintSetupLine.tsx
 msgid "Looking for the printer…"
 msgstr "Suche den Drucker …"
@@ -7393,6 +7397,10 @@ msgstr "Nicht erreichbar"
 #: src/features/lookup/PrintSetupLine.tsx
 msgid "Not reachable when last checked. A print may be refused."
 msgstr "Bei der letzten Prüfung nicht erreichbar. Ein Druck kann abgelehnt werden."
+
+#: src/features/asn/AsnJobPage.tsx
+msgid "Not read"
+msgstr "Nicht gelesen"
 
 #: src/features/settings/System.tsx
 msgid "Not ready"
@@ -9478,6 +9486,14 @@ msgstr "Lizenz lesen"
 msgid "Read the printer once before saving, so the hub knows its trays."
 msgstr "Lies den Drucker vor dem Speichern einmal aus, damit der Hub seine Fächer kennt."
 
+#: src/features/asn/AsnJobPage.tsx
+msgid "Read the printers again"
+msgstr "Drucker erneut lesen"
+
+#: src/features/asn/AsnJobPage.tsx
+msgid "Read the sheets again"
+msgstr "Bögen erneut lesen"
+
 #: src/features/settings/System.tsx
 msgid "Readiness"
 msgstr "Bereitschaft"
@@ -9502,6 +9518,10 @@ msgstr "Nummern werden aus Paperless gelesen…"
 #: src/features/settings/IppPrinterFields.tsx
 msgid "Reading the printer…"
 msgstr "Der Drucker wird ausgelesen…"
+
+#: src/features/asn/AsnJobPage.tsx
+msgid "Reading the printers…"
+msgstr "Drucker werden gelesen …"
 
 #: src/features/asn/AsnJobPage.tsx
 msgid "Reading the sheet types…"
@@ -13035,6 +13055,10 @@ msgstr "Die Drucker konnten nicht geladen werden."
 msgid "The printers could not be loaded. A saved printer is shown by its short name."
 msgstr "Die Drucker ließen sich nicht laden. Ein gespeicherter Drucker wird mit seinem Kurznamen angezeigt."
 
+#: src/features/asn/AsnJobPage.tsx
+msgid "The printers could not be read."
+msgstr "Die Drucker konnten nicht gelesen werden."
+
 #: src/features/settings/AccessKeys.tsx
 msgid "The printers could not be saved."
 msgstr "Die Drucker konnten nicht gespeichert werden."
@@ -13415,6 +13439,10 @@ msgstr "Der Name der Quelle"
 #: src/features/archive/errors.ts
 msgid "The split of this print no longer fits. Check the preview and try again."
 msgstr "Die Aufteilung dieses Drucks passt nicht mehr. Prüfe die Vorschau und versuche es erneut."
+
+#: src/features/asn/AsnJobPage.tsx
+msgid "The started sheets could not be read."
+msgstr "Die angefangenen Bögen konnten nicht gelesen werden."
 
 #: src/features/settings/integrations/IntegrationsOverview.tsx
 msgid "The states could not be loaded."

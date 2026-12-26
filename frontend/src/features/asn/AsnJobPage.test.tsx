@@ -738,6 +738,93 @@ describe("starting the job", () => {
   });
 });
 
+describe("a read that failed is not a read that found nothing", () => {
+  const failed = () => asnError(500, "internal_error", "boom");
+  const never = () => new Promise(() => {});
+  const useUp = () => screen.findByRole("radio", { name: /Use up a started sheet/ });
+
+  it("the preview that cannot be read again keeps its numbers on screen, with the error beside them, while Start stays on", async () => {
+    let broken = false;
+    await openJob({ extra: { "POST /api/v1/asn/preview": () => (broken ? asnError(409, "asn_brand_new_code", "The server says why.") : preview()) } });
+    const shown = await numbersText();
+    broken = true;
+    const real = Date.now.bind(Date);
+    const clock = vi.spyOn(Date, "now").mockImplementation(() => real() + 600_000);
+    await act(async () => void window.dispatchEvent(new Event("visibilitychange")));
+    expect(await main().findByText(/The server says why\./)).toBeVisible();
+    // What a press sends is still on screen.
+    expect(await numbersText()).toBe(shown);
+    expect(await start()).toBeEnabled();
+    clock.mockRestore();
+  });
+
+  it("started sheets that are still being read are not called absent", async () => {
+    await openJob({ extra: { "GET /api/v1/asn/sheets": never } });
+    expect((await useUp()).closest("label")).toHaveTextContent("Looking for started sheets…");
+    expect(screen.queryByText(/There is no started ASN sheet/)).toBeNull();
+  });
+
+  it("started sheets that could not be read say so and can be read again", async () => {
+    let broken = true;
+    await openJob({ extra: { "GET /api/v1/asn/sheets": () => (broken ? failed() : [startedSheet()]) } });
+    // A 5xx is asked twice more, with pauses of one and two seconds, before the page calls it failed.
+    expect(await screen.findByText("The started sheets could not be read.", undefined, { timeout: 12_000 })).toBeVisible();
+    expect(screen.queryByText(/There is no started ASN sheet/)).toBeNull();
+    broken = false;
+    await userEvent.click(screen.getByRole("button", { name: "Read the sheets again" }));
+    await waitFor(async () => expect(await useUp()).toBeEnabled());
+    expect(screen.queryByText("The started sheets could not be read.")).toBeNull();
+  });
+
+  it("printers that are still being read are not called missing", async () => {
+    await openJob({ extra: { "GET /api/v1/printers": never } });
+    expect(await screen.findByRole("button", { name: /Page printer/ })).toHaveTextContent("Reading the printers…");
+    expect(screen.queryByText("No page printer is enabled")).toBeNull();
+  });
+
+  it("printers that could not be read say so and can be read again", async () => {
+    let broken = true;
+    await openJob({ extra: { "GET /api/v1/printers": () => (broken ? failed() : [PAGE_PRINTER]) } });
+    expect(await screen.findByText("The printers could not be read.", undefined, { timeout: 12_000 })).toBeVisible();
+    expect(screen.queryByText("No page printer is enabled")).toBeNull();
+    broken = false;
+    await userEvent.click(screen.getByRole("button", { name: "Read the printers again" }));
+    expect(await ready()).toBeEnabled();
+    expect(screen.queryByText("The printers could not be read.")).toBeNull();
+  });
+});
+
+describe("the note of a refused job belongs to the choice it was made on", () => {
+  const refused = { "POST /api/v1/asn/jobs": () => asnError(422, "asn_count_above_room", "too many", { field: "count", room: 120 }) };
+  async function refuse(o: RouteOptions) {
+    await openJob(o);
+    await userEvent.click(await ready());
+    expect(await screen.findByText("The job was not started")).toBeVisible();
+    expect(screen.getByRole("button", { name: "Use 120" })).toBeVisible();
+  }
+  const cases: [string, RouteOptions, () => Promise<void>][] = [
+    ["series", TWO_SERIES, async () => void (await userEvent.click(screen.getByRole("radio", { name: /Shared/ })))],
+    ["numbering", {}, async () => void (await userEvent.click(screen.getByRole("radio", { name: /Only continue after the highest number/ })))],
+    ["count", {}, async () => void (await userEvent.type(screen.getByRole("textbox", { name: "How many labels" }), "1"))],
+    [
+      "how much of the sheet",
+      {},
+      async () => {
+        await userEvent.click(screen.getByRole("radio", { name: "Complete sheet (188)" }));
+        await userEvent.click(screen.getByRole("radio", { name: "Partly" }));
+      },
+    ],
+    ["which sheet", { sheets: [startedSheet()] }, async () => void (await userEvent.click(screen.getByRole("radio", { name: /Use up a started sheet/ })))],
+  ];
+
+  it.each(cases)("another %s takes the note and the offered count away", async (_name, options, change) => {
+    await refuse({ ...options, extra: { ...options.extra, ...refused } });
+    await change();
+    expect(screen.queryByText("The job was not started")).toBeNull();
+    expect(screen.queryByRole("button", { name: "Use 120" })).toBeNull();
+  });
+});
+
 describe("the page in German", () => {
   it("is written in the du form", async () => {
     await openJob(TWO_SERIES, "de");

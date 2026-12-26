@@ -6334,6 +6334,10 @@ msgstr "Look up in an integration"
 msgid "Look where the print and the word “TOP” landed."
 msgstr "Look where the print and the word “TOP” landed."
 
+#: src/features/asn/AsnJobPage.tsx
+msgid "Looking for started sheets…"
+msgstr "Looking for started sheets…"
+
 #: src/features/lookup/PrintSetupLine.tsx
 msgid "Looking for the printer…"
 msgstr "Looking for the printer…"
@@ -7393,6 +7397,10 @@ msgstr "Not reachable"
 #: src/features/lookup/PrintSetupLine.tsx
 msgid "Not reachable when last checked. A print may be refused."
 msgstr "Not reachable when last checked. A print may be refused."
+
+#: src/features/asn/AsnJobPage.tsx
+msgid "Not read"
+msgstr "Not read"
 
 #: src/features/settings/System.tsx
 msgid "Not ready"
@@ -9478,6 +9486,14 @@ msgstr "Read the licence"
 msgid "Read the printer once before saving, so the hub knows its trays."
 msgstr "Read the printer once before saving, so the hub knows its trays."
 
+#: src/features/asn/AsnJobPage.tsx
+msgid "Read the printers again"
+msgstr "Read the printers again"
+
+#: src/features/asn/AsnJobPage.tsx
+msgid "Read the sheets again"
+msgstr "Read the sheets again"
+
 #: src/features/settings/System.tsx
 msgid "Readiness"
 msgstr "Readiness"
@@ -9502,6 +9518,10 @@ msgstr "Reading the numbers from Paperless…"
 #: src/features/settings/IppPrinterFields.tsx
 msgid "Reading the printer…"
 msgstr "Reading the printer…"
+
+#: src/features/asn/AsnJobPage.tsx
+msgid "Reading the printers…"
+msgstr "Reading the printers…"
 
 #: src/features/asn/AsnJobPage.tsx
 msgid "Reading the sheet types…"
@@ -13035,6 +13055,10 @@ msgstr "The printers could not be loaded."
 msgid "The printers could not be loaded. A saved printer is shown by its short name."
 msgstr "The printers could not be loaded. A saved printer is shown by its short name."
 
+#: src/features/asn/AsnJobPage.tsx
+msgid "The printers could not be read."
+msgstr "The printers could not be read."
+
 #: src/features/settings/AccessKeys.tsx
 msgid "The printers could not be saved."
 msgstr "The printers could not be saved."
@@ -13415,6 +13439,10 @@ msgstr "The source name"
 #: src/features/archive/errors.ts
 msgid "The split of this print no longer fits. Check the preview and try again."
 msgstr "The split of this print no longer fits. Check the preview and try again."
+
+#: src/features/asn/AsnJobPage.tsx
+msgid "The started sheets could not be read."
+msgstr "The started sheets could not be read."
 
 #: src/features/settings/integrations/IntegrationsOverview.tsx
 msgid "The states could not be loaded."

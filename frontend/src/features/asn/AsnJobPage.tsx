@@ -123,12 +123,17 @@ function JobForm({ series, initial }: { series: Series; initial: string | null }
   const { offered, type, status: typeStatus, retry: retryTypes } = useAsnSheetTypes(typePick);
   const capacity = type ? capacityOf(type.geometry) : 0;
 
-  const started = useAsnSheets(type?.key ?? null).data ?? [];
+  // Still being read, not readable, and really none are three different things: the page says which.
+  const sheetsRead = useAsnSheets(type?.key ?? null);
+  const started = sheetsRead.data ?? [];
+  const sheetsMissing = sheetsRead.data === undefined;
   const mode: "new" | "use_up" = started.length === 0 ? "new" : modePick;
   const startedSheet = started.find((s) => s.id === sheetPick) ?? started[0] ?? null;
   const sheetRead = useSheet(mode === "use_up" && startedSheet ? startedSheet.code : "");
 
-  const printers = (usePrinters().data ?? []).filter((p) => p.backend === "ipp" && p.enabled);
+  const printersRead = usePrinters();
+  const printers = (printersRead.data ?? []).filter((p) => p.backend === "ipp" && p.enabled);
+  const printersMissing = printersRead.data === undefined;
   const printer = printers.find((p) => p.id === printerPick) ?? printers[0] ?? null;
 
   const typed = wholeNumber(countText);
@@ -303,6 +308,15 @@ function JobForm({ series, initial }: { series: Series; initial: string | null }
     });
   };
 
+  // The note of a refused job, and the count it offered, were about the choice it was made on: another choice takes both away.
+  const chosen =
+    <T,>(set: (value: T) => void) =>
+    (value: T) => {
+      setRefusal(null);
+      setRoom(null);
+      set(value);
+    };
+
   // A series list that failed for one connection: said at the top, and the other connections stay usable.
   const failure = series.errorKind === "series" ? <LoadFailure kind="series" error={series.error} onRetry={series.retry} /> : null;
   if (entries.length === 0) {
@@ -412,7 +426,7 @@ function JobForm({ series, initial }: { series: Series; initial: string | null }
 
       <div className="grid items-start gap-4 lg:grid-cols-[minmax(0,1.4fr)_minmax(0,1fr)] xl:grid-cols-[minmax(0,1fr)_28rem]">
         <div className="flex min-w-0 flex-col gap-4">
-          <SeriesPicker entries={entries} selected={selected?.key ?? null} onSelect={setSeriesPick} noSeries={noSeries} />
+          <SeriesPicker entries={entries} selected={selected?.key ?? null} onSelect={chosen(setSeriesPick)} noSeries={noSeries} />
 
           <section aria-labelledby="asn-sheet-h" className={`${PANEL} flex flex-col gap-4`}>
             <h2 id="asn-sheet-h" className={SECTION_HEADING}>
@@ -435,25 +449,36 @@ function JobForm({ series, initial }: { series: Series; initial: string | null }
                       label: `${typeLabel(x)} · ${formatMm(x.geometry.label_w, i18n.locale)} × ${formatMm(x.geometry.label_h, i18n.locale)}`,
                       description: plural(x.geometry.cols * x.geometry.rows, { one: "# per sheet", other: "# per sheet" }),
                     }))}
-                    onChange={(key) => {
+                    onChange={chosen((key: string) => {
                       setTypePick(key);
                       rememberedType.set(key);
                       setSheetPick(null);
-                    }}
+                    })}
                   />
                   <p className="text-small text-ink-2">{t`Only sheet types whose labels can carry a QR code are offered. ASN labels print on sheets, never on tape or QL rolls.`}</p>
                 </div>
-                <RadioGroup aria-label={t`Which sheet`} value={mode} onChange={(v) => setModePick(v as "new" | "use_up")} className="flex flex-col gap-2">
+                <RadioGroup aria-label={t`Which sheet`} value={mode} onChange={chosen((v: string) => setModePick(v as "new" | "use_up"))} className="flex flex-col gap-2">
                   <RadioCard value="new" title={t`Prepare a new sheet`}>
                     {t`A fresh sheet of this type, printed completely or partly. The rest stays free for later.`}
                   </RadioCard>
                   <RadioCard value="use_up" title={t`Use up a started sheet`} isDisabled={started.length === 0}>
-                    {started.length === 0 ? t`There is no started ASN sheet of this type with a free cell.` : t`Fills every free cell of a partly used sheet, so it is finished.`}
+                    {!sheetsMissing
+                      ? started.length === 0
+                        ? t`There is no started ASN sheet of this type with a free cell.`
+                        : t`Fills every free cell of a partly used sheet, so it is finished.`
+                      : sheetsRead.isError
+                        ? t`The started sheets could not be read.`
+                        : t`Looking for started sheets…`}
                   </RadioCard>
                 </RadioGroup>
+                {sheetsMissing && sheetsRead.isError ? (
+                  <Button className={`${SECONDARY_BUTTON} self-start`} onPress={() => void sheetsRead.refetch()}>
+                    {t`Read the sheets again`}
+                  </Button>
+                ) : null}
                 {mode === "new" ? (
                   <div className="flex flex-col gap-3">
-                    <RadioGroup aria-label={t`How much`} orientation="horizontal" value={complete ? "complete" : "partly"} onChange={(v) => setComplete(v === "complete")} className="flex min-h-11 items-stretch gap-1 self-start rounded-r2 border border-line-strong bg-surface p-0.5">
+                    <RadioGroup aria-label={t`How much`} orientation="horizontal" value={complete ? "complete" : "partly"} onChange={chosen((v: string) => setComplete(v === "complete"))} className="flex min-h-11 items-stretch gap-1 self-start rounded-r2 border border-line-strong bg-surface p-0.5">
                       <SegmentOption value="complete">{t`Complete sheet (${capacity})`}</SegmentOption>
                       <SegmentOption value="partly">{t`Partly`}</SegmentOption>
                     </RadioGroup>
@@ -462,10 +487,7 @@ function JobForm({ series, initial }: { series: Series; initial: string | null }
                         <TextInput
                           label={t`How many labels`}
                           value={countText}
-                          onChange={(text) => {
-                            setCountText(text);
-                            setRoom(null);
-                          }}
+                          onChange={chosen(setCountText)}
                           inputMode="numeric"
                           mono
                           invalid={!countValid || room !== null}
@@ -494,7 +516,7 @@ function JobForm({ series, initial }: { series: Series; initial: string | null }
                     ) : null}
                   </div>
                 ) : (
-                  <RadioGroup aria-label={t`Started sheets`} value={startedSheet?.id ?? ""} onChange={setSheetPick} className="flex flex-col gap-2">
+                  <RadioGroup aria-label={t`Started sheets`} value={startedSheet?.id ?? ""} onChange={chosen(setSheetPick)} className="flex flex-col gap-2">
                     {started.map((s) => (
                       <RadioCard key={s.id} value={s.id} title={<span className="font-mono">{s.code}</span>}>
                         {s.last_printed_at ? `${freeCells(s)} · ${t`last printed ${date(s.last_printed_at)}`}` : freeCells(s)}
@@ -510,7 +532,7 @@ function JobForm({ series, initial }: { series: Series; initial: string | null }
             <h2 id="asn-numbers-h" className={SECTION_HEADING}>
               {t`Numbers`}
             </h2>
-            <NumbersChoice entry={selected} value={effectiveNumberMode} onChange={setNumberMode} />
+            <NumbersChoice entry={selected} value={effectiveNumberMode} onChange={chosen(setNumberMode)} />
             {selected ? <PrefixRows entry={selected} state={prefix} onConfirm={() => setConfirming(true)} /> : null}
           </section>
 
@@ -518,7 +540,23 @@ function JobForm({ series, initial }: { series: Series; initial: string | null }
             <h2 id="asn-printer-h" className={SECTION_HEADING}>
               {t`Printer`}
             </h2>
-            <SelectField label={t`Page printer`} value={printer?.id ?? ""} options={printers.map((p) => ({ id: p.id, label: p.name }))} onChange={setPrinterPick} placeholder={t`No page printer is enabled`} />
+            <SelectField
+              label={t`Page printer`}
+              value={printer?.id ?? ""}
+              options={printers.map((p) => ({ id: p.id, label: p.name }))}
+              onChange={chosen(setPrinterPick)}
+              placeholder={!printersMissing ? t`No page printer is enabled` : printersRead.isError ? t`Not read` : t`Reading the printers…`}
+            />
+            {printersMissing && printersRead.isError ? (
+              <div className="flex flex-col items-start gap-2">
+                <p role="alert" className="text-small font-bold text-bad">
+                  {t`The printers could not be read.`}
+                </p>
+                <Button className={SECONDARY_BUTTON} onPress={() => void printersRead.refetch()}>
+                  {t`Read the printers again`}
+                </Button>
+              </div>
+            ) : null}
             <p className="text-small text-ink-2">{t`Page printers only. Prints over IPP, no browser print dialog. Calibration of this printer is applied.`}</p>
           </section>
         </div>
@@ -700,11 +738,20 @@ function PreviewBody({
   const { t } = useLingui();
   const ago = useAgo(checkedAt > 0 ? new Date(checkedAt).toISOString() : null);
   if (down) return <p className="text-ink-2">{t`Not available while Paperless does not answer.`}</p>;
-  if (error) {
+  const failure = error ? (
+    <p role="alert" className="font-bold text-bad [overflow-wrap:anywhere]">
+      {error}
+    </p>
+  ) : null;
+  // A read in the background can fail while the numbers of the last one are held, and Start sends those: they stay on screen
+  // with the error beside them.
+  if (failure && (ready === null || entry === null)) return failure;
+  if (failure && ready !== null) {
     return (
-      <p role="alert" className="font-bold text-bad [overflow-wrap:anywhere]">
-        {error}
-      </p>
+      <div className="flex flex-col gap-2">
+        {failure}
+        <NumbersLine preview={ready} mode={mode} freeCells={freeCells} ago={ago} />
+      </div>
     );
   }
   if (noType) return <p className="text-ink-2">{t`The numbers appear as soon as there is a sheet type to print on.`}</p>;
