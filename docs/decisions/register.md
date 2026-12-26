@@ -99,6 +99,7 @@ A guard test (`backend/tests/unit/test_decision_register.py`) fails if a `D<n>` 
 | D84 | A request that sets a secret of an integration carries its address too, else `422 secret_address_required`; the web UI sends the address the person sees (#558) | 2026-12-26 | Accepted | [0093](0093-a-new-secret-names-the-address-it-belongs-to.md) |
 | D85 | No printer connection goes to a link-local, multicast or unspecified address; IPP also refuses loopback; every connection judges the resolved address (#353) | 2026-12-26 | Accepted | [0094](0094-the-hub-refuses-addresses-that-are-never-a-printer.md) |
 | D86 | One API key holds at most 80 % of each active-sheet cap; used-up sheets count (#473) | 2026-12-26 | Accepted | [0095](0095-the-hub-owns-the-sheet-archive-and-a-key-holds-a-share.md) |
+| D87 | A printer restriction of an API key does not limit ASN numbers: lost, release and prefix confirmation need the `print` scope only | 2026-12-26 | Accepted | [0096](0096-a-printer-restriction-does-not-limit-asn-numbers.md) |
 | V1 | Media type `labels` is settable on the test printer via `media-col` | 2026-11-06 | To verify | — |
 | V2 | L4731REV has no vertical gap (pitch 10 mm) | 2026-11-05 | To verify | — |
 | V3 | A QR does not scan reliably on 25.4 × 10 mm cells | 2026-11-05 | To verify | — |

@@ -116,6 +116,7 @@ Each ADR follows the [Nygard format](https://cognitect.com/blog/2011/11/15/docum
 | [0093](0093-a-new-secret-names-the-address-it-belongs-to.md) | A new secret names the address it belongs to | Accepted |
 | [0094](0094-the-hub-refuses-addresses-that-are-never-a-printer.md) | The hub refuses addresses that are never a printer | Accepted |
 | [0095](0095-the-hub-owns-the-sheet-archive-and-a-key-holds-a-share.md) | The hub owns the sheet archive, and one API key holds only a share of it | Accepted |
+| [0096](0096-a-printer-restriction-does-not-limit-asn-numbers.md) | A printer restriction of an API key does not limit ASN numbers | Accepted |
 
 The [decision register](register.md) lists the short `D<n>` labels cited in code.
 
