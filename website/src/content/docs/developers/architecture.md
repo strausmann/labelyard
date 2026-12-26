@@ -103,7 +103,7 @@ Browsers sign in with an API key (or proxy SSO) and receive a session cookie wit
 ### Pull mode — user scans a barcode in the UI
 
 1. User opens `https://labelyard.example.com/` (served by the hub)
-2. Opens an item: searches for it in Snipe-IT, Grocy or Spoolman, scans its barcode, or follows a label link (`/asset/<id>`) → the UI calls `GET /api/v1/lookup/snipeit/<id>`
+2. Opens an item: searches for it in Snipe-IT, Grocy, Spoolman or Kept, scans its barcode, or follows a label link (`/asset/<id>`) → the UI calls `GET /api/v1/lookup/snipeit/<id>`
 3. Backend fetches asset data from Snipe-IT, returns `LabelData`
 4. The print dialog shows a preview rendered by the backend; the user chooses the printer, the layout and the number of copies
 5. User clicks **Print** → `POST /api/v1/print` → backend enqueues job, returns `202` + `job_id`

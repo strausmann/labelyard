@@ -53,7 +53,7 @@ Verzeichnis der gebauten Weboberfläche, die das Backend ausliefert. Das Image s
 
 Standard: leer
 
-Basisadresse von Paperless-ngx für den Verbindungstest unter Einstellungen > Integrationen.
+Basisadresse von Paperless-ngx für die Verbindung **default**, für [ASN-Etiketten](/de/using/asn-labels/) und den Verbindungstest unter Einstellungen > Integrationen.
 
 Auch in der Weboberfläche einstellbar; ein hier gesetzter Wert gewinnt und sperrt das Feld dort.
 

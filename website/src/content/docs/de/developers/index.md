@@ -23,6 +23,6 @@ Fehler tragen einen maschinenlesbaren `error_code`, zum Beispiel `tape_empty`, `
 ## Labelyard erweitern
 
 - **Druckermodelle** sind Plugins in `backend/app/printer_models/`; eine Datei je Serie hält modellspezifischen Code aus dem Rest heraus.
-- **Integrationen** sind Python-Pakete, die sich über den Entry Point `label_hub.integrations` anmelden. Ein Plugin bietet ein `lookup(identifier)`, das die Etikettendaten zurückgibt; die mitgelieferten Plugins für Snipe-IT, Grocy und Spoolman sind die Vorbilder. Plugins von Dritten installierst du mit `pip` neben dem Hub, ohne dieses Repository zu ändern.
+- **Integrationen** sind Python-Pakete, die sich über den Entry Point `label_hub.integrations` anmelden. Ein Plugin bietet ein `lookup(identifier)`, das die Etikettendaten zurückgibt; die mitgelieferten Plugins für Snipe-IT, Grocy, Spoolman und Kept sind die Vorbilder. Plugins von Dritten installierst du mit `pip` neben dem Hub, ohne dieses Repository zu ändern.
 
 Wie du eine Entwicklungsumgebung einrichtest und eine Änderung einreichst: [Mitmachen](/de/developers/contributing/).

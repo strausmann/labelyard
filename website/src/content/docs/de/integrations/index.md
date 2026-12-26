@@ -5,17 +5,20 @@ sidebar:
   label: Überblick
 ---
 
-Eine App und Labelyard arbeiten auf drei Wegen zusammen:
+Eine App und Labelyard arbeiten auf vier Wegen zusammen:
 
 | Weg | Wer ihn anstößt | Apps |
 |---|---|---|
 | **Plugin** | Du, in Labelyard: Du scannst oder tippst eine ID, das Plugin schlägt den Eintrag in seiner App nach, und der Hub druckt das Etikett | [Snipe-IT](/de/integrations/snipe-it/), [Grocy](/de/integrations/grocy/), [Spoolman](/de/integrations/spoolman/), [Kept](/de/integrations/kept/) |
 | **Webhook** | Die App: Ein Ereignis darin schickt eine Anfrage, und der Hub druckt | [Spoolman und Grocy](/de/integrations/webhooks/) |
-| **API** | Die App: Sie ruft die REST-API des Hubs mit einem eigenen Schlüssel auf | [Paperless](/de/integrations/paperless/), [Kept](/de/integrations/kept/) (druckt auch über die API), deine eigenen Skripte |
+| **ASN-Etiketten** | Du, in Labelyard: Du druckst einen Bogen mit nummerierten Etiketten für deine Dokumente. Labelyard liest Paperless nur, um zu sehen, welche Nummern vergeben sind; es ist keine Nachschlagequelle | [Paperless](/de/integrations/paperless/) ([ASN-Etiketten](/de/using/asn-labels/)) |
+| **API** | Die App: Sie ruft die REST-API des Hubs mit einem eigenen Schlüssel auf | [Kept](/de/integrations/kept/) (druckt auch über die API), deine eigenen Skripte |
+
+Kept ist eine nur lesende Integration: Labelyard schlägt Einträge nach und ändert sie nie.
 
 ## Eine App verbinden
 
-Öffne mit einem Admin-Schlüssel **Einstellungen > Integrationen**. Die Seite zeigt je App eine Kachel mit ihrem Zustand: **Verbunden**, **Zugriff verweigert** (die App hat geantwortet, aber die Anmeldung abgelehnt), **Nicht erreichbar**, ein Fehler oder **Nicht eingerichtet** für eine App ohne Adresse. Öffne eine Kachel, um zur Seite der App zu kommen, unter `/settings/integrations/<app>/<tab>`. Ihr Reiter **Verbindung** nimmt die Adresse und, wo die App einen braucht, ihren API-Schlüssel oder ihr Token und hat einen Test-Knopf, der dieselben Zustände meldet. Grocy und Spoolman haben zusätzlich einen Reiter **Etiketten**. Die Änderung gilt ab der nächsten Anfrage; ein Neustart ist nicht nötig.
+Öffne mit einem Admin-Schlüssel **Einstellungen > Integrationen**. Die Seite zeigt je App eine Kachel mit ihrem Zustand: **Verbunden**, **Zugriff verweigert** (die App hat geantwortet, aber die Anmeldung abgelehnt), **Nicht erreichbar**, ein Fehler oder **Nicht eingerichtet** für eine App ohne Adresse. Öffne eine Kachel, um zur Seite der App zu kommen, unter `/settings/integrations/<app>/<tab>`. Ihr Reiter **Verbindung** nimmt die Adresse und, wo die App einen braucht, ihren API-Schlüssel oder ihr Token und hat einen Test-Knopf, der dieselben Zustände meldet. Grocy und Spoolman haben zusätzlich einen Reiter **Etiketten**, Kept die Reiter **Etikettenformat** und **Webhook**, und Paperless listet seine Verbindungen und Serien auf. Die Änderung gilt ab der nächsten Anfrage; ein Neustart ist nicht nötig.
 
 Dieselben Werte lassen sich als Umgebungsvariablen setzen, zum Beispiel `LABELYARD_SNIPEIT_URL` und `LABELYARD_SNIPEIT_API_KEY` (alle stehen in der [Konfigurationsreferenz](/de/reference/configuration/)). Eine Variable gewinnt und sperrt das Feld in der Oberfläche.
 
@@ -23,7 +26,7 @@ Ein Geheimnis gehört zu der Adresse, mit der es gespeichert wurde: Änderst du 
 
 ## Öffentliche Webadresse
 
-Die Adresse, unter der der Hub eine App erreicht, ist oft intern (ein Containername oder ein Rechner im LAN) und nicht die, die Leute öffnen. Im Reiter **Verbindung** von Snipe-IT, Grocy, Spoolman und Kept gibt es ein zweites Feld, die **Öffentliche Webadresse**: die Adresse, unter der Leute die App erreichen, zum Beispiel `https://inventar.example.com`. Paperless hat keines, weil der Hub keine Paperless-Einträge druckt.
+Die Adresse, unter der der Hub eine App erreicht, ist oft intern (ein Containername oder ein Rechner im LAN) und nicht die, die Leute öffnen. Im Reiter **Verbindung** von Snipe-IT, Grocy, Spoolman und Kept gibt es ein zweites Feld, die **Öffentliche Webadresse**: die Adresse, unter der Leute die App erreichen, zum Beispiel `https://inventar.example.com`. Paperless hat keines, weil ein ASN-Etikett nur die Nummer trägt und keinen Link.
 
 - **Links:** Der Link „In … öffnen“ an einem Eintrag entsteht daraus. Solange das Feld leer ist, gibt es keinen Link, und die Karte zeigt „Keine Links“.
 - **Gedruckte Codes:** Ist sie gesetzt, nutzen auch die QR-Codes auf gedruckten Etiketten sie, denn ein Code, den du mit dem Handy scannst, muss irgendwohin führen, wo das Handy hinkommt. Leer bleiben gedruckte Codes, wie sie sind, außer bei Kept: Sein Code ist seine Webadresse, ohne sie wird also kein Kept-Etikett gedruckt.

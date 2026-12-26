@@ -21,6 +21,6 @@ Errors carry a machine-readable `error_code`, for example `tape_empty`, `printer
 ## Extending Labelyard
 
 - **Printer models** are plugins in `backend/app/printer_models/`; one file per series keeps model-specific code out of the rest.
-- **Integrations** are Python packages registered through the `label_hub.integrations` entry point. A plugin implements a `lookup(identifier)` that returns the label data; the bundled Snipe-IT, Grocy and Spoolman plugins are the examples. Third-party plugins install with `pip` next to the hub, without a change to this repository.
+- **Integrations** are Python packages registered through the `label_hub.integrations` entry point. A plugin implements a `lookup(identifier)` that returns the label data; the bundled Snipe-IT, Grocy, Spoolman and Kept plugins are the examples. Third-party plugins install with `pip` next to the hub, without a change to this repository.
 
 How to set up a development environment and send a change: [contributing](/developers/contributing/).
