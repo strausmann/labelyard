@@ -109,7 +109,7 @@ class LastKnown:
         asks on every request, also when the client answers from its cache: review 28a, M3).
 
         ``read_at`` is when the read began (the hub's clock); an answer served from the client's
-        cache is at most 30 s older, after a long read its duration and a minute.
+        cache is at most 30 s older, after a long read ten minutes.
         """
         if self._current(connection_id) is not client:
             return False
