@@ -64,10 +64,12 @@ interface Options {
   query?: string;
   onHits?: (report: { items: { app: string; id: string }[]; fresh: boolean }) => void;
   routes?: Record<string, unknown>;
+  language?: "en" | "de";
+  scope?: "admin" | "print";
 }
 
 async function renderAll(o: Options = {}) {
-  await initI18n("en");
+  await initI18n(o.language ?? "en");
   const api = mockApi({ ...o.routes });
   const onNavigate = vi.fn();
   let setQuery: (query: string) => void = () => undefined;
@@ -82,7 +84,7 @@ async function renderAll(o: Options = {}) {
   const router = createRouter({ routeTree: root.addChildren([item, list]), history: createMemoryHistory({ initialEntries: ["/"] }) });
   const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
   client.setQueryData(INFO_KEY, INFO);
-  client.setQueryData(SESSION_KEY, SIGNED_IN);
+  client.setQueryData(SESSION_KEY, { ...SIGNED_IN, scope: o.scope ?? "admin" });
   render(
     <QueryClientProvider client={client}>
       <I18nProvider i18n={i18n}>
@@ -208,6 +210,20 @@ describe("AllResults", () => {
     expect(await screen.findByRole("heading", { name: "No results for “zqx”" })).toBeVisible();
     expect(screen.getByText(/Nothing in Snipe-IT and Grocy\./)).toBeVisible();
     expect(summary()).toHaveTextContent("No results in 2 integrations");
+  });
+
+  it("sends only an admin to the settings when no integration answered; anyone else is told to ask one", async () => {
+    const down = (app: string, name: string) => group(app, name, [], { status: "unreachable" });
+    await renderAll({ scope: "print", routes: { [SEARCH]: answer([down("snipeit", "Snipe-IT"), down("grocy", "Grocy")]) } });
+    const alert = await screen.findByRole("alert");
+    expect(within(alert).queryByRole("link", { name: /Open Settings/ })).toBeNull();
+    expect(alert).toHaveTextContent("Ask an admin to check the integrations.");
+    expect(within(alert).getByRole("button", { name: "Search again" })).toBeVisible();
+  });
+
+  it("joins the names of the integrations in the language of the app, not of the browser", async () => {
+    await renderAll({ language: "de", query: "zqx", routes: { [SEARCH]: answer([group("snipeit", "Snipe-IT", []), group("grocy", "Grocy", [])]) } });
+    expect(await screen.findByText(/Snipe-IT und Grocy/)).toBeVisible();
   });
 
   it("asks nothing for a text of one character and says nothing", async () => {

@@ -2404,10 +2404,18 @@ msgstr "Noch einmal fragen"
 msgid "Ask an admin to add one."
 msgstr "Bitte einen Admin, eine anzulegen."
 
+#: src/features/search/AllResults.tsx
+msgid "Ask an admin to check the integrations."
+msgstr "Bitte einen Admin, die Integrationen zu prüfen."
+
 #: src/features/asn/AsnJobPage.tsx
 #: src/features/integrations/IntegrationPage.tsx
 msgid "Ask an admin to set it up."
 msgstr "Bitte einen Admin darum, es einzurichten."
+
+#: src/features/lookup/LocationProblem.tsx
+msgid "Ask an admin to set up {name}."
+msgstr "Bitte einen Admin, {name} einzurichten."
 
 #: src/features/printers/wiring.tsx
 msgid "Ask an administrator to check the printer."

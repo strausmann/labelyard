@@ -7,6 +7,7 @@ import { Link } from "@tanstack/react-router";
 import { useEffect, useId, useState, type ReactNode } from "react";
 import { Button } from "react-aria-components";
 import { useInfo } from "../../app/session";
+import { useIsAdmin } from "../integrations/api";
 import { AssetIcon, BoxIcon, DocumentIcon, InfoIcon, ProductIcon, SpoolIcon } from "../../shell/icons";
 import { useInboxErrorText } from "../inbox/errors";
 import { SearchHitRow } from "../integrations/SearchHitRow";
@@ -127,7 +128,7 @@ function useFailureWords(): (status: Status, name: string) => string {
 }
 
 function Answer({ query, onNavigate, integrations, idBase, activeIndex = -1, onActive, onHits }: AllResultsProps & { integrations: number }) {
-  const { t } = useLingui();
+  const { t, i18n } = useLingui();
   const typed = searchTextOf(query) ?? "";
   const settled = useSearchText(query);
   const all = useSearchAll(query);
@@ -247,7 +248,7 @@ function Answer({ query, onNavigate, integrations, idBase, activeIndex = -1, onA
       other: `${results} in # integrations · each result shows what you need to tell it apart`,
     });
   }
-  const names = new Intl.ListFormat(undefined, { style: "long", type: "conjunction" }).format(data.groups.map((g) => g.display_name));
+  const names = new Intl.ListFormat(i18n.locale,{ style: "long", type: "conjunction" }).format(data.groups.map((g) => g.display_name));
 
   return (
     <Frame summary={summary} dim={waiting}>
@@ -380,6 +381,7 @@ function Notice({ group, others, waiting, pending, still, onAgain }: { group: Se
 
 function Down({ retry, onNavigate }: { retry: () => void; onNavigate: (() => void) | undefined }) {
   const { t } = useLingui();
+  const admin = useIsAdmin();
   return (
     <div role="alert" className="flex flex-col items-start gap-2 rounded-r2 border border-warn bg-accent-soft p-3">
       <strong>{t`No integration answered.`}</strong>
@@ -388,9 +390,13 @@ function Down({ retry, onNavigate }: { retry: () => void; onNavigate: (() => voi
         <Button onPress={retry} className={SECONDARY_BUTTON}>
           {t`Search again`}
         </Button>
-        <Link to="/settings/integrations" onClick={onNavigate} className="inline-flex min-h-11 items-center text-link underline underline-offset-2">
-          {t`Open Settings › Integrations`}
-        </Link>
+        {admin ? (
+          <Link to="/settings/integrations" onClick={onNavigate} className="inline-flex min-h-11 items-center text-link underline underline-offset-2">
+            {t`Open Settings › Integrations`}
+          </Link>
+        ) : (
+          <span>{t`Ask an admin to check the integrations.`}</span>
+        )}
       </span>
     </div>
   );
