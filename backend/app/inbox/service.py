@@ -11,8 +11,10 @@ here cannot interleave with another writer. Nothing is committed here; the calle
 Every write that changes a line bumps ``inbox_state.revision`` in the same transaction.
 
 One API key below admin scope holds at most ``key_share`` (80 %) of ``inbox.max_items`` and of
-the picture byte budget: the lines it parked count, lines without a key count for nobody. A key
-with only the ``inbox`` scope merges into its own lines only (``LineAuthor``).
+the picture byte budget. Every line has one holder, the key that parked it or none
+(``created_by_key_id``; lines without a key count for nobody), and its copies count for the holder.
+So an add only merges into a line of the same holder, and whoever raises the copies of another
+holder's line takes the whole line over.
 """
 
 from __future__ import annotations
@@ -145,8 +147,8 @@ class LineAuthor:
     held_to_share: bool = False
     """A key below admin scope: it holds only a share of the inbox."""
     inbox_only: bool = False
-    """A key with only the ``inbox`` scope: it never adds copies to another caller's line, and a
-    refusal tells it nothing the app knows (ADR 0076: it reads nothing)."""
+    """A key with only the ``inbox`` scope: a refusal tells it nothing the app knows (ADR 0076: it
+    reads nothing)."""
 
     @classmethod
     def of(cls, auth: AuthContext) -> LineAuthor:
@@ -242,8 +244,8 @@ async def _current_revision(session: AsyncSession) -> int:
     return state.revision if state is not None else 0
 
 
-def _may_merge(row: InboxItem, author: LineAuthor) -> bool:
-    return not author.inbox_only or row.created_by_key_id == author.key_id
+def _same_holder(row: InboxItem, author: LineAuthor) -> bool:
+    return row.created_by_key_id == author.key_id  # no key equals no key
 
 
 async def bump_revision(session: AsyncSession) -> int:
@@ -291,7 +293,7 @@ async def _find_label(
             for row in rows
             if row.layout == line.layout
             and not claim_is_live(row, now)
-            and _may_merge(row, line.author)
+            and _same_holder(row, line.author)
         ),
         None,
     )
@@ -317,15 +319,21 @@ async def _merge(
 
 
 async def _check_room(
-    session: AsyncSession, limits: InboxLimits, extra: int, author: LineAuthor
+    session: AsyncSession,
+    limits: InboxLimits,
+    extra: int,
+    author: LineAuthor,
+    *,
+    taken_over: int | None = None,
 ) -> None:
-    """``extra`` more labels must fit the author's share and then the inbox."""
+    """``extra`` more labels must fit the author's share and then the inbox. With ``taken_over``
+    (the whole line the author becomes the holder of) the share must take all of it."""
     if extra <= 0:
         return
     if author.held_to_share and author.key_id is not None:
         held, _bytes = await _held_by(session, author.key_id)
         share = key_share(limits.max_items)
-        if held + extra > share:
+        if held + (extra if taken_over is None else taken_over) > share:
             raise InboxKeyLimitError(held, share, "labels")
     current = await labels_in_inbox(session)
     if current + extra > limits.max_items:
@@ -335,13 +343,19 @@ async def _check_room(
 async def _check_image_room(
     session: AsyncSession, limits: InboxLimits, size: int, author: LineAuthor
 ) -> None:
+    await _check_image_share(session, limits, size, author)
+    if await _image_bytes_in_inbox(session) + size > limits.max_image_bytes:
+        raise InboxImageBudgetError
+
+
+async def _check_image_share(
+    session: AsyncSession, limits: InboxLimits, size: int, author: LineAuthor
+) -> None:
     if author.held_to_share and author.key_id is not None:
         _labels, held = await _held_by(session, author.key_id)
         share = key_share(limits.max_image_bytes)
         if held + size > share:
             raise InboxKeyLimitError(held, share, "image_bytes")
-    if await _image_bytes_in_inbox(session) + size > limits.max_image_bytes:
-        raise InboxImageBudgetError
 
 
 async def add_label_line(
@@ -411,7 +425,7 @@ async def add_image_line(
         (
             row
             for row in candidates
-            if not claim_is_live(row, when) and _may_merge(row, line.author)
+            if not claim_is_live(row, when) and _same_holder(row, line.author)
         ),
         None,
     )
@@ -477,7 +491,8 @@ async def update_item(
     The caller holds the write lock. A change bumps ``version`` and the hub revision; a request
     that leaves the line as it is changes nothing and bumps neither. With
     ``limits`` an increase of ``copies`` must still fit the inbox (limit M14) and ``author``'s
-    share of it.
+    share of it. An increase on another holder's line makes ``author`` its holder, once the whole
+    line fits the author's share; no other change moves the holder.
     """
     if copies is None and layout is None:
         raise InboxLineError("nothing to change")
@@ -491,8 +506,23 @@ async def update_item(
         if not 1 <= copies <= MAX_COPIES:
             raise InboxLineError(f"copies must be between 1 and {MAX_COPIES}")
         if copies != item.copies:
+            takes_over = copies > item.copies and not _same_holder(item, author)
             if limits is not None:
-                await _check_room(session, limits, copies - item.copies, author)
+                await _check_room(
+                    session,
+                    limits,
+                    copies - item.copies,
+                    author,
+                    taken_over=copies if takes_over else None,
+                )
+                if takes_over and item.kind == "image":
+                    size = select(col(InboxImage.size_bytes)).where(
+                        col(InboxImage.item_id) == item.id
+                    )
+                    picture = (await session.execute(size)).scalar_one_or_none() or 0
+                    await _check_image_share(session, limits, picture, author)
+            if takes_over:
+                item.created_by_key_id = author.key_id
             item.copies = copies
             changed = True
     if layout is not None:

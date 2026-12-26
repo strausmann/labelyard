@@ -13964,7 +13964,7 @@ export interface operations {
                     "application/json": components["schemas"]["SheetApiErrorResponse"];
                 };
             };
-            /** @description `inbox_item_changed`: the current line is in `error_detail`. */
+            /** @description `inbox_item_changed`: the current line is in `error_detail`. `inbox_full` or `inbox_key_limit_reached`: more copies do not fit. Raising the copies of a line another key (or a person) holds makes the caller its holder, so the whole line must fit the caller's share; nothing is changed when it does not. */
             409: {
                 headers: {
                     [name: string]: unknown;

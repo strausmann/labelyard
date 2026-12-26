@@ -64,7 +64,7 @@ async def _set_max_items(hub: Any, value: int) -> None:
 
 async def test_import_looks_up_and_merges_by_identity(inbox_hub) -> None:
     headers = await inbox_hub.make_key("read")
-    added = await inbox_hub.post([item("17")], await inbox_hub.make_key("inbox"))
+    added = await inbox_hub.post([item("17")], headers)  # the same holder: lines merge
     assert added.status_code == 200, added.text
     seeded = added.json()["results"][0]["item_id"]
     inbox_hub.plugin.calls.clear()
@@ -207,7 +207,9 @@ async def test_two_identical_lines_in_one_request_make_one_line(inbox_hub) -> No
 async def test_a_line_that_would_merge_is_refused_when_the_copies_do_not_fit(inbox_hub) -> None:
     await _set_max_items(inbox_hub, 3)
     headers = await inbox_hub.make_key("admin")  # held by the total only, no key share
-    added = await inbox_hub.post([item("1", copies=3)], await inbox_hub.make_key("admin"))
+    added = await inbox_hub.post(
+        [item("1", copies=3)], headers
+    )  # the same holder: the import would merge
     assert added.status_code == 200, added.text
     response = await _import(inbox_hub, headers, [line("1", copies=2)])
     assert response.status_code == 409, response.text

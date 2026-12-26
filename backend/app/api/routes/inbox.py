@@ -1049,6 +1049,17 @@ _CHANGE_RESPONSES: dict[int | str, dict[str, Any]] = {
     **_TOO_LARGE,
     422: {"description": "`invalid_request` or `layout_kind_not_supported`."},
 }
+_PATCH_RESPONSES: dict[int | str, dict[str, Any]] = {
+    **_CHANGE_RESPONSES,
+    409: {
+        "description": (
+            "`inbox_item_changed`: the current line is in `error_detail`. `inbox_full` or "
+            "`inbox_key_limit_reached`: more copies do not fit. Raising the copies of a line "
+            "another key (or a person) holds makes the caller its holder, so the whole line must "
+            "fit the caller's share; nothing is changed when it does not."
+        )
+    },
+}
 _DELETE_ITEM_RESPONSES: dict[int | str, dict[str, Any]] = {
     **_NOT_FOUND,
     **_ITEM_CHANGED,
@@ -1108,7 +1119,7 @@ async def _publish_removed(request: Request, session: AsyncSession, removed: lis
         "the current line. Scope `print`."
     ),
     openapi_extra=body_openapi_extra(InboxPatchRequest),
-    responses=_CHANGE_RESPONSES,
+    responses=_PATCH_RESPONSES,
 )
 async def patch_item(
     item_id: Annotated[UUID, Path()],
