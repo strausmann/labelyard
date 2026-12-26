@@ -101,13 +101,40 @@ async def test_odd_ipv4_spellings_are_judged_by_the_address_they_resolve_to(host
 
 @pytest.mark.parametrize(
     "answers",
-    [["127.0.0.1"], ["::1"], ["fe80::5"], ["::ffff:127.0.0.1"], ["192.0.2.9", "169.254.1.1"]],
+    [["127.0.0.1"], ["::1"], ["fe80::5"], ["::ffff:127.0.0.1"], ["127.0.0.1", "169.254.1.1"]],
 )
-async def test_a_name_with_a_forbidden_answer_is_refused(answers: list[str]) -> None:
+async def test_a_name_with_only_forbidden_answers_is_refused(answers: list[str]) -> None:
     inner = _Inner()
     with pytest.raises(IppForbiddenTargetError):
         await _ask(_client("ipp://evil.example.invalid/p", inner, _Resolver(answers)))
     assert inner.seen == []
+
+
+@pytest.mark.parametrize(
+    "answers",
+    [
+        ["fe80::21b:a9ff:fe01:203", "192.0.2.9"],
+        ["127.0.0.1", "192.0.2.9"],
+        ["192.0.2.9", "169.254.1.1"],
+    ],
+)
+async def test_a_forbidden_answer_is_dropped_and_an_allowed_one_is_used(
+    answers: list[str],
+) -> None:
+    inner = _Inner(unreachable=["192.0.2.9"])  # no falling back to a dropped answer
+    with pytest.raises(IppUnreachableError):
+        await _ask(_client("ipp://printer.example.invalid/p", inner, _Resolver(answers)))
+    assert [seen[0] for seen in inner.seen] == ["192.0.2.9"]
+
+
+async def test_a_rebinding_answer_never_reaches_a_forbidden_address() -> None:
+    inner = _Inner()
+    resolver = _Resolver(["192.0.2.9"], ["127.0.0.1", "192.0.2.10"])
+    async with _client("ipp://printer.example.invalid/p", inner, resolver) as client:
+        for _ in range(2):
+            with pytest.raises(IppBadResponseError):
+                await client.get_printer_attributes(["printer-state"])
+    assert [seen[0] for seen in inner.seen] == ["192.0.2.9", "192.0.2.10"]
 
 
 @pytest.mark.parametrize("answer", ["192.168.1.40", "10.1.2.3", "172.18.0.7", "fd00::7"])

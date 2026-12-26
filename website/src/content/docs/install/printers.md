@@ -82,7 +82,7 @@ Office printers that speak IPP print label sheets. Add them as **Page printer (I
 
 ## Addresses the hub does not contact
 
-A printer lives in your network, so private addresses such as `192.168.1.40`, container names and host names are fine. The hub refuses other targets with `printer_target_forbidden`, judged by what a name resolves to:
+A printer lives in your network, so private addresses such as `192.168.1.40`, container names and host names are fine. The hub refuses other targets with `printer_target_forbidden`, judged by what a name resolves to. A name can resolve to several addresses (mDNS or a router often add a link-local `fe80::…`): the hub skips the ones below and connects to another, and refuses only when none is left.
 
 | Address | Page printer (IPP) | Tape printer |
 |---|---|---|

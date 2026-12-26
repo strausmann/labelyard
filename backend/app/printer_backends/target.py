@@ -5,8 +5,9 @@
 
 Every connection to a tape printer (TCP 9100 print and status, SNMP) resolves the stored host
 here, once per operation, and connects to the judged address, so a second DNS answer is never
-used. Refused: link-local, multicast and unspecified addresses, when any answer is one.
-Loopback stays allowed: a host-networked hub reaches a USB bridge on its own machine that way.
+used. Link-local, multicast and unspecified answers are dropped; the host is refused only when
+no other answer is left. Loopback stays allowed: a host-networked hub reaches a USB bridge on
+its own machine that way.
 Nothing is cached, so a printer whose address changes (DHCP) is followed.
 """
 
@@ -40,11 +41,14 @@ async def resolve_printer_host(host: str, *, timeout_s: float = LOOKUP_TIMEOUT_S
             raise OSError("the printer's host name is not valid") from exc
         if not answers:
             raise OSError("the printer's host name has no address")
-    if any(net_guard.is_unroutable_target(a) for a in answers):
+    # A forbidden answer is dropped: mDNS or a router can give a link-local one beside the
+    # printer's address, and only a judged address is ever connected to.
+    allowed = net_guard.routable_targets(answers)
+    if not allowed:
         raise PrinterTargetRefusedError()
-    # IPv4 first: the raster drivers' sockets speak only IPv4. An IPv4-mapped answer is used
-    # as the IPv4 address it carries.
-    for answer in answers:
+    # IPv4 first: the SNMP reads and the ptouch driver speak only IPv4. An IPv4-mapped answer
+    # is used as the IPv4 address it carries.
+    for answer in allowed:
         address = net_guard.parse_address(answer)
         if address is None:
             continue
@@ -52,7 +56,7 @@ async def resolve_printer_host(host: str, *, timeout_s: float = LOOKUP_TIMEOUT_S
             return str(address)
         if address.ipv4_mapped is not None:
             return str(address.ipv4_mapped)
-    return str(answers[0]).strip("[]")
+    return str(allowed[0]).strip("[]")
 
 
 async def printer_address(host: str) -> str:

@@ -4,7 +4,8 @@
 """The network transport of the IPP client: judge the address, then connect to it (#353).
 
 The name of every request is resolved once, every answer is judged by ``app.net_guard``
-(one refused answer refuses the set) and the connection goes to a judged address. The name
+(forbidden answers are dropped; a name with no other answer is refused) and the connection
+goes to a judged address. The name
 stays in the ``Host`` header and as the TLS server name. Nothing has been sent when this
 transport raises, so each refusal reads as "printer unreachable" to the queue.
 """
@@ -56,7 +57,7 @@ class GuardedTransport(httpx.AsyncBaseTransport):
         raise AssertionError("unreachable: _judged answers at least one address")
 
     async def _judged(self, host: str, request: httpx.Request) -> list[str]:
-        """The addresses of ``host``, all of them allowed."""
+        """The allowed addresses of ``host``, at least one."""
         answers: Sequence[str]
         if net_guard.parse_address(host) is not None:
             answers = [host]
@@ -71,9 +72,10 @@ class GuardedTransport(httpx.AsyncBaseTransport):
                 raise httpx.ConnectError("name lookup failed", request=request) from None
         if not answers:
             raise httpx.ConnectError("name lookup gave no address", request=request)
-        if any(net_guard.is_forbidden_target(a) for a in answers):
+        allowed = net_guard.allowed_targets(answers)
+        if not allowed:
             raise IppForbiddenTargetError("the printer address is not an allowed target")
-        return [str(a).split("%", 1)[0] for a in answers]
+        return [str(a).split("%", 1)[0] for a in allowed]
 
     async def aclose(self) -> None:
         await self._inner.aclose()

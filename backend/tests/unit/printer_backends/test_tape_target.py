@@ -38,7 +38,7 @@ FORBIDDEN = [
     ["fe80::1"],
     ["ff02::1"],
     ["::ffff:169.254.169.254"],
-    ["192.0.2.10", "169.254.169.254"],  # one bad answer refuses all
+    ["169.254.1.1", "fe80::1"],  # no allowed answer is left
 ]
 
 
@@ -80,6 +80,11 @@ async def test_a_forbidden_literal_is_refused(literal: str) -> None:
         (["2001:db8::5", "192.0.2.11"], "192.0.2.11"),  # IPv4 first: the raster drivers use it
         (["::ffff:192.0.2.12"], "192.0.2.12"),
         (["2001:db8::5"], "2001:db8::5"),
+        # A forbidden answer is dropped, an allowed one is used (mDNS or a router can give both).
+        (["fe80::21b:a9ff:fe01:203", "192.0.2.13"], "192.0.2.13"),
+        (["169.254.169.254", "192.0.2.14"], "192.0.2.14"),
+        (["fe80::1", "2001:db8::6"], "2001:db8::6"),
+        (["0.0.0.0", "224.0.0.1", "192.0.2.15"], "192.0.2.15"),
     ],
 )
 async def test_an_allowed_name_gives_the_judged_address(
@@ -151,6 +156,23 @@ async def test_a_name_that_moves_to_a_forbidden_address_is_not_connected(
     with pytest.raises(PrinterTargetRefusedError):
         await status_query.query_status_over_socket(NAME)
     assert seen == ["192.0.2.30"]
+
+
+async def test_a_rebinding_answer_never_reaches_a_forbidden_address(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    _answers(monkeypatch, ["192.0.2.30"], ["169.254.0.9", "192.0.2.31"])
+    seen: list[str] = []
+
+    async def open_connection(host: str, port: int) -> Any:
+        seen.append(host)
+        raise OSError("closed")
+
+    monkeypatch.setattr(asyncio, "open_connection", open_connection)
+    for _ in range(2):
+        with pytest.raises(PrinterOfflineError):
+            await status_query.query_status_over_socket(NAME)
+    assert seen == ["192.0.2.30", "192.0.2.31"]
 
 
 async def test_a_failed_lookup_of_the_status_query_is_offline(

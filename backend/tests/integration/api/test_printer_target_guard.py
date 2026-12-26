@@ -92,13 +92,25 @@ async def test_a_tape_host_name_that_resolves_to_such_an_address_is_refused(
     hub: Hub, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     async def resolver(host: str) -> list[str]:
-        return ["192.0.2.10", "169.254.169.254"]
+        return ["fe80::1", "169.254.169.254"]
 
     monkeypatch.setattr("app.net_guard.system_resolver", resolver)
     payload = _tape_payload(connection={"host": "meta.example.invalid", "port": 9100})
     resp = await hub.client.post(ADMIN, json=payload, headers=await _key(["admin"]))
     assert resp.status_code == 422, resp.text
     assert _error(resp)["error_code"] == CODE
+
+
+async def test_a_tape_host_name_with_one_usable_address_is_saved(
+    hub: Hub, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    async def resolver(host: str) -> list[str]:
+        return ["fe80::21b:a9ff:fe01:203", "192.0.2.10"]
+
+    monkeypatch.setattr("app.net_guard.system_resolver", resolver)
+    payload = _tape_payload(connection={"host": "printer.example.invalid", "port": 9100})
+    resp = await hub.client.post(ADMIN, json=payload, headers=await _key(["admin"]))
+    assert resp.status_code == 201, resp.text
 
 
 @pytest.mark.parametrize(

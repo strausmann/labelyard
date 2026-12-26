@@ -78,6 +78,17 @@ def is_unroutable_target(text: str) -> bool:
     return address is not None and _is_unroutable(address)
 
 
+def routable_targets(answers: Sequence[str]) -> list[str]:
+    """The answers a tape connection may use: the unroutable ones dropped (#353)."""
+    return [a for a in answers if not is_unroutable_target(a)]
+
+
+def allowed_targets(answers: Sequence[str]) -> list[str]:
+    """The answers that may be contacted: every forbidden one dropped (#353). Dropping is as safe
+    as refusing the whole set, because a connection only ever goes to a judged address."""
+    return [a for a in answers if not is_forbidden_target(a)]
+
+
 def is_forbidden_target(text: str) -> bool:
     """Loopback, link-local, multicast or unspecified. A text that is no address at all is
     forbidden (fail closed)."""

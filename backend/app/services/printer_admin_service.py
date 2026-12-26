@@ -380,7 +380,7 @@ async def _check_tape_host(host: str) -> None:
                 answers = await net_guard.system_resolver(host)
         except (OSError, UnicodeError, TimeoutError):
             return
-    if any(net_guard.is_unroutable_target(a) for a in answers):
+    if answers and not net_guard.routable_targets(answers):
         raise PrinterTargetForbiddenError()
 
 
