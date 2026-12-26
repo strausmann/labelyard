@@ -117,6 +117,7 @@ Each ADR follows the [Nygard format](https://cognitect.com/blog/2011/11/15/docum
 | [0094](0094-the-hub-refuses-addresses-that-are-never-a-printer.md) | The hub refuses addresses that are never a printer | Accepted |
 | [0095](0095-the-hub-owns-the-sheet-archive-and-a-key-holds-a-share.md) | The hub owns the sheet archive, and one API key holds only a share of it | Accepted |
 | [0096](0096-a-printer-restriction-does-not-limit-asn-numbers.md) | A printer restriction of an API key does not limit ASN numbers | Accepted |
+| [0097](0097-one-api-key-holds-only-a-share-of-the-print-inbox.md) | One API key holds only a share of the print inbox | Accepted |
 | [0098](0098-one-rule-set-decides-what-each-rule-source-prints.md) | One ordered rule set decides, per rule source, whether a delivered label prints now, parks in the inbox or is not printed | Accepted |
 | [0099](0099-integration-images-go-through-a-bounded-hub-proxy.md) | Integration images reach the browser only through a hub proxy, with bounded decoding | Accepted |
 | [0100](0100-kept-is-a-read-only-integration-and-its-labels-need-an-address-only-to-carry-it.md) | Kept is a read-only integration, and a Kept label needs the web address only when it carries it | Accepted |
