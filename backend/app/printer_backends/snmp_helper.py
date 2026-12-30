@@ -96,6 +96,9 @@ PRT_MARKER_LIFE_COUNT_OID = "1.3.6.1.2.1.43.10.2.1.4.1.1"
 
 Measured on a QL-820NWB and a PT-P750W: unit ``8`` (sheets), one count per printed label. Optional:
 a printer without it answers ``noSuchInstance``/``noSuchObject``, read as ``None``."""
+BROTHER_MAINTENANCE_OID = "1.3.6.1.4.1.2435.2.3.9.4.2.1.5.5.10.0"
+"""Brother private maintenance record. Some P-touch models keep ``prtMarkerLifeCount`` at 0 and
+count their printed labels here."""
 
 _PRINTER_STATUS_MAP: dict[int, Literal["other", "unknown", "idle", "printing", "warmup"]] = {
     1: "other",
@@ -336,6 +339,42 @@ def _counter(value: object) -> int | None:
     return count if count >= 0 else None
 
 
+_MAINTENANCE_LABEL_COUNT: Final = b"\x00\x01\x04"
+"""Id, type and length of the printed-labels entry of the Brother maintenance record."""
+
+
+def parse_brother_label_count(raw: bytes) -> int | None:
+    """The printed labels in a Brother maintenance record, ``None`` when it has no such entry.
+
+    The record is a list of entries, id, type, length (4) and a big-endian value, ended by
+    ``0xff``. A record of any other shape gives ``None``.
+    """
+    pos = 0
+    while pos + 7 <= len(raw) and raw[pos] != 0xFF and raw[pos + 2] == 4:
+        if raw[pos : pos + 3] == _MAINTENANCE_LABEL_COUNT:
+            return int.from_bytes(raw[pos + 3 : pos + 7], "big")
+        pos += 7
+    return None
+
+
+async def _brother_label_count(host: str, community: str, timeout_s: float) -> int | None:
+    """The label count of the Brother maintenance record; ``None`` when the printer has none or
+    does not answer. Never raises on an answer: the counter is optional."""
+    for _attempt in range(2):  # one lost datagram must not end the confirmation of a print
+        error_indication, error_status, _, var_binds = await get_cmd(
+            _get_engine(),
+            CommunityData(community, mpModel=1),
+            await UdpTransportTarget.create((host, 161), timeout=timeout_s, retries=0),
+            ContextData(),
+            ObjectType(ObjectIdentity(BROTHER_MAINTENANCE_OID)),
+        )
+        if error_indication:
+            continue
+        raw = _octets(var_binds[0][1]) if not error_status and var_binds else None
+        return parse_brother_label_count(raw) if raw is not None else None
+    return None
+
+
 def _status_value(value: object) -> int:
     """``hrPrinterStatus`` as ``int`` (run 26, hardening note 2: the agent's types are not
     trusted). A text or any other value that is no integer raises ``SnmpQueryError``."""
@@ -397,7 +436,8 @@ async def query_preflight(
     (``prtMarkerLifeCount``) is optional: a missing one is ``marker_count=None``. An agent that
     answers the whole request with an error status because of the counter is asked once more
     without it (``counter_refused``); ``ask_counter=False`` leaves the counter out from the
-    start. Raises SnmpQueryError on transport failure.
+    start. A counter of 0 is checked against Brother's own label counter in a second request
+    (``BROTHER_MAINTENANCE_OID``). Raises SnmpQueryError on transport failure.
     """
     error_indication, error_status, var_binds = await _preflight_request(
         host, community, timeout_s, with_counter=ask_counter
@@ -422,6 +462,12 @@ async def query_preflight(
     raw_error_blob = _bitmap_value(binds[1][1])
     raw_media_text = _cap(_strip_control_characters(str(binds[2][1])))
     marker_count = _counter(binds[3][1]) if len(binds) > 3 else None
+    if marker_count == 0:
+        # A new printer, or one that never moves the standard counter: ask Brother's
+        # own. A printer without it keeps the 0.
+        brother_count = await _brother_label_count(host, community, timeout_s)
+        if brother_count is not None:
+            marker_count = brother_count
     if len(binds) > 3 and isinstance(binds[3][1], (rfc1905.NoSuchObject, rfc1905.NoSuchInstance)):
         refused = True  # the agent says the counter does not exist
 
